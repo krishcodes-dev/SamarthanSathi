@@ -333,14 +333,20 @@ async def dispatch_resource(
     if not resource:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Resource unavailable or insufficient quantity. Available quantity may have changed.",
+            detail=(
+                "Resource unavailable or insufficient quantity. "
+                "Available quantity may have changed."
+            ),
         )
 
     # 4. Final validation (defensive check)
     if resource.quantity_available < quantity:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient quantity. Available: {resource.quantity_available}, requested: {quantity}",
+            detail=(
+                f"Insufficient quantity. Available: {resource.quantity_available}, "
+                f"requested: {quantity}"
+            ),
         )
 
     # 5. Create dispatch log

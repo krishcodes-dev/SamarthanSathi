@@ -6,6 +6,7 @@ and partial fulfillment support.
 """
 
 from app.models.crisis import AvailabilityStatus, Resource
+from app.utils.geo import haversine_distance
 
 # ===== CONFIGURATION =====
 
@@ -20,9 +21,6 @@ URGENCY_PROFILES = {
     "U4": {"distance": 0.30, "quantity": 0.70},  # Low: quantity matters more
     "U5": {"distance": 0.20, "quantity": 0.80},  # Minimal: go far for bulk
 }
-
-
-from app.utils.geo import haversine_distance
 
 
 def score_distance(distance_km: float) -> tuple[float, str]:

@@ -10,6 +10,7 @@ from alembic import context
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Import Base and models
+from app.core.config import get_settings
 from app.core.database import Base
 from app.models import CrisisRequest, DispatchLog, Resource  # noqa: F401
 
@@ -19,8 +20,6 @@ config = context.config
 
 # Set sqlalchemy.url from environment variable
 # Convert async drivers to sync for Alembic
-from app.core.config import get_settings
-
 db_url = get_settings().DATABASE_URL
 # Convert async drivers to sync
 db_url = db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")

@@ -120,7 +120,8 @@ class CrisisRequestCreate(BaseModel):
         max_length=5000,
         description="Raw crisis message text",
         examples=[
-            "Need 50 blankets urgently near Andheri station. 20 families affected. Contact: 9876543210"
+            "Need 50 blankets urgently near Andheri station. 20 families affected. "
+            "Contact: 9876543210"
         ],
     )
     confirmed: bool | None = Field(False, description="Whether user confirmed the preview")

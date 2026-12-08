@@ -241,7 +241,10 @@ class Resource(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<Resource(id={self.id}, type={self.resource_type.value}, qty={self.quantity_available})>"
+        return (
+            f"<Resource(id={self.id}, type={self.resource_type.value}, "
+            f"qty={self.quantity_available})>"
+        )
 
 
 class DispatchLog(Base):

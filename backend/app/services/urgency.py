@@ -290,7 +290,10 @@ def score_need_type(need_type: str, confidence: float) -> tuple[int, str]:
     # Adjust by confidence
     adjusted_score = int(base_score * confidence)
 
-    reasoning = f"📦 Need type: {need_type} (base: {base_score}, confidence: {confidence:.2f}, final: +{adjusted_score})"
+    reasoning = (
+        f"📦 Need type: {need_type} (base: {base_score}, "
+        f"confidence: {confidence:.2f}, final: +{adjusted_score})"
+    )
 
     return adjusted_score, reasoning
 

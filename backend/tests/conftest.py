@@ -50,7 +50,7 @@ if make_url(TEST_DATABASE_URL).database != TEST_DB_NAME:
 from app.main import app  # noqa: E402  (imported after DATABASE_URL points at the test DB)
 
 # Hosts tests may connect to: the database and loopback. Everything else is the internet.
-# ponytail: a remote test database host is allowed by name only; resolve it here if CI ever needs it.
+# ponytail: a remote test DB host is allowed by name only; resolve it here if CI ever needs it.
 ALLOWED_HOSTS = {make_url(TEST_DATABASE_URL).host, "localhost", "127.0.0.1", "::1"}
 
 

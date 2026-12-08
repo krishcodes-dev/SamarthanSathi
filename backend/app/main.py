@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
             await conn.execute(text("SELECT 1"))
         print("✅ Database connection verified")
     except Exception as e:
-        raise RuntimeError(f"❌ Database connection failed: {e}")
+        raise RuntimeError(f"❌ Database connection failed: {e}") from e
 
     yield
 
