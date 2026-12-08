@@ -6,9 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Force reload for router fix
-from app.core.config import settings
-from app.core.database import init_db
+from app.core.config import get_settings
+from app.core.database import get_engine, init_db
 from app.api.health import router as health_router
 from app.api import api_router
 
@@ -38,10 +37,9 @@ async def lifespan(app: FastAPI):
 
     # Validate database connection
     from sqlalchemy import text
-    from app.core.database import engine
 
     try:
-        async with engine.begin() as conn:
+        async with get_engine().begin() as conn:
             await conn.execute(text("SELECT 1"))
         print("✅ Database connection verified")
     except Exception as e:
@@ -51,8 +49,11 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     print("👋 Shutting down...")
-    await engine.dispose()
+    await get_engine().dispose()
 
+
+# The ASGI entrypoint is the one module that reads settings at import: uvicorn needs a built app.
+settings = get_settings()
 
 # Create FastAPI application
 app = FastAPI(

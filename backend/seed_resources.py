@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 # Add backend directory to python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from app.core.database import AsyncSessionLocal as async_session_maker
+from app.core.database import get_sessionmaker
 from app.models.crisis import Resource, ResourceType, AvailabilityStatus
 
 # Demo Data - Mumbai Resources (Merged)
@@ -293,7 +293,7 @@ RESOURCES = [
 
 async def seed_resources():
     print("🌱 Starting Resource Seeding...")
-    async with async_session_maker() as session:
+    async with get_sessionmaker()() as session:
         inserted = 0
         skipped = 0
 

@@ -7,7 +7,7 @@ from typing import List
 sys.path.append(os.getcwd())
 
 from sqlalchemy import select
-from app.core.database import get_db, init_db, engine
+from app.core.database import get_db
 from app.models.crisis import CrisisRequest, RequestStatus, Resource, ResourceType
 from app.services.matching import match_resources
 

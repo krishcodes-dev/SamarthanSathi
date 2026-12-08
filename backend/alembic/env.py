@@ -21,12 +21,11 @@ config = context.config
 
 # Set sqlalchemy.url from environment variable
 # Convert async drivers to sync for Alembic
-from app.core.config import settings
+from app.core.config import get_settings
 
-db_url = settings.DATABASE_URL
+db_url = get_settings().DATABASE_URL
 # Convert async drivers to sync
 db_url = db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
-db_url = db_url.replace("sqlite+aiosqlite://", "sqlite://")
 config.set_main_option("sqlalchemy.url", db_url)
 
 # Interpret the config file for Python logging.
