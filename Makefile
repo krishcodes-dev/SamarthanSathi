@@ -33,9 +33,9 @@ format:
 	$(BIN)/ruff format --config backend/pyproject.toml backend
 	cd frontend && npm run format
 
-# Reports problems without failing; lint becomes a gate in Phase 3.
+# ruff check is a gate (also in pre-commit and CI); eslint only reports until its own gate lands.
 lint:
-	-$(BIN)/ruff check --config backend/pyproject.toml backend
+	$(BIN)/ruff check --config backend/pyproject.toml backend
 	-cd frontend && npm run lint
 
 # Runs against samarthansathi_test (create it with `make db-create`); the schema is migrated by the tests.
