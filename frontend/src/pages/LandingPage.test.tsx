@@ -14,3 +14,23 @@ test('landing page links to the dashboard', () => {
         '/dashboard',
     );
 });
+
+test.each([
+    '99.9%',
+    'Uptime',
+    'Low Latency',
+    'milliseconds',
+    'Explanable',
+    'WhatsApp',
+    'SMS',
+    'trained',
+    'Zero latency',
+    'PostGIS',
+])('the landing page makes no claim it can not back: %s', (phrase) => {
+    const { container } = render(
+        <MemoryRouter>
+            <LandingPage />
+        </MemoryRouter>,
+    );
+    expect(container).not.toHaveTextContent(phrase);
+});

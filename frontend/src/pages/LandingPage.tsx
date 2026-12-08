@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Activity, Radio, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowRight, Lock, MapPin, ShieldCheck, Zap } from 'lucide-react';
 import PipelineVisualizer from '../components/PipelineVisualizer';
 
 export default function LandingPage() {
@@ -30,7 +30,7 @@ export default function LandingPage() {
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                     </span>
-                    Live Crisis Response System
+                    Crisis request triage for Mumbai
                 </div>
 
                 <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-8 leading-[1.1]">
@@ -41,8 +41,8 @@ export default function LandingPage() {
                 </h1>
 
                 <p className="text-xl text-gray-500 max-w-2xl mx-auto mb-12 leading-relaxed">
-                    Turning raw SOS messages into prioritized emergency response—when every second
-                    matters.
+                    Turns a free-text SOS message into a structured request, scores its urgency, and
+                    ranks nearby resources for a dispatcher.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -71,7 +71,8 @@ export default function LandingPage() {
                     <div className="text-center mb-16">
                         <h2 className="text-3xl font-bold mb-4">The Response Pipeline</h2>
                         <p className="text-gray-500 max-w-xl mx-auto">
-                            From a messy WhatsApp message to a dispatched ambulance in milliseconds.
+                            From a free-text SOS message to a ranked list of nearby resources and a
+                            dispatch.
                         </p>
                     </div>
 
@@ -84,11 +85,12 @@ export default function LandingPage() {
                         <div className="bg-white p-6 rounded-xl hover:bg-gray-50 transition-colors">
                             <h3 className="font-bold text-gray-900 mb-2 flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                                Hyper-Local Context
+                                Mumbai Locations
                             </h3>
                             <p className="text-sm text-gray-500">
-                                Specialized NER models trained on Indian dialects, landmarks ("near
-                                generic store"), and unstructured formats.
+                                Keyword rules and spaCy pick out the need, quantity, place and phone
+                                number. Places resolve against a table of Mumbai landmarks, then
+                                OpenStreetMap.
                             </p>
                         </div>
 
@@ -108,11 +110,12 @@ export default function LandingPage() {
                         <div className="bg-white p-6 rounded-xl hover:bg-gray-50 transition-colors">
                             <h3 className="font-bold text-gray-900 mb-2 flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                                Real-Time Dispatch
+                                Safe Dispatch
                             </h3>
                             <p className="text-sm text-gray-500">
-                                Instant availability checks against registered resources. Zero
-                                latency between analysis and action.
+                                Resources are ranked by distance and stock, weighted by urgency. A
+                                dispatch locks the resource's row, so two dispatchers can't hand out
+                                the same units.
                             </p>
                         </div>
                     </div>
@@ -122,19 +125,16 @@ export default function LandingPage() {
             {/* Trust/Footer Section */}
             <section className="py-20 border-t border-gray-200">
                 <div className="max-w-4xl mx-auto text-center px-6">
-                    <h2 className="text-2xl font-bold mb-8">
-                        Built for reliability, not just hype.
-                    </h2>
+                    <h2 className="text-2xl font-bold mb-8">What it is today</h2>
                     <div className="flex flex-wrap justify-center gap-8 md:gap-16 opacity-50 grayscale">
-                        {/* Trusted logos placeholders or text */}
                         <div className="flex items-center gap-2 font-semibold text-lg">
-                            <Radio size={20} /> Low Latency
+                            <ShieldCheck size={20} /> Rule-based, explainable scores
                         </div>
                         <div className="flex items-center gap-2 font-semibold text-lg">
-                            <ShieldCheck size={20} /> Explanable AI
+                            <MapPin size={20} /> Mumbai only
                         </div>
                         <div className="flex items-center gap-2 font-semibold text-lg">
-                            <Activity size={20} /> 99.9% Uptime
+                            <Lock size={20} /> Row-locked dispatch
                         </div>
                     </div>
                 </div>

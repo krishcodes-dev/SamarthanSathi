@@ -27,7 +27,7 @@ export default function PipelineVisualizer() {
             id: 1,
             title: 'Incoming Request',
             icon: MessageSquare,
-            description: 'Raw unstructured text from WhatsApp/SMS',
+            description: 'A free-text SOS message',
             color: 'blue',
             visual: (isActive: boolean) => (
                 <div
@@ -47,9 +47,9 @@ export default function PipelineVisualizer() {
         },
         {
             id: 2,
-            title: 'AI Analysis',
+            title: 'Analysis',
             icon: BrainCircuit,
-            description: 'NER extraction & Urgency classification',
+            description: 'Rules and spaCy extract the need; rules score urgency U1–U5',
             color: 'purple',
             visual: (isActive: boolean) => (
                 <div
@@ -75,7 +75,7 @@ export default function PipelineVisualizer() {
             id: 3,
             title: 'Geospatial Match',
             icon: MapPin,
-            description: 'Nearest resource query (PostGIS/Haversine)',
+            description: 'Nearby resources ranked by distance and stock',
             color: 'orange',
             visual: (isActive: boolean) => (
                 <div
@@ -93,9 +93,9 @@ export default function PipelineVisualizer() {
         },
         {
             id: 4,
-            title: 'Instant Dispatch',
+            title: 'Dispatch',
             icon: Ambulance,
-            description: 'Resource allocated & notified',
+            description: 'Stock reserved for the request',
             color: 'green',
             visual: (isActive: boolean) => (
                 <div
@@ -200,7 +200,7 @@ export default function PipelineVisualizer() {
                     </span>
                 ) : (
                     <span className="flex items-center gap-1">
-                        <ArrowRight size={12} /> LIVE DEMO
+                        <ArrowRight size={12} /> DEMO
                     </span>
                 )}
             </div>

@@ -108,8 +108,8 @@ export default function Dashboard() {
                                 <div className="bg-blue-50 border border-blue-100 p-4 rounded-lg mb-6 text-sm text-blue-800 flex items-start gap-2">
                                     <Info size={18} className="mt-0.5 shrink-0" />
                                     <span>
-                                        This tool simulates a citizen submitting an SOS via the
-                                        public app.
+                                        This form stands in for a citizen's SOS message: the text
+                                        goes through the same pipeline.
                                     </span>
                                 </div>
                                 <CreateRequestForm
@@ -187,7 +187,7 @@ export default function Dashboard() {
 
                 {/* Footer */}
                 <footer className="py-8 text-center text-xs text-gray-400">
-                    <p>SamarthanSathi • AI-Powered Crisis Response System</p>
+                    <p>SamarthanSathi • Crisis request triage prototype</p>
                 </footer>
             </div>
         </ErrorBoundary>
