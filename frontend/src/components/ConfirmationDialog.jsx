@@ -84,7 +84,7 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             </div>
                             <div className="flex items-center gap-2">
                                 <span
-                                    className={`px-2 py-0.5 rounded text-sm font-bold 
+                                    className={`px-2 py-0.5 rounded text-sm font-bold
                                     ${
                                         urgency_analysis?.level === 'U1'
                                             ? 'bg-red-100 text-red-800'

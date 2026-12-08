@@ -11,6 +11,6 @@ if [ -d "venv" ]; then
 fi
 
 echo "🚀 Starting backend (Manual Reload Mode - Stable)..."
-# Logic: No --reload flag. 
+# Logic: No --reload flag.
 # Restart this script manually if you change python code.
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info

@@ -7,7 +7,7 @@ Yes! You can use the web form to test sample messages.
 2.  **Locate Form**: Find the **"Report a Crisis"** box on the left sidebar.
 3.  **Input Message**: Type a sample crisis message.
     *   *Example:* "Medical emergency at Bandra Station, need ambulance immediately."
-4.  **Submit**: Click **"Submit Report"**. 
+4.  **Submit**: Click **"Submit Report"**.
     *   *(Note: If the confirmation modal gets stuck, just refresh the page. The request is submitted!)*
 5.  **Verify Queue**: Scroll down to the **Crisis Queue** to see your new item.
 6.  **Check Analysis**: Click on the card to see the **Confidence Score** (e.g., 57%).
