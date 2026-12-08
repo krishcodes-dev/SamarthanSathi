@@ -79,15 +79,15 @@ produce exactly 5 successes and 15 conflicts (409), re-checked after the Phase 1
 ### Data model
 
 Created by `backend/alembic/versions/0001_baseline.py`. Ids and foreign keys are native PostgreSQL
-`UUID`; analysis payloads are `JSONB`.
+`UUID`; analysis payloads are `JSONB`; every timestamp is `timestamptz` defaulting to `now()`.
 
 | Table | Columns | Constraints and indexes | Notes |
 |---|---|---|---|
 | `crisis_requests` | `id`, `raw_text`, `created_at`, `updated_at`, `extraction` JSONB, `urgency_analysis` JSONB, `urgency_score` int (not null), `urgency_level` (not null), `need_type`, `latitude`, `longitude`, `user_feedback` JSONB, `dispatcher_feedback` JSONB, `status` enum (new, in_progress, dispatched, resolved, invalid) | `ix_crisis_requests_queue` (status, urgency_score DESC, created_at) serves the filtered queue and status filters; partial `ix_crisis_requests_queue_active` (urgency_score DESC, created_at) WHERE status IN (new, in_progress) serves the default queue the dashboard calls; both match the queue's ORDER BY so Postgres stops at LIMIT without sorting; indexes on `need_type`, `urgency_level`, (`latitude`, `longitude`) and `created_at` | The five real columns copy values that also sit in the JSONB payloads; `submit_crisis_request` writes both from the same objects. The two feedback JSONB columns are unused. Only new and in_progress are ever set |
 | `resources` | `id`, `resource_type` enum (medical … other), `provider_name`, `quantity_available`, `latitude`, `longitude`, `location_name`, `availability_status` enum, `created_at`, `last_updated` | `CHECK (quantity_available >= 0)`; indexes on `resource_type`, `availability_status`, (`resource_type`, `availability_status`), (`latitude`, `longitude`) | `availability_status` is never updated |
 | `dispatch_logs` | `id`, `request_id` FK, `resource_id` FK (both ON DELETE CASCADE), `dispatched_quantity`, `dispatched_at`, `notes` | `CHECK (dispatched_quantity > 0)`; indexes on `request_id`, `resource_id`, `dispatched_at` | |
-| `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | `created_at` is a naive timestamp |
-| `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | Same |
+| `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | |
+| `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | |
 
 Enums are stored by value (`in_progress`), the same strings the API returns (`enum_values` in
 `models/crisis.py` is passed as SQLAlchemy's `values_callable`).

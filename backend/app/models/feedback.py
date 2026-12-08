@@ -5,10 +5,10 @@ STRICT SPEC: Separated User and Dispatcher feedback models.
 """
 
 import uuid
-from datetime import datetime
 from sqlalchemy import Column, Integer, DateTime, ForeignKey, Boolean, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 
 from app.core.database import Base
 
@@ -30,7 +30,7 @@ class UserFeedback(Base):
     # If not, what was wrong? (e.g. "Not fire, it's a flood")
     corrected_text = Column(Text, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationship (One-way for analysis, not used in live logic)
     request = relationship("CrisisRequest")
@@ -54,7 +54,7 @@ class DispatcherFeedback(Base):
     # Optional qualitative feedback
     comment = Column(Text, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationship
     request = relationship("CrisisRequest")

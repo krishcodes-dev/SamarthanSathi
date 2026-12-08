@@ -9,6 +9,7 @@ Generated with `alembic revision --autogenerate`, then edited by hand:
   so `downgrade base` followed by `upgrade head` failed with "type already exists".
 - Enums store the Python enums' values (new, in_progress, ...), the same strings the API returns.
   The models pass `values_callable` so SQLAlchemy binds values instead of member names.
+- Every timestamp is timestamptz with server_default now(), including the feedback tables.
 - CHECK constraints from gameplan step 1.4 are named so later migrations can drop them.
 """
 
@@ -208,7 +209,12 @@ def upgrade() -> None:
         sa.Column("extraction_rating", sa.Integer(), nullable=True),
         sa.Column("matching_rating", sa.Integer(), nullable=True),
         sa.Column("comment", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["request_id"], ["crisis_requests.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -218,7 +224,12 @@ def upgrade() -> None:
         sa.Column("request_id", sa.UUID(), nullable=False),
         sa.Column("is_correct", sa.Boolean(), nullable=False),
         sa.Column("corrected_text", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["request_id"], ["crisis_requests.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
