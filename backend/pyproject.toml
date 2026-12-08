@@ -11,6 +11,12 @@ line-length = 100
 # UP: pyupgrade (modern syntax for py311)
 # ASYNC: blocking calls inside async code
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
+ignore = [
+    # UP042 wants `class X(str, Enum)` to become `StrEnum`. That changes what str() and f-strings
+    # return for our enums (the member name vs its value), and these values are stored in the
+    # database and sent to the frontend. Not a safe mechanical change.
+    "UP042",
+]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
