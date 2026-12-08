@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.1 · 2026-12-08 (after the Phase 0 review)
+> Version 1.2 · 2026-12-08 (after the Phase 1 review)
 
 ---
 
@@ -77,7 +77,8 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 - **Docs reference code by file and function name, not line numbers.** Line numbers go stale after every change.
 - **No AI attribution anywhere.** No `Co-Authored-By` lines and no "Generated with…" in commits, PRs or files. The repo goes on job applications.
 - **Reports:** at the end of each session, Claude Code writes `.reports/phase-N.md` covering what changed, the commits, verification output, deviations and questions. Krish pastes it into chat, we review it, and Krish updates the decision log here.
-- **Decisions:** Claude Code never edits this file. Any design decision it makes gets an ADR in `docs/decisions/`.
+- **Gameplan updates:** Claude Code may apply a change to this file only when the prompt contains the exact patch and the expected sha256 of the result. Otherwise it never edits this file.
+- **Decisions:** any design decision Claude Code makes gets an ADR in `docs/decisions/`.
 - **Definition of done for every step:**
   - new logic has tests (from Phase 2 on)
   - touched files pass format and lint
@@ -114,7 +115,7 @@ Estimates cover Claude Code time plus review.
 | 1.1 | Requirements: add `asyncpg`, install the spaCy model from the pinned wheel URL (and fix `render-build.sh`), move dev/test packages into `requirements-dev.txt`. |
 | 1.2 | Config: fix `.env.example` (`CORS_ORIGINS` as a JSON list, `DEBUG=false`), make `DEBUG` default to false, and stop settings crashing on import in tests. |
 | 1.3 | One UUID type: Postgres `UUID(as_uuid=True)` everywhere, including the feedback FKs. Remove the `GUID` decorator and `UUID_STR`. |
-| 1.4 | Real columns on `crisis_requests`: `urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`, all indexed and written on submit. The queue sorts by column, and the `json_extract` block is deleted. Remove the duplicate status index. Add CHECK constraints (`quantity_available >= 0`, `dispatched_quantity > 0`). |
+| 1.4 | Real columns on `crisis_requests`: `urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`, written on submit and indexed where a query uses them (the queue uses a composite index whose sort directions match its `ORDER BY`). The queue sorts by column, and the `json_extract` block is deleted. Remove the duplicate status index. Add CHECK constraints (`quantity_available >= 0`, `dispatched_quantity > 0`). |
 | 1.5 | An Alembic baseline migration generated from the models. Remove `create_all` from startup. Make targets `db-create`, `db-migrate`, `db-seed`. The seed becomes idempotent (upsert on a stable key). |
 | 1.6 | A `docker-compose.yml` with Postgres, for anyone without a local Postgres and to match CI. |
 | 1.7 | Repo housekeeping from the Phase 0 review: `.nvmrc` (Node 24) and `"engines": {"node": ">=20.19"}` in `frontend/package.json`; a `.mailmap` mapping the old author to `Krish Sanghavi`; make sure no `.gitignore` under `.github/` can hide `.github/workflows/` (needed in Phase 2). |
@@ -291,6 +292,15 @@ flowchart LR
 | 2026-12-08 | `UP042` ignored, safe ruff auto-fixes in their own commit | Phase 3.9 |
 | 2026-12-08 | OpenAPI description whitespace change from ruff format accepted | No functional effect |
 | 2026-12-08 | Merge strategy: merge commit or rebase, never squash; docs cite functions, not line numbers | Section 5 |
+| 2026-12-08 | Phase 1 reviewed and approved, with fixups before merge | Gameplan v1.2 |
+| 2026-12-08 | Seed keeps resetting stock to the seed values (upsert) | It's demo data; the nightly reset needs exactly this |
+| 2026-12-08 | Enums stored by value (`in_progress`), the same as the API | Changed in the unmerged, never-deployed 0001 baseline, so no data migration |
+| 2026-12-08 | Queue index sort directions must match `ORDER BY urgency_score DESC, created_at ASC`; proven with `EXPLAIN` | A plain ascending composite can't serve a mixed-direction sort |
+| 2026-12-08 | All timestamps are `timestamptz`, including the feedback tables | Fixed in the 0001 baseline |
+| 2026-12-08 | `run_dev.sh` deleted in the Phase 1 fixups | It documented the old SQLite flow |
+| 2026-12-08 | docker-compose and CI both use `postgres:18-alpine` (major version only) | Patch releases are bug fixes; CI is the first real container run |
+| 2026-12-08 | Phase 2: tests for known bugs assert the intended behaviour (e.g. 422) and are `xfail(strict=True)` | They start failing loudly once the fix lands, which forces removing the marker |
+| 2026-12-08 | Gameplan changes reach Claude Code as an exact patch plus a hash | Section 5 |
 
 ---
 
