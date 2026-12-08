@@ -22,7 +22,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env` |
 | Seed | `seed_resources.py → seed_resources` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |
-| Logging | `utils/logger.py` | Every record (app and uvicorn) as one JSON line on stdout; no files. Audit events `request_processed` and `resource_dispatched` |
+| Logging | `utils/logger.py` | Every record (app and uvicorn) as one JSON line on stdout; no files. Audit events `request_processed` (id, need type, urgency level, message length; never the text) and `resource_dispatched` |
 
 All of the NLP is rules plus pretrained spaCy (`en_core_web_md`) components. Nothing is trained on
 project data.
@@ -110,7 +110,7 @@ erDiagram
 |---|---|
 | Frontend contract bugs: dispatcher feedback hits a missing route; urgency level compared against `'U1'` instead of `'U1 - Critical'`; health still on `/api/v1/health`; no message for an empty match list | 3B |
 | eslint not yet a gate | 3 (after 3B) |
-| An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | later |
+| An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | NLP accuracy unmeasured; substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
