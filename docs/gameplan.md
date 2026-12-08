@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.3 · 2026-12-09 (after the Phase 2 review)
+> Version 1.4 · 2026-12-09 (after the Phase 3A review)
 
 ---
 
@@ -73,7 +73,7 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 ## 5. How we work
 
 - **One phase per session.** Claude Code does one phase per session, or one step of a large phase, from a prompt reviewed in chat.
-- **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. Krish reviews and merges with a **merge commit or rebase, never squash**, so the step-by-step history stays visible.
+- **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. A large phase may be split into sessions, each with its own branch and PR (as Phase 3 is). Krish reviews and merges with a **merge commit or rebase, never squash**, so the step-by-step history stays visible.
 - **Pushing:** Claude Code pushes, opens PRs or merges only when the session prompt says so. Before a branch is first pushed, it may be tidied with fixup rebases so that every commit passes its tests. Once pushed, its history is never rewritten.
 - **Docs reference code by file and function name, not line numbers.** Line numbers go stale after every change.
 - **No AI attribution anywhere.** No `Co-Authored-By` lines and no "Generated with…" in commits, PRs or files. The repo goes on job applications.
@@ -86,7 +86,7 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
   - CI is green (from Phase 2 on)
   - `docs/api.md` and `docs/architecture.md` are updated when the contract or structure changes
   - the report is written
-- **Explain-back:** each phase ends with Claude Code asking Krish 5 questions about that phase's changes. Anything he can't explain gets simplified or documented.
+- **Explain-back:** each report ends with 5 explain-back questions. They are the syllabus for a short plain-language lesson in the review chat, where Krish learns the phase's key ideas and says each one back in his own words. Anything that can't be explained simply gets simplified or documented.
 
 ---
 
@@ -142,12 +142,14 @@ Estimates cover Claude Code time plus review.
 
 **Goal:** no known bugs, no dead code, and lint gates switched on.
 
+Run as sessions, each with its own branch and PR: **3A** backend (the ruff part of 3.9 first, then 3.1–3.6), **3B** frontend (3.7, 3.8), **3C** the eslint gate (may fold into 3B).
+
 | Step | What |
 |---|---|
 | 3.1 | Dependency upgrades for the packages with advisories (fastapi/starlette, python-multipart, geopy, python-dotenv, pytest; `npm audit` fixes), now protected by tests. |
 | 3.2 | Input validation: `quantity > 0`, bounds on `top_n` and `limit`, 404 for feedback on an unknown request, 404 for dispatch to an unknown resource (409 stays for insufficient stock), real error codes (no more 201 on failure), and one consistent error shape. |
 | 3.3 | Fix the `location_alternatives` crash. Resolve location once per request. Move Nominatim off the event loop (threadpool) with a bounded cache, and add a setting that turns off external geocoding. |
-| 3.4 | Matching: skip resources with quantity ≤ 0 or status UNAVAILABLE, add a radius cap per urgency level, make tie-breaks deterministic, and compute haversine once. |
+| 3.4 | Matching: skip resources with quantity ≤ 0 or status UNAVAILABLE, add one radius cap that keeps matches inside the city region (the distance weight already ranks nearby resources first at high urgency), make tie-breaks deterministic, and compute haversine once. |
 | 3.5 | Load one spaCy model instance. Make the health checks real. No tracebacks leaking in errors. Log structured output to stdout only, and wire up `log_dispatch`. |
 | 3.6 | Remove dead and debug code (the low-severity items in report §11): `direct-check`, the shadowed preview stub, the duplicate health router, and the unused validator, schemas and columns. |
 | 3.7 | Frontend contract: fix the dispatcher feedback route and the urgency-level comparisons, pass `suggestedQuantity`, refresh after a dispatch, and limit correction options to real resource types. Corrections sent on submit are applied and stored; they become labelled data for Phase 4. |
@@ -178,7 +180,7 @@ Estimates cover Claude Code time plus review.
 | 5.2 | Deploy: Neon (migrate and seed), Render (health check on `/health`), Vercel (`VITE_API_BASE_URL`, SPA rewrite), and the subdomain. |
 | 5.3 | Demo safety until auth exists: rate limiting on writes, a scheduled demo-data reset (GitHub Actions cron), and a "public demo, resets nightly" banner. |
 | 5.4 | README: the problem, live link, GIF, architecture diagram, how it works, the measured NLP numbers, the concurrency test, setup steps and honest limitations. |
-| 5.5 | Resume bullets drafted from measured numbers only. |
+| 5.5 | Resume bullets drafted from measured numbers only. Before they go on the resume, an interview-practice session in the review chat covers every bullet. |
 
 **Exit:** the live link works from a cold start, and every README link is checked.
 
@@ -313,6 +315,14 @@ flowchart LR
 | 2026-12-09 | `backend/README.md` deleted in the Phase 2 fixups | The root README and CLAUDE.md cover it |
 | 2026-12-09 | CI uses a Postgres service container, not docker-compose | docker-compose gets verified in Phase 5.1 |
 | 2026-12-09 | The queue's partial index and its `WHERE` change together | Phase 6.1 |
+| 2026-12-09 | Phase 3A reviewed and approved, with fixups before merge | Gameplan v1.4 |
+| 2026-12-09 | Phase 3 split into sessions 3A/3B/3C with their own PRs; the ruff cleanup ran first | Smaller reviews; touched files must pass lint |
+| 2026-12-09 | Explain-back questions feed plain-language lessons in the review chat; interview practice before the resume bullets | Krish learns the code alongside the build |
+| 2026-12-09 | One matching radius cap (60 km) for every urgency level, replacing the per-level caps | A smaller cap at U1 could return no match for the most critical requests; the distance weight already puts nearby resources first |
+| 2026-12-09 | Raw message text is not logged | Messages can contain phone numbers (Phase 8.6) |
+| 2026-12-09 | A traceback logged twice (500 handler and uvicorn) is accepted | Avoids `BaseHTTPMiddleware`; listed as a known gap |
+| 2026-12-09 | The queue response keeps reading the JSON payloads until Phase 6 | Values are identical; Phase 6 rewrites the queue |
+| 2026-12-09 | The per-commit check drops and recreates the test database before each commit | Older commits don't know newer migrations |
 
 ---
 
