@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import DispatchButton from './DispatchButton';
-import DispatchFeedback from './DispatchFeedback';
 import { CheckCircle, MapPin, Package } from 'lucide-react';
 import type { ResourceMatch } from '../api/client';
 
@@ -25,7 +24,6 @@ export default function ResourceMatchCard({
     } = match;
 
     const [dispatchSuccess, setDispatchSuccess] = useState(false);
-    const [showFeedback, setShowFeedback] = useState(false);
     const [error] = useState<string | null>(null);
 
     return (
@@ -78,16 +76,11 @@ export default function ResourceMatchCard({
                         maxQuantity={match.quantity_available}
                         onSuccess={() => {
                             setDispatchSuccess(true);
-                            setShowFeedback(true);
                             if (onDispatch) onDispatch();
                         }}
                     />
                 )}
             </div>
-
-            {showFeedback && (
-                <DispatchFeedback requestId={requestId} onComplete={() => setShowFeedback(false)} />
-            )}
 
             {error && (
                 <div className="mt-2 p-2 text-xs text-red-600 bg-red-50 rounded border border-red-100">

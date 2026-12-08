@@ -9,7 +9,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 | Component | Where | What it does |
 |---|---|---|
-| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), dashboard (`/dashboard`) and a 404 page for anything else. Dashboard: request queue, "Simulate Request" intake form with the confirm/correct dialog, match list, dispatch (suggested quantity, queue refresh), dispatcher feedback |
+| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), dashboard (`/dashboard`) and a 404 page for anything else. Dashboard: request queue, "Simulate Request" intake form with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
 | API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
 | Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/` and `/health`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
@@ -76,7 +76,7 @@ sequenceDiagram
   API->>DB: SELECT resource FOR UPDATE WHERE quantity >= N
   API->>DB: quantity -= N, INSERT dispatch_logs, status NEW to IN_PROGRESS, COMMIT
   API-->>UI: 201, 404 if the resource doesn't exist, 409 if stock is insufficient
-  UI->>API: GET /api/v1/requests/queue (refresh)
+  UI->>API: GET /api/v1/requests/queue and /requests/{id}/matches (refresh)
   D->>UI: rate the match
   UI->>API: POST /api/v1/feedback/dispatcher
 ```
@@ -119,7 +119,6 @@ erDiagram
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| Match cards aren't refetched after a dispatch, so `quantity_available` on the card is stale until "Find Resources" is reopened | 6 |
 | NLP accuracy unmeasured; substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |

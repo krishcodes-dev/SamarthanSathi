@@ -4,6 +4,7 @@ import ConfidenceBadge from './ConfidenceBadge';
 import ReasoningPanel from './ReasoningPanel';
 import EntityPanel from './EntityPanel';
 import ResourceMatchCard from './ResourceMatchCard';
+import DispatchFeedback from './DispatchFeedback';
 import LoadingSpinner from './LoadingSpinner';
 import useStore from '../store/useStore';
 import type { EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
@@ -24,6 +25,8 @@ export default function RequestCard({ request }: { request: QueueItem }) {
     const [showReasoning, setShowReasoning] = useState(false);
     const [showMatches, setShowMatches] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
+    // Lives here, not in the match card: the refetch after a dispatch can drop that card.
+    const [showFeedback, setShowFeedback] = useState(false);
 
     const { fetchMatches, fetchQueue, resourceMatches, loading, error } = useStore();
     const matches = resourceMatches[request.id] || [];
@@ -221,16 +224,28 @@ export default function RequestCard({ request }: { request: QueueItem }) {
 
                     {matches.length > 0 && (
                         <div className="space-y-3">
-                            {matches.map((match, idx) => (
+                            {matches.map((match) => (
                                 <ResourceMatchCard
-                                    key={idx}
+                                    key={match.resource_id}
                                     match={match}
                                     requestId={request.id}
                                     requestedQuantity={extraction.quantity}
-                                    onDispatch={() => fetchQueue()}
+                                    onDispatch={() => {
+                                        setShowFeedback(true);
+                                        // Stock and status changed: refresh both.
+                                        fetchQueue();
+                                        fetchMatches(request.id);
+                                    }}
                                 />
                             ))}
                         </div>
+                    )}
+
+                    {showFeedback && (
+                        <DispatchFeedback
+                            requestId={request.id}
+                            onComplete={() => setShowFeedback(false)}
+                        />
                     )}
                 </div>
             )}
