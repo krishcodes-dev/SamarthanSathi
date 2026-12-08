@@ -58,16 +58,10 @@ def score_quantity(requested_qty: int | None, available_qty: int) -> tuple[float
     return score, f"Available: {available_qty} ({int(ratio * 100)}% of req)", True
 
 
-# Furthest a resource may be and still be offered, by urgency level (ADR 0015). Beyond 20 km the
-# distance score is already 0; these caps only stop far-away stock (another city) from ranking on
-# quantity alone. Unmeasured judgement calls for Mumbai, to revisit with dispatch data.
-MAX_RADIUS_KM = {
-    "U1": 30.0,  # Critical: any resource in the city (centre to either end), nothing beyond it
-    "U2": 40.0,  # High: the whole city plus the nearest suburbs (Thane, Navi Mumbai edge)
-    "U3": 50.0,  # Medium: the inner metropolitan region (Thane, Navi Mumbai)
-    "U4": 75.0,  # Low: the outer region (Kalyan, Vasai-Virar, Panvel); time matters less
-    "U5": 100.0,  # Minimal: anywhere in the region, never another city (Pune is ~120 km)
-}
+# Furthest a resource may be and still be offered, at every urgency level (ADR 0015): keeps matches
+# inside the Mumbai region and excludes other cities (Pune is ~120 km). The distance weight already
+# ranks nearby resources first at high urgency.
+MAX_MATCH_RADIUS_KM = 60.0
 
 FALLBACK_LEVEL = "U4"  # an unknown or missing level is treated as Low, not as an emergency
 MIN_MATCH_SCORE = 0.2  # below this a match is noise (far and short of stock); hide it
@@ -113,12 +107,12 @@ def calculate_match_score(
     return round(final_score_100 / 100.0, 2), reasoning, is_partial
 
 
-def is_matchable(resource: Resource, distance_km: float, urgency_level: str) -> bool:
-    """In stock, not marked unavailable, and inside the radius cap for this urgency level."""
+def is_matchable(resource: Resource, distance_km: float) -> bool:
+    """In stock, not marked unavailable, and inside the region (MAX_MATCH_RADIUS_KM)."""
     return (
         resource.quantity_available > 0
         and resource.availability_status != AvailabilityStatus.UNAVAILABLE
-        and distance_km <= MAX_RADIUS_KM[level_code(urgency_level)]
+        and distance_km <= MAX_MATCH_RADIUS_KM
     )
 
 
@@ -144,7 +138,7 @@ def match_resources(
         distance_km = haversine_distance(
             request_lat, request_lng, resource.latitude, resource.longitude
         )
-        if not is_matchable(resource, distance_km, urgency_level):
+        if not is_matchable(resource, distance_km):
             continue
 
         match_score, reasoning, is_partial = calculate_match_score(

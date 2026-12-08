@@ -16,7 +16,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Extraction | `services/hybrid_extraction.py` → `extraction.py`, `semantic.py` | Need type (keyword counts, spaCy-vector fallback), quantity (regex), location (spaCy NER, regex fallback; extra candidates are flagged), phone (`phonenumbers`). One spaCy model (`extraction.nlp`), shared by `semantic.py` |
 | Geocoding | `services/geocoding.py`, `services/location.py` | Fuzzy match against 50 hard-coded Mumbai landmarks; OSM Nominatim fallback behind `GEOCODING_EXTERNAL_ENABLED` (3 s timeout, at most 1 request/s via geopy's `RateLimiter`, `lru_cache` of 512 answers; failures aren't cached) |
 | Urgency scorer | `services/urgency.py` | Keyword and need-type points, people multiplier, bonuses → score 0–100 → U1–U5 |
-| Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything beyond the level's radius cap (ADR 0015). Ties: distance, then id |
+| Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
 | Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; one function served at `/health` and `/api/v1/health` |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
@@ -66,7 +66,7 @@ sequenceDiagram
   D->>UI: Find Resources
   UI->>API: GET /api/v1/requests/{id}/matches
   API->>DB: SELECT resources WHERE resource_type = need
-  API-->>UI: top 3 within the radius cap, with reasoning
+  API-->>UI: top 3 within 60 km, with reasoning
   D->>UI: Dispatch N
   UI->>API: POST /api/v1/requests/{id}/dispatch/{resource_id}?quantity=N
   API->>DB: SELECT resource FOR UPDATE WHERE quantity >= N

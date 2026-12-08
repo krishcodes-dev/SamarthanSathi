@@ -11,7 +11,7 @@ import pytest
 from app.models.crisis import AvailabilityStatus, ResourceType
 from app.services import matching
 from app.services.matching import (
-    MAX_RADIUS_KM,
+    MAX_MATCH_RADIUS_KM,
     URGENCY_PROFILES,
     calculate_match_score,
     match_crisis_request,
@@ -219,7 +219,7 @@ def test_tie_order_does_not_depend_on_input_order() -> None:
     assert forward == backward
 
 
-# ----- Phase 3.4: radius caps, tie-break, one distance computation -----
+# ----- Phase 3.4: radius cap, tie-break, one distance computation -----
 
 # One degree of latitude is about 111.2 km; resources are placed due north of the request.
 KM_PER_DEGREE_LAT = 111.195
@@ -230,30 +230,47 @@ def due_north(km: float, name: str = "R", kind: ResourceType = ResourceType.FOOD
     return res(name, kind, 50, ORIGIN[0] + km / KM_PER_DEGREE_LAT, ORIGIN[1])
 
 
-@pytest.mark.parametrize(
-    ("level", "cap_km"), [("U1", 30), ("U2", 40), ("U3", 50), ("U4", 75), ("U5", 100)]
-)
-def test_radius_cap_values(level: str, cap_km: float) -> None:
-    assert MAX_RADIUS_KM[level] == cap_km
+LEVELS = ["U1 - Critical", "U2 - High", "U3 - Medium", "U4 - Low", "U5 - Minimal"]
+PUNE = (18.5204, 73.8567)  # about 120 km from Mumbai
+DELHI = (28.7041, 77.1025)  # about 1,150 km from Mumbai
+SOUTH_MUMBAI = (18.9067, 72.8147)  # Colaba
 
 
-@pytest.mark.parametrize("level", ["U1", "U2", "U3", "U4", "U5"])
+def test_radius_cap_is_60_km():
+    assert MAX_MATCH_RADIUS_KM == 60.0
+
+
+@pytest.mark.parametrize("level", LEVELS)
 def test_resource_just_inside_the_cap_is_matched_and_just_outside_is_not(level: str) -> None:
-    cap = MAX_RADIUS_KM[level]
-    inside, outside = due_north(cap - 0.5, "Inside"), due_north(cap + 0.5, "Outside")
-    req = request(*ORIGIN, "food", 10, f"{level} - x")
+    inside = due_north(MAX_MATCH_RADIUS_KM - 0.5, "Inside")
+    outside = due_north(MAX_MATCH_RADIUS_KM + 0.5, "Outside")
+    req = request(*ORIGIN, "food", 10, level)
     assert names(match_crisis_request(req, [inside, outside], top_n=5)) == ["Inside"]
 
 
-def test_radius_cap_grows_as_urgency_falls() -> None:
-    caps = [MAX_RADIUS_KM[c] for c in ["U1", "U2", "U3", "U4", "U5"]]
-    assert caps == sorted(caps) and len(set(caps)) == len(caps)
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("city", [PUNE, DELHI], ids=["pune", "delhi"])
+def test_other_cities_are_not_matched(level: str, city: tuple[float, float]) -> None:
+    depot = res("Depot", ResourceType.FOOD, 500, *city)
+    req = request(19.0760, 72.8777, "food", 10, level)
+    assert match_crisis_request(req, [depot], top_n=3) == []
 
 
-def test_unknown_level_uses_the_u4_cap() -> None:
-    req = request(*ORIGIN, "food", 10, "garbage")
-    near_cap = due_north(MAX_RADIUS_KM["U4"] - 0.5)
-    assert len(match_crisis_request(req, [near_cap], top_n=1)) == 1
+def test_critical_request_in_south_mumbai_matches_a_resource_35_km_north():
+    north = res(
+        "North", ResourceType.MEDICAL, 5, SOUTH_MUMBAI[0] + 35 / KM_PER_DEGREE_LAT, SOUTH_MUMBAI[1]
+    )
+    req = request(*SOUTH_MUMBAI, "medical", 2, "U1 - Critical")
+    matches = match_crisis_request(req, [north], top_n=1)
+    assert names(matches) == ["North"] and 34 < matches[0]["distance_km"] < 36
+
+
+@pytest.mark.parametrize("level", ["", "U9", "garbage"])
+def test_unknown_level_uses_the_same_cap(level: str) -> None:
+    req = request(*ORIGIN, "food", 10, level)
+    inside = due_north(MAX_MATCH_RADIUS_KM - 0.5, "Inside")
+    outside = due_north(MAX_MATCH_RADIUS_KM + 0.5, "Outside")
+    assert names(match_crisis_request(req, [inside, outside], top_n=5)) == ["Inside"]
 
 
 def test_equal_scores_break_ties_by_distance() -> None:
