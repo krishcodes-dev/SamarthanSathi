@@ -69,15 +69,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
-
-
-async def init_db() -> None:
-    """
-    Initialize database tables.
-    To be called on application startup.
-    """
-    async with get_engine().begin() as conn:
-        # Import all models here so they are registered with Base.metadata
-        import app.models  # noqa: F401
-
-        await conn.run_sync(Base.metadata.create_all)
