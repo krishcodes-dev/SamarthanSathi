@@ -4,20 +4,22 @@ Entity extraction service for crisis messages.
 Uses SpaCy NLP + custom rules to extract structured information from raw crisis text.
 """
 
+import logging
 import re
-from typing import Optional, List, Tuple
-import spacy
+
 import phonenumbers
+import spacy
 from phonenumbers import NumberParseException
 
 from app.schemas.crisis import EntityExtraction
 
+logger = logging.getLogger(__name__)
 
-# Load SpaCy model (medium English model)
+# The one spaCy model in the process (about 120 MB). Every other module uses this instance.
 try:
     nlp = spacy.load("en_core_web_md")
 except OSError:
-    print("⚠️  SpaCy model 'en_core_web_md' not found. Run: python -m spacy download en_core_web_md")
+    logger.error("spaCy model 'en_core_web_md' not found; install requirements.txt")
     nlp = None
 
 
@@ -161,16 +163,11 @@ QUANTITY_PATTERNS = {
 }
 
 # Qualitative quantity indicators
-QUALITATIVE_QUANTITIES = {
-    "multiple": 0.5,
-    "many": 0.6,
-    "several": 0.4,
-    "few": 0.3,
-    "couple": 0.2,
-}
+# Vague counts reported as affected_count text, in the order they are checked.
+QUALITATIVE_QUANTITIES = ("multiple", "many", "several", "few", "couple")
 
 
-def extract_need_types(text: str) -> Tuple[Optional[str], Optional[str], float]:
+def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
     """
     Extract primary and secondary need types from text.
 
@@ -250,7 +247,7 @@ def extract_quantities(text: str) -> dict:
 
     # Check for qualitative indicators
     text_lower = text.lower()
-    for qualifier, _ in QUALITATIVE_QUANTITIES.items():
+    for qualifier in QUALITATIVE_QUANTITIES:
         if qualifier in text_lower:
             if "injured" in text_lower or "wounded" in text_lower:
                 result["affected_count"] = f"{qualifier} injured"
@@ -273,7 +270,7 @@ def extract_quantities(text: str) -> dict:
     return result
 
 
-def extract_phone(text: str) -> Optional[str]:
+def extract_phone(text: str) -> str | None:
     """
     Extract Indian phone number from text using phonenumbers library.
 
@@ -300,7 +297,7 @@ def extract_phone(text: str) -> Optional[str]:
     return None
 
 
-def extract_location_spacy(text: str) -> Tuple[Optional[str], float, Optional[List[str]]]:
+def extract_location_spacy(text: str) -> tuple[str | None, float, list[str] | None]:
     """
     Extract location using SpaCy NER + custom patterns.
 
@@ -387,7 +384,9 @@ def extract_entities(text: str) -> EntityExtraction:
         else None,
         location=location,
         location_confidence=location_confidence if location else None,
-        location_alternatives=location_alternatives,
+        # Other candidates are raw text without coordinates; the geocoder fills
+        # location_alternatives with resolved places. Here we only flag that there were several.
+        flags=["multiple_location_candidates"] if location_alternatives else None,
         latitude=None,  # Will be added in geocoding phase
         longitude=None,  # Will be added in geocoding phase
         contact=phone,

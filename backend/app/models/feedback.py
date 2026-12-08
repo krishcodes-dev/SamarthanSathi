@@ -5,7 +5,8 @@ STRICT SPEC: Separated User and Dispatcher feedback models.
 """
 
 import uuid
-from sqlalchemy import Column, Integer, DateTime, ForeignKey, Boolean, Text
+
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func

@@ -1,5 +1,5 @@
 # Install: make setup-backend && backend/.venv/bin/pre-commit install
-# Lint hooks (ruff check, eslint) are added in Phase 3, once the existing lint errors are fixed.
+# ruff check is a gate; eslint joins after the Phase 3 frontend session.
 exclude: ^docs/gameplan\.md$ # read-only source of truth; never rewritten by hooks
 
 repos:
@@ -15,6 +15,9 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6 # keep in sync with backend/requirements-dev.txt
     hooks:
+      - id: ruff-check
+        args: [--config, backend/pyproject.toml]
+        files: ^backend/
       - id: ruff-format
         args: [--config, backend/pyproject.toml]
         files: ^backend/

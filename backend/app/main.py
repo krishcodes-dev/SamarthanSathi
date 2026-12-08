@@ -2,66 +2,63 @@
 FastAPI application entry point.
 """
 
+import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from app.api import api_router
+from app.api.health import router as health_router
 from app.core.config import get_settings
 from app.core.database import get_engine
-from app.api.health import router as health_router
-from app.api import api_router
+from app.services.extraction import nlp
+from app.utils.logger import configure_logging
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """
-    Application lifespan events.
-    Handles startup and shutdown logic.
-    """
-    # Startup
-    print(f"🚀 Starting {settings.APP_NAME} in {settings.ENV} mode...")
-
-    # Validate SpaCy model loaded (fail fast if missing)
-    from app.services.extraction import nlp
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Fail fast at startup if spaCy or the database is missing; dispose the engine on shutdown."""
+    logger.info("Starting %s in %s mode", settings.APP_NAME, settings.ENV)
 
     if nlp is None:
         raise RuntimeError(
-            "❌ SpaCy model 'en_core_web_md' not loaded!\n"
-            "   Run: pip install -r requirements.txt (it installs the model from a pinned wheel)"
+            "spaCy model 'en_core_web_md' not loaded. "
+            "Run: pip install -r requirements.txt (it installs the model from a pinned wheel)"
         )
-    print("✅ SpaCy NLP model loaded")
 
     # The schema is managed by Alembic (`make db-migrate`); nothing is created here.
-    # Validate database connection
-    from sqlalchemy import text
-
     try:
         async with get_engine().begin() as conn:
             await conn.execute(text("SELECT 1"))
-        print("✅ Database connection verified")
     except Exception as e:
-        raise RuntimeError(f"❌ Database connection failed: {e}")
+        raise RuntimeError(f"Database connection failed: {e}") from e
+    logger.info("spaCy model loaded and database reachable")
 
     yield
 
-    # Shutdown
-    print("👋 Shutting down...")
+    logger.info("Shutting down")
     await get_engine().dispose()
 
 
 # The ASGI entrypoint is the one module that reads settings at import: uvicorn needs a built app.
 settings = get_settings()
+configure_logging()
 
-# Create FastAPI application
+# No `debug=`: in debug mode Starlette answers a crash with the traceback, even when a handler is
+# registered. DEBUG only turns on SQL echo (app/core/database.py).
 app = FastAPI(
     title=settings.APP_NAME,
     description="Crisis Need to Resource Matching Engine",
     version="0.1.0",
     lifespan=lifespan,
-    debug=settings.DEBUG,
 )
 
-# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -70,12 +67,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register routers
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+    """Any unexpected error: the traceback goes to the log, the client gets a generic 500."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+# One health check, served at both /health (the platform's probe) and /api/v1/health.
 app.include_router(health_router, tags=["Health"])
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")
-async def root():
+async def root() -> dict[str, str]:
     """Root endpoint."""
     return {"message": f"Welcome to {settings.APP_NAME} API", "docs": "/docs", "health": "/health"}

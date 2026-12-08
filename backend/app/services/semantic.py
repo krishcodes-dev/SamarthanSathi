@@ -5,44 +5,36 @@ Uses SpaCy word vectors to handle synonyms and novel terms
 without maintaining hardcoded keyword lists.
 """
 
-from typing import Optional, Dict
-import spacy
+import logging
+from functools import lru_cache
 
-# Load SpaCy NLP (must initialize lazily to avoid import-time errors)
-_nlp = None
-_seed_docs = None
+from spacy.tokens import Doc
 
+from app.services import extraction
 
-def _init_nlp():
-    """Lazy initialization of SpaCy and seed documents."""
-    global _nlp, _seed_docs
+logger = logging.getLogger(__name__)
 
-    if _nlp is None:
-        try:
-            _nlp = spacy.load("en_core_web_md")
-
-            # Create seed documents for each need type
-            # These represent the "semantic fingerprint" of each category
-            _seed_docs = {
-                "medical": _nlp(
-                    "ambulance doctor hospital emergency paramedic nurse injury wound bleeding"
-                ),
-                "food": _nlp("food meal rice bread ration hunger nutrition khana bhojan"),
-                "water": _nlp("water bottle drinking tanker thirsty paani jal"),
-                "rescue": _nlp(
-                    "trapped fire rescue evacuation firefighters stuck collapsed burning"
-                ),
-                "shelter": _nlp("tent accommodation homeless camp roof housing"),
-                "transport": _nlp("vehicle bus car truck evacuation transport"),
-                "blankets": _nlp("blanket warm clothes clothing kambal"),
-            }
-        except OSError:
-            # Model not available - semantic features disabled
-            _nlp = None
-            _seed_docs = None
+# The "semantic fingerprint" of each need type: words whose average vector stands for it.
+SEED_TEXTS = {
+    "medical": "ambulance doctor hospital emergency paramedic nurse injury wound bleeding",
+    "food": "food meal rice bread ration hunger nutrition khana bhojan",
+    "water": "water bottle drinking tanker thirsty paani jal",
+    "rescue": "trapped fire rescue evacuation firefighters stuck collapsed burning",
+    "shelter": "tent accommodation homeless camp roof housing",
+    "transport": "vehicle bus car truck evacuation transport",
+    "blankets": "blanket warm clothes clothing kambal",
+}
 
 
-def extract_need_type_semantic(text: str, threshold: float = 0.5) -> Optional[Dict]:
+@lru_cache(maxsize=1)
+def _seed_docs() -> dict[str, Doc] | None:
+    """Seed documents built once with the shared model (extraction.nlp); None without a model."""
+    if extraction.nlp is None:
+        return None
+    return {need: extraction.nlp(text) for need, text in SEED_TEXTS.items()}
+
+
+def extract_need_type_semantic(text: str, threshold: float = 0.5) -> dict | None:
     """
     Extract need type using semantic similarity.
 
@@ -58,18 +50,16 @@ def extract_need_type_semantic(text: str, threshold: float = 0.5) -> Optional[Di
     Returns:
         Dict with need_type, confidence, method or None
     """
-    _init_nlp()
-
-    # Fallback if model not available
-    if _nlp is None or _seed_docs is None:
+    seeds = _seed_docs()
+    if seeds is None:
         return None
 
     try:
-        doc = _nlp(text.lower())
+        doc = extraction.nlp(text.lower())
 
         # Calculate similarity to each need type seed
         scores = {}
-        for need_type, seed_doc in _seed_docs.items():
+        for need_type, seed_doc in seeds.items():
             similarity = doc.similarity(seed_doc)
             scores[need_type] = similarity
 
@@ -88,5 +78,5 @@ def extract_need_type_semantic(text: str, threshold: float = 0.5) -> Optional[Di
 
     except Exception as e:
         # Graceful degradation if semantic matching fails
-        print(f"⚠️  Semantic extraction failed: {e}")
+        logger.warning("Semantic extraction failed: %s", e)
         return None

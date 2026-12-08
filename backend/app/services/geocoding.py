@@ -4,110 +4,98 @@ Hybrid geocoding service combining local cache with external API fallback.
 Uses a tiered approach:
 1. Fast local fuzzy matching against landmark cache
 2. Fallback to Nominatim (OpenStreetMap) for novel locations
-3. Cache successful API results for future requests
+3. Bounded cache of Nominatim answers, at most one Nominatim request per second
 """
 
-from typing import Optional, Dict
-from geopy.geocoders import Nominatim
-from geopy.exc import GeocoderTimedOut, GeocoderServiceError
-import time
+import logging
+from functools import lru_cache
 
-# Import existing fuzzy matching
+from geopy.exc import GeopyError
+from geopy.extra.rate_limiter import RateLimiter
+from geopy.geocoders import Nominatim
+
+from app.core.config import get_settings
 from app.services.location import resolve_location as fuzzy_resolve_location
 
+logger = logging.getLogger(__name__)
 
-# Initialize geocoder (lazy to avoid startup delay)
-_geolocator = None
-
-
-def _get_geolocator():
-    """Lazy initialization of geocoder."""
-    global _geolocator
-    if _geolocator is None:
-        _geolocator = Nominatim(
-            user_agent="samarthansathi_crisis_dispatcher",
-            timeout=3,  # Fast timeout for demo safety
-        )
-    return _geolocator
+# Nominatim's usage policy requires an agent that identifies the application.
+NOMINATIM_USER_AGENT = "samarthansathi_crisis_dispatcher"
+NOMINATIM_TIMEOUT_S = 3  # a slow geocoder must not hold up a crisis report for long
+NOMINATIM_MIN_INTERVAL_S = 1.0  # Nominatim's usage policy: at most one request per second
+GEOCODE_CACHE_SIZE = 512  # distinct place names kept; bounded so unique junk text can't grow memory
+DEFAULT_REGION = "Mumbai, India"  # the only city we serve (gameplan section 7)
+REGION_MATCH_CONFIDENCE = 0.85  # found with the region appended: likely the right place
+ANYWHERE_MATCH_CONFIDENCE = 0.65  # found only without the region: may be another city
 
 
-# Simple in-memory cache for geocoded results
-_geocode_cache = {}
+@lru_cache(maxsize=1)
+def _rate_limited_geocode() -> RateLimiter:
+    """One shared Nominatim client behind a thread-safe 1 request/second limiter. No retries, and
+    errors are raised rather than swallowed, so a failure is never cached as "not found"."""
+    geolocator = Nominatim(user_agent=NOMINATIM_USER_AGENT, timeout=NOMINATIM_TIMEOUT_S)
+    return RateLimiter(
+        geolocator.geocode,
+        min_delay_seconds=NOMINATIM_MIN_INTERVAL_S,
+        max_retries=0,
+        swallow_exceptions=False,
+    )
 
 
-def resolve_location_smart(
-    location_text: str, default_region: str = "Mumbai, India"
-) -> Optional[Dict]:
+@lru_cache(maxsize=GEOCODE_CACHE_SIZE)
+def _geocode(query: str) -> tuple[str, float, float] | None:
+    """Address and coordinates for a query, or None if Nominatim knows no such place. Cached,
+    including "not found"; exceptions propagate and are not cached."""
+    location = _rate_limited_geocode()(query)
+    if location is None:
+        return None
+    return location.address, location.latitude, location.longitude
+
+
+def resolve_location_smart(location_text: str, default_region: str = DEFAULT_REGION) -> dict | None:
     """
-    Geocode location using Nominatim API with caching.
+    Geocode a place name with OSM Nominatim: first inside the default region, then anywhere.
 
-    Handles ANY location without hardcoded lists:
-    - "R City Mall Ghatkopar" → coordinates
-    - "near big temple Malad" → best guess coordinates
-    - Typos automatically corrected by OSM
-
-    Args:
-        location_text: Location string extracted from crisis message
-        default_region: Default region to bias results
-
-    Returns:
-        Dict with location_name, lat, lng, confidence, source
+    Blocking (network I/O): call it from a worker thread, never on the event loop. Returns None when
+    external geocoding is turned off (`GEOCODING_EXTERNAL_ENABLED`), when nothing is found, or when
+    Nominatim fails.
     """
-    # Check cache first
-    cache_key = location_text.lower().strip()
-    if cache_key in _geocode_cache:
-        cached = _geocode_cache[cache_key].copy()
-        cached["source"] = "geocoder_cache"
-        return cached
+    if not get_settings().GEOCODING_EXTERNAL_ENABLED:
+        return None
 
-    geolocator = _get_geolocator()
-
+    query = " ".join(location_text.lower().split())
     try:
-        # Try exact match with region first
-        full_query = f"{location_text}, {default_region}"
-        location = geolocator.geocode(full_query)
-
-        if location:
-            result = {
-                "location_name": location.address,
-                "lat": location.latitude,
-                "lng": location.longitude,
-                "confidence": 0.85,  # High confidence for exact match
+        found = _geocode(f"{query}, {default_region.lower()}")
+        if found:
+            address, lat, lng = found
+            return {
+                "location_name": address,
+                "lat": lat,
+                "lng": lng,
+                "confidence": REGION_MATCH_CONFIDENCE,
                 "source": "geocoder",
                 "raw_location": location_text,
             }
-            # Cache successful result
-            _geocode_cache[cache_key] = result.copy()
-            return result
 
-        # Fallback: Try without region (less confident)
-        location = geolocator.geocode(location_text)
-        if location:
-            result = {
-                "location_name": location.address,
-                "lat": location.latitude,
-                "lng": location.longitude,
-                "confidence": 0.65,  # Lower confidence (could be wrong city)
+        found = _geocode(query)
+        if found:
+            address, lat, lng = found
+            return {
+                "location_name": address,
+                "lat": lat,
+                "lng": lng,
+                "confidence": ANYWHERE_MATCH_CONFIDENCE,
                 "source": "geocoder_fallback",
                 "raw_location": location_text,
                 "flags": ["verify_city"],
             }
-            # Cache this too
-            _geocode_cache[cache_key] = result.copy()
-            return result
-
         return None
-
-    except (GeocoderTimedOut, GeocoderServiceError) as e:
-        # Network issues - graceful degradation
-        print(f"⚠️  Geocoding API failed for '{location_text}': {e}")
-        return None
-    except Exception as e:
-        print(f"⚠️  Unexpected geocoding error: {e}")
+    except GeopyError as e:
+        logger.warning("Geocoding failed for %r: %s", location_text, e)
         return None
 
 
-def resolve_location_hybrid(location_text: str) -> Dict:
+def resolve_location_hybrid(location_text: str) -> dict:
     """
     Hybrid location resolution combining fast local cache with external API.
 

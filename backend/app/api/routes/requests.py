@@ -4,47 +4,33 @@ API routes for crisis request management.
 Thin layer that wires business logic services to HTTP endpoints.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List
 import uuid
 
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.database import get_db
-from app.models.crisis import CrisisRequest, Resource, DispatchLog, RequestStatus, ResourceType
+from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.schemas.crisis import (
     CrisisRequestCreate,
-    CrisisRequestResponse,
-    RequestPreviewResponse,
     CrisisRequestQueueItem,
-    ResourceMatchResponse,
+    CrisisRequestResponse,
     DispatchResponse,
+    ResourceMatchResponse,
 )
-from app.services import (
-    is_valid_crisis_request,
-    calculate_urgency,
-    match_crisis_request,
-)
-from app.services.hybrid_extraction import extract_entities
-from app.services.location import resolve_location
-from app.services.validator import validate_crisis_message
-from app.utils.logger import log_request_processing
-
+from app.services.matching import match_resources
+from app.services.pipeline import InvalidMessage, analyze_message
+from app.utils.geo import haversine_distance
+from app.utils.logger import log_dispatch, log_request_processing
 
 router = APIRouter(prefix="/requests", tags=["Crisis Requests"])
 
-
-@router.post(
-    "/preview",
-    status_code=status.HTTP_200_OK,
-    summary="Preview a crisis request (Debug)",
-    description="Analyze text without storing. Used for user confirmation.",
-)
-async def preview_crisis_request():
-    """
-    Generate a preview (Debug Mode).
-    """
-    return {"status": "ok", "debug": "check_preview_endpoint_reachable"}
+DEFAULT_QUEUE_LIMIT = 50  # what the dashboard asks for: a screenful of the most urgent requests
+MAX_QUEUE_LIMIT = 200  # caps the rows and JSON one call can return; page through anything bigger
+DEFAULT_TOP_N = 3  # the dashboard shows three match cards
+MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per call
 
 
 @router.post(
@@ -71,29 +57,13 @@ async def submit_crisis_request(
     """
     raw_text = request_data.raw_text
 
-    # 1. Validate
-    is_valid, validation_errors = validate_crisis_message(raw_text)
-
-    if not is_valid:
+    # 1-4. Validate, extract, resolve the location once, score; off the event loop.
+    try:
+        extraction, urgency = await run_in_threadpool(analyze_message, raw_text)
+    except InvalidMessage as e:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": "Invalid crisis message", "reasons": validation_errors},
-        )
-
-    # 2. Extract entities
-    extraction = extract_entities(raw_text)
-
-    # 3. Resolve location (if extracted)
-    if extraction.location:
-        location_match = resolve_location(extraction.location)
-        if location_match:
-            extraction.latitude = location_match.lat
-            extraction.longitude = location_match.lng
-            extraction.location = location_match.value  # Use resolved canonical name
-            extraction.location_confidence = location_match.confidence
-
-    # 4. Calculate urgency
-    urgency = calculate_urgency(raw_text, extraction)
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid crisis message: {e}"
+        ) from e
 
     # 5. Store in database. The indexed columns copy values from the same objects as the JSON.
     crisis_request = CrisisRequest(
@@ -116,9 +86,9 @@ async def submit_crisis_request(
     # Audit Logging
     log_request_processing(
         request_id=str(crisis_request.id),
-        raw_message=raw_text,
-        extraction_result=extraction.model_dump(),
-        urgency_result=urgency.model_dump(),
+        need_type=extraction.need_type,
+        urgency_level=urgency.level,
+        message_length=len(raw_text),
     )
 
     return CrisisRequestResponse.model_validate(crisis_request)
@@ -126,13 +96,15 @@ async def submit_crisis_request(
 
 @router.get(
     "/queue",
-    response_model=List[CrisisRequestQueueItem],
+    response_model=list[CrisisRequestQueueItem],
     summary="Get crisis request queue",
     description="Retrieve all pending/in-progress requests, sorted by urgency",
 )
 async def get_crisis_queue(
-    db: AsyncSession = Depends(get_db), status_filter: RequestStatus = None, limit: int = 50
-) -> List[CrisisRequestQueueItem]:
+    db: AsyncSession = Depends(get_db),
+    status_filter: RequestStatus | None = None,
+    limit: int = Query(DEFAULT_QUEUE_LIMIT, ge=1, le=MAX_QUEUE_LIMIT),
+) -> list[CrisisRequestQueueItem]:
     """
     Get queue of crisis requests.
 
@@ -191,13 +163,15 @@ async def get_crisis_request(
 
 @router.get(
     "/{request_id}/matches",
-    response_model=List[ResourceMatchResponse],
+    response_model=list[ResourceMatchResponse],
     summary="Get resource matches for a request",
     description="Find top matching resources for a crisis request",
 )
 async def get_resource_matches(
-    request_id: uuid.UUID, db: AsyncSession = Depends(get_db), top_n: int = 3
-) -> List[ResourceMatchResponse]:
+    request_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    top_n: int = Query(DEFAULT_TOP_N, ge=1, le=MAX_TOP_N),
+) -> list[ResourceMatchResponse]:
     """
     Get matched resources for a crisis request.
 
@@ -218,51 +192,36 @@ async def get_resource_matches(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
         )
 
-    # 2. Validate extraction has required fields
-    if not crisis_request.extraction:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Request has no entity extraction data"
-        )
-
-    extraction = crisis_request.extraction
-    if not all(k in extraction for k in ["latitude", "longitude", "need_type"]):
+    # 2. Need type and coordinates come from the indexed columns (ADR 0003), not the JSON.
+    if (
+        crisis_request.need_type is None
+        or crisis_request.latitude is None
+        or crisis_request.longitude is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Request missing required fields (latitude, longitude, need_type)",
+            detail="Request has no need type or no coordinates to match on",
         )
 
-    # 3. Get available resources
+    # 3. Resources of the requested type; a need type with no resource type has no matches.
     try:
-        resource_type_enum = ResourceType(extraction["need_type"])
+        resource_type = ResourceType(crisis_request.need_type)
     except ValueError:
-        # Try case-insensitive match if direct lookup fails
-        try:
-            resource_type_enum = ResourceType(extraction["need_type"].upper())
-        except ValueError:
-            return []
-
+        return []
     resource_result = await db.execute(
-        select(Resource).where(Resource.resource_type == resource_type_enum)
+        select(Resource).where(Resource.resource_type == resource_type)
     )
-    available_resources = resource_result.scalars().all()
+    available_resources = list(resource_result.scalars().all())
 
-    if not available_resources:
-        return []  # No resources of this type
-
-    # 4. Build matching request dict
-    urgency_analysis = crisis_request.urgency_analysis or {}
-    matching_request = {
-        "latitude": extraction["latitude"],
-        "longitude": extraction["longitude"],
-        "need_type": extraction["need_type"],
-        "quantity": extraction.get("quantity"),
-        "urgency_score": urgency_analysis.get("score", 0),
-        "urgency_level": urgency_analysis.get("level", "U4"),
-    }
-
-    # 5. Run matching algorithm
-    matches = match_crisis_request(
-        crisis_request=matching_request, available_resources=available_resources, top_n=top_n
+    # 4-5. Score and rank. The requested quantity only lives in the extraction JSON.
+    matches = match_resources(
+        request_lat=crisis_request.latitude,
+        request_lng=crisis_request.longitude,
+        need_type=crisis_request.need_type,
+        request_qty=(crisis_request.extraction or {}).get("quantity"),
+        urgency_level=crisis_request.urgency_level,
+        available_resources=available_resources,
+        top_n=top_n,
     )
 
     # 6. Convert to response model
@@ -294,8 +253,8 @@ async def dispatch_resource(
     request_id: uuid.UUID,
     resource_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    quantity: int = None,
-    notes: str = None,
+    quantity: int | None = Query(None, gt=0),
+    notes: str | None = None,
 ) -> DispatchResponse:
     """
     Dispatch a resource to a crisis request.
@@ -319,10 +278,9 @@ async def dispatch_resource(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
         )
 
-    # 2. Determine dispatch quantity
+    # 2. Default to the requested quantity; a missing or zero extraction means one unit.
     if quantity is None:
-        extraction = crisis_request.extraction or {}
-        quantity = extraction.get("quantity", 1)
+        quantity = (crisis_request.extraction or {}).get("quantity") or 1
 
     # 3. Get resource with row-level lock to prevent race conditions
     resource_result = await db.execute(
@@ -334,19 +292,19 @@ async def dispatch_resource(
     resource = resource_result.scalar_one_or_none()
 
     if not resource:
+        # The locked SELECT found nothing: either the resource doesn't exist, or it has too little
+        # stock. A plain read tells them apart; it decides only the status code, never the stock.
+        exists = await db.scalar(select(Resource.id).where(Resource.id == resource_id))
+        if exists is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"Resource {resource_id} not found"
+            )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Resource unavailable or insufficient quantity. Available quantity may have changed.",
+            detail=f"Resource {resource_id} has fewer than {quantity} units available",
         )
 
-    # 4. Final validation (defensive check)
-    if resource.quantity_available < quantity:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient quantity. Available: {resource.quantity_available}, requested: {quantity}",
-        )
-
-    # 5. Create dispatch log
+    # 4. Create dispatch log
     dispatch_log = DispatchLog(
         id=uuid.uuid4(),
         request_id=request_id,
@@ -355,10 +313,10 @@ async def dispatch_resource(
         notes=notes,
     )
 
-    # 6. Update resource quantity
+    # 5. Update resource quantity
     resource.quantity_available -= quantity
 
-    # 7. Update request status
+    # 6. Update request status
     if crisis_request.status == RequestStatus.NEW:
         crisis_request.status = RequestStatus.IN_PROGRESS
 
@@ -366,6 +324,18 @@ async def dispatch_resource(
     db.add(dispatch_log)
     await db.commit()
     await db.refresh(dispatch_log)
+
+    has_coordinates = crisis_request.latitude is not None and crisis_request.longitude is not None
+    log_dispatch(
+        request_id=str(request_id),
+        resource_id=str(resource_id),
+        quantity=quantity,
+        distance_km=haversine_distance(
+            crisis_request.latitude, crisis_request.longitude, resource.latitude, resource.longitude
+        )
+        if has_coordinates
+        else None,
+    )
 
     return DispatchResponse(
         dispatch_id=dispatch_log.id,

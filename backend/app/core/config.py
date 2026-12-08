@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # API
     API_V1_PREFIX: str = "/api/v1"
 
+    # Look up unknown places on OSM Nominatim. Off: no message text leaves the server, and only the
+    # local landmark table is used (tests and offline runs).
+    GEOCODING_EXTERNAL_ENABLED: bool = True
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE, env_file_encoding="utf-8", case_sensitive=True, extra="ignore"
     )

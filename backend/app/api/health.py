@@ -1,47 +1,38 @@
 """
-Health check endpoint with dependency validation.
+The one health check: the spaCy model is loaded and the database answers. Served at /health and
+/api/v1/health by the same function.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.services.extraction import nlp
+from app.services import extraction
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
 @router.get("/health")
-async def health_check(db: AsyncSession = Depends(get_db)):
-    """
-    Health check endpoint with dependency validation.
-
-    Returns:
-        Health status including SpaCy and database connectivity
-
-    Raises:
-        503 Service Unavailable if any critical dependency is down
-    """
-    status = {"status": "healthy", "dependencies": {"spacy": "unknown", "database": "unknown"}}
-
-    # Check SpaCy model
-    if nlp is not None:
-        status["dependencies"]["spacy"] = "loaded"
-    else:
-        status["dependencies"]["spacy"] = "missing"
-        status["status"] = "unhealthy"
-
-    # Check database connection
+async def health_check(db: AsyncSession = Depends(get_db)) -> dict:
+    """200 with each dependency's state, or 503 naming what is down."""
+    failing = []
+    if extraction.nlp is None:
+        failing.append("spacy")
     try:
         await db.execute(text("SELECT 1"))
-        status["dependencies"]["database"] = "connected"
-    except Exception as e:
-        status["dependencies"]["database"] = f"error: {str(e)}"
-        status["status"] = "unhealthy"
+    except Exception:
+        # A health check must report a failure, not raise it. The cause goes to the log only.
+        logger.exception("Health check: database unreachable")
+        failing.append("database")
 
-    # Return 503 if unhealthy
-    if status["status"] != "healthy":
-        raise HTTPException(status_code=503, detail=status)
-
-    return status
+    if failing:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unhealthy: " + ", ".join(failing),
+        )
+    return {"status": "healthy", "dependencies": {"spacy": "loaded", "database": "connected"}}

@@ -4,10 +4,7 @@ Location resolution service with fuzzy matching against landmark registry.
 Resolves extracted location strings to geocoordinates without external API calls.
 """
 
-from typing import Optional, List, Dict, Tuple
 from fuzzywuzzy import fuzz, process
-from app.utils.geo import haversine_distance
-
 
 # In-memory landmark registry for Mumbai
 # Format: "Landmark Name": (latitude, longitude, "category")
@@ -70,9 +67,6 @@ MUMBAI_LANDMARKS = {
 
 # Common abbreviations and variations
 LOCATION_ALIASES = {
-    # "andheri": "Andheri Station",  # Removed to test ambiguity
-    # "bandra": "Bandra Station",
-    # "kurla": "Kurla Station",
     "powai lake area": "Powai Lake",
     "juhu beach side": "Juhu Beach",
     "cooper hospital area": "Cooper Hospital",
@@ -89,7 +83,7 @@ class LocationMatch:
         lng: float,
         confidence: float,
         category: str,
-        alternatives: Optional[List[Dict]] = None,
+        alternatives: list[dict] | None = None,
     ):
         self.value = value
         self.lat = lat
@@ -98,7 +92,7 @@ class LocationMatch:
         self.category = category
         self.alternatives = alternatives or []
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Convert to dictionary for serialization."""
         return {
             "value": self.value,
@@ -136,8 +130,8 @@ def normalize_location(text: str) -> str:
 
 
 def resolve_location(
-    location_text: str, city_context: Optional[str] = "Mumbai", min_confidence: float = 0.5
-) -> Optional[LocationMatch]:
+    location_text: str, city_context: str | None = "Mumbai", min_confidence: float = 0.5
+) -> LocationMatch | None:
     """
     Resolve location text to geocoordinates using fuzzy matching.
 
@@ -228,50 +222,3 @@ def resolve_location(
         category=category,
         alternatives=alternatives,
     )
-
-
-def batch_resolve_locations(
-    location_texts: List[str], city_context: Optional[str] = "Mumbai"
-) -> List[Optional[LocationMatch]]:
-    """
-    Resolve multiple locations in batch.
-
-    Args:
-        location_texts: List of location strings to resolve
-        city_context: Optional city/district for context
-
-    Returns:
-        List of LocationMatch objects (or None for unresolved)
-    """
-    return [resolve_location(text, city_context) for text in location_texts]
-
-
-def get_nearby_landmarks(lat: float, lng: float, radius_km: float = 5.0) -> List[Dict]:
-    """
-    Get landmarks within radius of coordinates (simple distance calculation).
-
-    Args:
-        lat: Latitude
-        lng: Longitude
-        radius_km: Search radius in kilometers
-
-    Returns:
-        List of nearby landmarks with distances
-    """
-    nearby = []
-    for name, (landmark_lat, landmark_lng, category) in MUMBAI_LANDMARKS.items():
-        distance = haversine_distance(lat, lng, landmark_lat, landmark_lng)
-        if distance <= radius_km:
-            nearby.append(
-                {
-                    "name": name,
-                    "lat": landmark_lat,
-                    "lng": landmark_lng,
-                    "category": category,
-                    "distance_km": round(distance, 2),
-                }
-            )
-
-    # Sort by distance
-    nearby.sort(key=lambda x: x["distance_km"])
-    return nearby

@@ -34,6 +34,8 @@ _url = make_url(get_settings().DATABASE_URL)
 if _url.database == DEV_DB_NAME:
     _url = _url.set(database=TEST_DB_NAME)
 os.environ["DATABASE_URL"] = _url.render_as_string(hide_password=False)
+# No message text goes to Nominatim from tests. The network blocker below still backs this up.
+os.environ["GEOCODING_EXTERNAL_ENABLED"] = "false"
 get_settings.cache_clear()
 get_engine.cache_clear()
 get_sessionmaker.cache_clear()
@@ -50,7 +52,7 @@ if make_url(TEST_DATABASE_URL).database != TEST_DB_NAME:
 from app.main import app  # noqa: E402  (imported after DATABASE_URL points at the test DB)
 
 # Hosts tests may connect to: the database and loopback. Everything else is the internet.
-# ponytail: a remote test database host is allowed by name only; resolve it here if CI ever needs it.
+# ponytail: a remote test DB host is allowed by name only; resolve it here if CI ever needs it.
 ALLOWED_HOSTS = {make_url(TEST_DATABASE_URL).host, "localhost", "127.0.0.1", "::1"}
 
 
@@ -87,13 +89,6 @@ def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
-
-
-@pytest.fixture
-def no_geocoder(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Nominatim finds nothing, as if offline. For messages whose location isn't a confident
-    local landmark match, so the hybrid geocoder would otherwise go to the network."""
-    monkeypatch.setattr("app.services.geocoding.resolve_location_smart", lambda *a, **k: None)
 
 
 @pytest.fixture(scope="session", autouse=True)

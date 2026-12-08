@@ -61,9 +61,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with get_sessionmaker()() as session:
         try:
             yield session
-            # Only commit if no exception occurred
-            # If the route raised an exception, the session should be rolled back by the route or here
-            # But auto-commit in finally was dangerous
+            # Routes commit explicitly; nothing is auto-committed here.
         except Exception:
             await session.rollback()
             raise

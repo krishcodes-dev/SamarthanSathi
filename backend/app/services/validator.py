@@ -1,7 +1,4 @@
-from typing import Tuple, List
-
-
-def validate_crisis_message(text: str) -> Tuple[bool, List[str]]:
+def validate_crisis_message(text: str) -> tuple[bool, list[str]]:
     """
     Validate if message is a legitimate crisis request.
 

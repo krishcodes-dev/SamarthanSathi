@@ -5,6 +5,7 @@ import socket
 import pytest
 from sqlalchemy import func, select, text
 
+from app.core.config import get_settings
 from app.models.crisis import Resource
 from app.services.geocoding import resolve_location_smart
 from tests.conftest import NetworkBlocked
@@ -33,8 +34,10 @@ async def test_rows_do_not_leak_between_tests(db_session, attempt):
     assert (await db_session.execute(count)).scalar_one() == 1
 
 
-def test_nominatim_is_blocked():
-    # The real geocoder, not the stub: the guard must stop it even though it catches Exception.
+def test_nominatim_is_blocked(monkeypatch):
+    # Tests turn external geocoding off; turn it on here to prove the network guard still stops the
+    # real client even though the geocoder catches errors.
+    monkeypatch.setattr(get_settings(), "GEOCODING_EXTERNAL_ENABLED", True)
     with pytest.raises(NetworkBlocked):
         resolve_location_smart("Some Unknown Place")
 
@@ -42,3 +45,12 @@ def test_nominatim_is_blocked():
 def test_outbound_socket_is_blocked():
     with pytest.raises(NetworkBlocked):
         socket.create_connection(("93.184.215.14", 80), timeout=1)
+
+
+async def test_unused_feedback_columns_are_dropped(db_session):
+    # Migration 0002: feedback lives in its own tables, never in crisis_requests.
+    query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'crisis_requests' AND column_name LIKE '%feedback%'"
+    )
+    assert (await db_session.execute(query)).scalars().all() == []

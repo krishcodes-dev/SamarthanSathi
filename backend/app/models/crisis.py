@@ -5,25 +5,23 @@ Database models for SamarthanSathi crisis-response system.
 import enum
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    String,
-    Integer,
-    Float,
     Enum,
-    Text,
+    Float,
     ForeignKey,
     Index,
+    Integer,
+    String,
+    Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
-
 
 # ===== ENUMS =====
 
@@ -92,13 +90,13 @@ class CrisisRequest(Base):
     )
 
     # AI-generated analysis (stored as JSONB)
-    extraction: Mapped[Optional[dict]] = mapped_column(
+    extraction: Mapped[dict | None] = mapped_column(
         JSONB,
         nullable=True,
         comment="Entity extraction output: {need_type, location, quantity, contact, etc.}",
     )
 
-    urgency_analysis: Mapped[Optional[dict]] = mapped_column(
+    urgency_analysis: Mapped[dict | None] = mapped_column(
         JSONB,
         nullable=True,
         comment="Urgency scoring output: {score, level, reasoning, confidence}",
@@ -110,18 +108,9 @@ class CrisisRequest(Base):
     urgency_level: Mapped[str] = mapped_column(
         String(32), nullable=False, index=True, comment="e.g. 'U1 - Critical'"
     )
-    need_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
-    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-
-    # Feedback for training (User-in-the-loop)
-    user_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSONB, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
-    )
-
-    dispatcher_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSONB, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
-    )
+    need_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Status tracking
     status: Mapped[RequestStatus] = mapped_column(
@@ -243,7 +232,10 @@ class Resource(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<Resource(id={self.id}, type={self.resource_type.value}, qty={self.quantity_available})>"
+        return (
+            f"<Resource(id={self.id}, type={self.resource_type.value}, "
+            f"qty={self.quantity_available})>"
+        )
 
 
 class DispatchLog(Base):
@@ -284,7 +276,7 @@ class DispatchLog(Base):
     )
 
     # Optional notes
-    notes: Mapped[Optional[str]] = mapped_column(
+    notes: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Additional dispatch notes or instructions"
     )
 

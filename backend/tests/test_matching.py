@@ -9,16 +9,17 @@ import uuid
 import pytest
 
 from app.models.crisis import AvailabilityStatus, ResourceType
+from app.services import matching
 from app.services.matching import (
+    MAX_MATCH_RADIUS_KM,
     URGENCY_PROFILES,
     calculate_match_score,
     match_crisis_request,
     score_distance,
     score_quantity,
 )
+from app.utils.geo import haversine_distance
 from tests.factories import build_resource
-
-MATCHING_FIX = "fixed in Phase 3.4 (matching)"
 
 
 def res(name: str, kind: ResourceType, qty: int, lat: float, lng: float, **kw) -> object:
@@ -104,14 +105,12 @@ def test_nothing_available_scores_zero() -> None:
 
 @pytest.mark.parametrize("level", ["", "U9", "garbage"])
 def test_unknown_level_falls_back_to_u4_profile(level: str) -> None:
-    _, reasoning, _ = calculate_match_score(19.0, 72.8, 1, level, COOPER)
+    _, reasoning, _ = calculate_match_score(5.0, 1, level, COOPER)
     assert "Weight: 30%" in reasoning[1] and "Weight: 70%" in reasoning[2]  # U4: 0.3 / 0.7
 
 
 def test_same_spot_gets_full_distance_score() -> None:
-    _, reasoning, _ = calculate_match_score(
-        COOPER.latitude, COOPER.longitude, 1, "U1 - Critical", COOPER
-    )
+    _, reasoning, _ = calculate_match_score(0.0, 1, "U1 - Critical", COOPER)
     assert "0.0km (Score: 100" in reasoning[1]
 
 
@@ -186,14 +185,12 @@ def test_missing_required_field_raises() -> None:
         match_crisis_request({"latitude": 19.0, "need_type": "food"}, MOCK_RESOURCES)
 
 
-@pytest.mark.xfail(strict=True, reason=MATCHING_FIX)
 def test_empty_stock_is_not_matched() -> None:
     empty = res("Empty Clinic", ResourceType.MEDICAL, 0, 19.0562, 72.8341)
     req = request(19.0562, 72.8341, "medical", 2, "U1 - Critical")
     assert match_crisis_request(req, [empty], top_n=3) == []
 
 
-@pytest.mark.xfail(strict=True, reason=MATCHING_FIX)
 def test_unavailable_resource_is_not_matched() -> None:
     closed = res(
         "Closed Clinic",
@@ -207,14 +204,12 @@ def test_unavailable_resource_is_not_matched() -> None:
     assert match_crisis_request(req, [closed], top_n=3) == []
 
 
-@pytest.mark.xfail(strict=True, reason=MATCHING_FIX + ": radius cap per urgency level")
 def test_resource_in_another_city_is_not_matched() -> None:
     delhi = res("Delhi Depot", ResourceType.FOOD, 500, 28.7041, 77.1025)
     req = request(19.0760, 72.8777, "food", 10, "U5 - Minimal")  # Mumbai, about 1,150 km away
     assert match_crisis_request(req, [delhi], top_n=3) == []
 
 
-@pytest.mark.xfail(strict=True, reason=MATCHING_FIX + ": deterministic tie-break")
 def test_tie_order_does_not_depend_on_input_order() -> None:
     a = res("Twin A", ResourceType.WATER, 10, 19.0562, 72.8341)
     b = res("Twin B", ResourceType.WATER, 10, 19.0562, 72.8341)
@@ -222,3 +217,93 @@ def test_tie_order_does_not_depend_on_input_order() -> None:
     forward = names(match_crisis_request(req, [a, b], top_n=2))
     backward = names(match_crisis_request(req, [b, a], top_n=2))
     assert forward == backward
+
+
+# ----- Phase 3.4: radius cap, tie-break, one distance computation -----
+
+# One degree of latitude is about 111.2 km; resources are placed due north of the request.
+KM_PER_DEGREE_LAT = 111.195
+ORIGIN = (19.0, 72.85)
+
+
+def due_north(km: float, name: str = "R", kind: ResourceType = ResourceType.FOOD) -> object:
+    return res(name, kind, 50, ORIGIN[0] + km / KM_PER_DEGREE_LAT, ORIGIN[1])
+
+
+LEVELS = ["U1 - Critical", "U2 - High", "U3 - Medium", "U4 - Low", "U5 - Minimal"]
+PUNE = (18.5204, 73.8567)  # about 120 km from Mumbai
+DELHI = (28.7041, 77.1025)  # about 1,150 km from Mumbai
+SOUTH_MUMBAI = (18.9067, 72.8147)  # Colaba
+
+
+def test_radius_cap_is_60_km():
+    assert MAX_MATCH_RADIUS_KM == 60.0
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_resource_just_inside_the_cap_is_matched_and_just_outside_is_not(level: str) -> None:
+    inside = due_north(MAX_MATCH_RADIUS_KM - 0.5, "Inside")
+    outside = due_north(MAX_MATCH_RADIUS_KM + 0.5, "Outside")
+    req = request(*ORIGIN, "food", 10, level)
+    assert names(match_crisis_request(req, [inside, outside], top_n=5)) == ["Inside"]
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("city", [PUNE, DELHI], ids=["pune", "delhi"])
+def test_other_cities_are_not_matched(level: str, city: tuple[float, float]) -> None:
+    depot = res("Depot", ResourceType.FOOD, 500, *city)
+    req = request(19.0760, 72.8777, "food", 10, level)
+    assert match_crisis_request(req, [depot], top_n=3) == []
+
+
+def test_critical_request_in_south_mumbai_matches_a_resource_35_km_north():
+    north = res(
+        "North", ResourceType.MEDICAL, 5, SOUTH_MUMBAI[0] + 35 / KM_PER_DEGREE_LAT, SOUTH_MUMBAI[1]
+    )
+    req = request(*SOUTH_MUMBAI, "medical", 2, "U1 - Critical")
+    matches = match_crisis_request(req, [north], top_n=1)
+    assert names(matches) == ["North"] and 34 < matches[0]["distance_km"] < 36
+
+
+@pytest.mark.parametrize("level", ["", "U9", "garbage"])
+def test_unknown_level_uses_the_same_cap(level: str) -> None:
+    req = request(*ORIGIN, "food", 10, level)
+    inside = due_north(MAX_MATCH_RADIUS_KM - 0.5, "Inside")
+    outside = due_north(MAX_MATCH_RADIUS_KM + 0.5, "Outside")
+    assert names(match_crisis_request(req, [inside, outside], top_n=5)) == ["Inside"]
+
+
+def test_equal_scores_break_ties_by_distance() -> None:
+    # Both are past 20 km, so the distance score is 0 and both score on quantity alone.
+    nearer, farther = due_north(22, "Nearer"), due_north(25, "Farther")
+    req = request(*ORIGIN, "food", 10, "U3 - Medium")
+    matches = match_crisis_request(req, [farther, nearer], top_n=2)
+    assert matches[0]["match_score"] == matches[1]["match_score"]
+    assert names(matches) == ["Nearer", "Farther"]
+
+
+def test_equal_score_and_distance_break_ties_by_id() -> None:
+    spot = {"resource_type": ResourceType.WATER, "latitude": 19.0562, "longitude": 72.8341}
+    a = build_resource(id=uuid.UUID(int=2), provider_name="A", **spot)
+    b = build_resource(id=uuid.UUID(int=1), provider_name="B", **spot)
+    req = request(19.0562, 72.8341, "water", 5, "U3 - Medium")
+    assert names(match_crisis_request(req, [a, b], top_n=2)) == ["B", "A"]
+
+
+def test_distance_is_computed_once_per_resource(monkeypatch) -> None:
+    calls = []
+
+    def counting(*args):
+        calls.append(args)
+        return haversine_distance(*args)
+
+    monkeypatch.setattr(matching, "haversine_distance", counting)
+    req = request(19.0550, 72.8350, "medical", 3, "U1 - Critical")
+    match_crisis_request(req, MOCK_RESOURCES, top_n=3)
+    medical = [r for r in MOCK_RESOURCES if r.resource_type == ResourceType.MEDICAL]
+    assert len(calls) == len(medical)
+
+
+def test_partially_available_resource_is_still_matched() -> None:
+    req = request(18.9934, 72.8413, "medical", 5, "U1 - Critical")
+    assert "KEM Hospital" in names(match_crisis_request(req, [KEM], top_n=1))
