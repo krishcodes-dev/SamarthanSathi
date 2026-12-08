@@ -22,7 +22,8 @@ from app.schemas.crisis import (
 )
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_message
-from app.utils.logger import log_request_processing
+from app.utils.geo import haversine_distance
+from app.utils.logger import log_dispatch, log_request_processing
 
 router = APIRouter(prefix="/requests", tags=["Crisis Requests"])
 
@@ -336,6 +337,18 @@ async def dispatch_resource(
     db.add(dispatch_log)
     await db.commit()
     await db.refresh(dispatch_log)
+
+    has_coordinates = crisis_request.latitude is not None and crisis_request.longitude is not None
+    log_dispatch(
+        request_id=str(request_id),
+        resource_id=str(resource_id),
+        quantity=quantity,
+        distance_km=haversine_distance(
+            crisis_request.latitude, crisis_request.longitude, resource.latitude, resource.longitude
+        )
+        if has_coordinates
+        else None,
+    )
 
     return DispatchResponse(
         dispatch_id=dispatch_log.id,

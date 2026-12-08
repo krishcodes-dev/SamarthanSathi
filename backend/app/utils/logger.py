@@ -1,71 +1,90 @@
+"""
+Structured logging: one JSON object per line, on stdout only (no log files; the platform collects
+stdout). Audit events carry their fields in `extra={"fields": {...}}`.
+"""
+
 import json
 import logging
-from datetime import datetime
-from pathlib import Path
+import sys
+from datetime import UTC, datetime
 
-# Configure logging
-log_file_path = Path("samarthansathi.log")
-
-# Create specific logger
 logger = logging.getLogger("samarthansathi")
-logger.setLevel(logging.INFO)
 
-# Create handlers if not already added
-if not logger.handlers:
-    # File handler
-    file_handler = logging.FileHandler(log_file_path)
-    file_handler.setLevel(logging.INFO)
-    file_formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-    file_handler.setFormatter(file_formatter)
+# Enough to recognise a message in the log without storing all of it.
+RAW_MESSAGE_PREVIEW_CHARS = 100
+# Uvicorn sets up its own handlers before importing the app; these are routed through ours instead.
+UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
-    # Stream handler
-    stream_handler = logging.StreamHandler()
-    stream_handler.setLevel(logging.INFO)
-    stream_formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
-    stream_handler.setFormatter(stream_formatter)
 
-    logger.addHandler(file_handler)
-    logger.addHandler(stream_handler)
+class JsonFormatter(logging.Formatter):
+    """Time, level, logger name and message, plus any `fields` and the traceback, as JSON."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            **getattr(record, "fields", {}),
+        }
+        if record.exc_info:
+            entry["traceback"] = self.formatException(record.exc_info)
+        return json.dumps(entry, default=str)
+
+
+def configure_logging(level: int = logging.INFO) -> None:
+    """Send every log record (the app's and uvicorn's) to stdout as JSON. Safe to call twice."""
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(level)
+    for name in UVICORN_LOGGERS:
+        logging.getLogger(name).handlers = []
+        logging.getLogger(name).propagate = True
 
 
 def log_request_processing(
-    request_id: str, raw_message: str, extraction_result: dict, urgency_result: dict = None
-):
-    """Log crisis request processing for audit trail"""
-    log_data = {
-        "event": "request_processed",
-        "timestamp": datetime.utcnow().isoformat(),
-        "request_id": str(request_id),
-        "raw_message": raw_message[:100] + "..." if len(raw_message) > 100 else raw_message,
-        "extracted_need": extraction_result.get("need_type"),
-        "extracted_location": extraction_result.get("location"),
-        "urgency_level": urgency_result.get("level") if urgency_result else None,
-        "urgency_score": urgency_result.get("score") if urgency_result else None,
-        "confidence": extraction_result.get("overall_confidence"),
-    }
-    logger.info(json.dumps(log_data))
+    request_id: str,
+    raw_message: str,
+    extraction_result: dict,
+    urgency_result: dict | None = None,
+) -> None:
+    """Audit event for a stored request."""
+    preview = raw_message[:RAW_MESSAGE_PREVIEW_CHARS]
+    if len(raw_message) > RAW_MESSAGE_PREVIEW_CHARS:
+        preview += "..."
+    urgency_result = urgency_result or {}
+    logger.info(
+        "request_processed",
+        extra={
+            "fields": {
+                "event": "request_processed",
+                "request_id": str(request_id),
+                "raw_message": preview,
+                "extracted_need": extraction_result.get("need_type"),
+                "extracted_location": extraction_result.get("location"),
+                "urgency_level": urgency_result.get("level"),
+                "urgency_score": urgency_result.get("score"),
+                "confidence": extraction_result.get("overall_confidence"),
+            }
+        },
+    )
 
 
-def log_dispatch(request_id: str, resource_id: str, quantity: int, distance_km: float = None):
-    """Log resource dispatch for audit trail"""
-    log_data = {
-        "event": "resource_dispatched",
-        "timestamp": datetime.utcnow().isoformat(),
-        "request_id": str(request_id),
-        "resource_id": str(resource_id),
-        "quantity": quantity,
-        "distance_km": distance_km,
-    }
-    logger.info(json.dumps(log_data))
-
-
-def log_error(request_id: str, error_msg: str, context: str):
-    """Log processing errors"""
-    log_data = {
-        "event": "processing_error",
-        "timestamp": datetime.utcnow().isoformat(),
-        "request_id": str(request_id),
-        "context": context,
-        "error": error_msg,
-    }
-    logger.error(json.dumps(log_data))
+def log_dispatch(
+    request_id: str, resource_id: str, quantity: int, distance_km: float | None = None
+) -> None:
+    """Audit event for a successful dispatch."""
+    logger.info(
+        "resource_dispatched",
+        extra={
+            "fields": {
+                "event": "resource_dispatched",
+                "request_id": str(request_id),
+                "resource_id": str(resource_id),
+                "quantity": quantity,
+                "distance_km": distance_km,
+            }
+        },
+    )

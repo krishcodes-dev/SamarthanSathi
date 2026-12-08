@@ -4,6 +4,7 @@ Entity extraction service for crisis messages.
 Uses SpaCy NLP + custom rules to extract structured information from raw crisis text.
 """
 
+import logging
 import re
 
 import phonenumbers
@@ -12,11 +13,13 @@ from phonenumbers import NumberParseException
 
 from app.schemas.crisis import EntityExtraction
 
-# Load SpaCy model (medium English model)
+logger = logging.getLogger(__name__)
+
+# The one spaCy model in the process (about 120 MB). Every other module uses this instance.
 try:
     nlp = spacy.load("en_core_web_md")
 except OSError:
-    print("⚠️  SpaCy model 'en_core_web_md' not found. Run: python -m spacy download en_core_web_md")
+    logger.error("spaCy model 'en_core_web_md' not found; install requirements.txt")
     nlp = None
 
 
