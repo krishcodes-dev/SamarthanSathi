@@ -101,5 +101,5 @@ value to hide a bug; mark known-wrong behaviour `xfail` with a reason instead.
 - Git: create branch `phase-N/<slug>` from `main`. Small commits, Conventional Commits format.
 - Use the git identity that's already configured and never change it. Print `git config user.name` and `git config user.email` in your report.
 - Never add Co-Authored-By lines, "Generated with Claude Code" or any AI attribution to commits, PR text or files. This repo goes on my job applications.
-- Don't push or merge. I'll push and open the PR.
+- Don't push or merge unless the session prompt explicitly says to.
 - Never commit .env files, anything in .reports/, databases, logs or model files.
