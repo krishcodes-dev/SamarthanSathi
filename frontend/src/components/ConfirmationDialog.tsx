@@ -2,6 +2,7 @@ import { useState } from 'react';
 import LoadingSpinner from './LoadingSpinner';
 import { levelCode, urgencyStyle } from '../utils/urgency';
 import type { PreviewResponse, ResourceType } from '../api/client';
+import { resourceTypeValues } from '../api/schema';
 import { Bot, Flame, MapPin, Zap, Check, X } from 'lucide-react';
 
 export type Corrections = { need_type?: ResourceType; location?: string };
@@ -143,16 +144,20 @@ export default function ConfirmationDialog({
                             <select
                                 className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
                                 onChange={(e) =>
-                                    // @ts-expect-error 3.7e: the options include fire and police, which aren't resource types
-                                    setCorrections({ ...corrections, need_type: e.target.value })
+                                    setCorrections({
+                                        ...corrections,
+                                        // The options below are exactly resourceTypeValues.
+                                        need_type: (e.target.value || undefined) as
+                                            ResourceType | undefined,
+                                    })
                                 }
                             >
                                 <option value="">Select correct need...</option>
-                                <option value="medical">Medical</option>
-                                <option value="rescue">Rescue</option>
-                                <option value="fire">Fire</option>
-                                <option value="food">Food/Water</option>
-                                <option value="police">Police/Security</option>
+                                {resourceTypeValues.map((type) => (
+                                    <option key={type} value={type}>
+                                        {type[0].toUpperCase() + type.slice(1)}
+                                    </option>
+                                ))}
                             </select>
                         </div>
 

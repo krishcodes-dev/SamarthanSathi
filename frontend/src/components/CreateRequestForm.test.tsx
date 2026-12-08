@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { PreviewResponse } from '../api/client';
+import { resourceTypeValues } from '../api/schema';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { REQUEST_ID } from '../test/data';
 import CreateRequestForm from './CreateRequestForm';
@@ -71,4 +72,16 @@ test('confirming sends no corrections and records the confirmation', async () =>
         ['/requests/submit', { raw_text: MESSAGE }],
         ['/feedback/user', { request_id: REQUEST_ID, is_correct: true }],
     ]);
+});
+
+test('need-type options are exactly the backend resource types', async () => {
+    await preview();
+    await userEvent.click(await screen.findByRole('button', { name: /Incorrect/ }));
+    const values = screen
+        .getAllByRole('option')
+        .map((o) => (o as HTMLOptionElement).value)
+        .filter(Boolean);
+    expect(values).toEqual([...resourceTypeValues]);
+    expect(values).not.toContain('fire');
+    expect(values).not.toContain('police');
 });
