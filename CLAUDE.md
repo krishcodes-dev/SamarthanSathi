@@ -11,25 +11,25 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 
 **Current state (honest):** a February 2026 hackathon prototype, mid-rebuild.
 
-- It runs on **SQLite only**. Postgres is blocked by several defects (Phase 1).
+- It runs on **PostgreSQL only** (SQLite support was dropped in Phase 1).
 - The NLP is keyword rules, regex, spaCy NER and spaCy word vectors. Nothing is trained or measured.
-- There is no auth, no migrations (`create_all` at startup) and no working test suite yet.
+- The schema comes from Alembic migrations. There is no auth and no working test suite yet.
 - Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").
 
 ## Layout
 
 ```
 backend/
-  app/main.py              FastAPI app, lifespan (spaCy check, create_all), CORS, routers
+  app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
   app/api/                 routes: requests.py, preview.py, feedback.py, health.py; /health in api/health.py
-  app/core/                config.py (pydantic-settings, reads .env from CWD), database.py (async engine)
+  app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
   app/models/              SQLAlchemy models: crisis.py, feedback.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: extraction, hybrid_extraction, semantic, location, geocoding,
                            urgency, matching, validator (validation.py is unused)
-  app/utils/               geo.py (haversine), logger.py, db_types.py
-  alembic/                 env.py only; no migrations yet
-  seed_resources.py        33 demo Mumbai resources
+  app/utils/               geo.py (haversine), logger.py
+  alembic/versions/        migrations (0001_baseline); every schema change is a new migration
+  seed_resources.py        idempotent upsert of 33 demo Mumbai resources
   test_*.py, backend_verification.py, audit_async_suite.py   print scripts, not tests (removed in Phase 2)
   tests/                   pytest (currently one broken file)
 frontend/
@@ -43,19 +43,25 @@ docs/                      gameplan, architecture, api, ADRs (docs/decisions/)
 ## Run it today
 
 ```bash
-make setup-backend      # backend/.venv + requirements + spaCy model (pinned wheel; `spacy download` 404s)
-make setup-frontend     # npm ci
-make dev-backend        # uvicorn on :8000, SQLite at backend/local.db
-# first boot creates tables; then, in another shell, seed once:
-cd backend && DATABASE_URL=sqlite+aiosqlite:///./local.db .venv/bin/python seed_resources.py
+make setup-backend      # backend/.venv + requirements (the spaCy model is a pinned wheel URL in requirements.txt)
+make setup-frontend     # npm ci (also needed before committing frontend files: the prettier hook uses it)
+cp backend/.env.example backend/.env   # set DATABASE_URL; the file is gitignored
+make db-reset           # drop/create samarthansathi_dev + _test, alembic upgrade head, seed
+make dev-backend        # uvicorn on :8000
 make dev-frontend       # Vite on :5173, open /dashboard
+make db-migrate / db-seed / db-create / db-drop
 make format             # ruff format + prettier
 make lint               # reports ruff/eslint problems, never fails (gates arrive in Phase 3)
 ```
 
-Do not copy `backend/.env.example` to `.env` yet: its `CORS_ORIGINS` line crashes settings at
-import (fixed in Phase 1). Geocoding calls OSM Nominatim over the network when a location isn't
-in the local landmark table.
+Local PostgreSQL is Homebrew; `docker-compose.yml` is the alternative. Settings come from
+`get_settings()` (cached); nothing reads the environment at import except `app/main.py`.
+Never touch databases other than `samarthansathi_dev` and `samarthansathi_test`.
+Geocoding calls OSM Nominatim over the network when a location isn't in the local landmark table.
+
+Schema changes: edit the models, run `alembic revision --autogenerate`, then read and fix the
+generated file (enum types, indexes, constraints, a working `downgrade()`), and check that
+`alembic check` is clean and `downgrade base` / `upgrade head` both work.
 
 ## Coding conventions
 

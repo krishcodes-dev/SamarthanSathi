@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it is today** (commit `516bd31` plus Phase 0 formatting), followed
+This describes the system **as it is today** (after Phase 1: PostgreSQL, migrations), followed
 by known gaps and the target architecture from `docs/gameplan.md` §8. Later phases update it.
 
 ## Current system
@@ -17,7 +17,9 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Urgency scorer | `services/urgency.py` | Keyword and need-type points, people multiplier, bonuses → score 0–100 → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance + quantity fit, weighted by urgency level; top N |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log |
-| Database | `core/database.py`, `models/` | Async SQLAlchemy 2.0. Tables created by `create_all` at startup. Runs on SQLite only today |
+| Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
+| Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env` |
+| Seed | `seed_resources.py → seed_resources` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |
 | Audit log | `utils/logger.py` | JSON line per submitted request, to stdout and `samarthansathi.log` in the working directory |
 
 All of the NLP is rules plus pretrained spaCy (`en_core_web_md`) components. Nothing is trained on
@@ -36,8 +38,8 @@ flowchart LR
   GEO -.->|"HTTPS, sync"| NOM[("OSM Nominatim")]
   EXT --> RES["route re-resolves location<br/>against landmarks"]
   RES --> URG["urgency scorer"]
-  SB --> DB[("crisis_requests<br/>JSON extraction + urgency")]
-  UI -->|GET /requests/queue| Q["queue route<br/>ORDER BY json_extract (SQLite only)"] --> DB
+  SB --> DB[("crisis_requests<br/>indexed columns + JSONB explanations")]
+  UI -->|GET /requests/queue| Q["queue route<br/>ORDER BY urgency_score DESC, created_at"] --> DB
   UI -->|GET /requests/id/matches| MT["matching"] --> RDB[("resources")]
   UI -->|POST /requests/id/dispatch/rid| DSP["dispatch<br/>SELECT ... FOR UPDATE"] --> RDB
   DSP --> LOGS[("dispatch_logs")]
@@ -71,21 +73,25 @@ sequenceDiagram
   API-->>UI: 201, or 409 if stock is insufficient
 ```
 
-The dispatch lock was shown to prevent double-dispatch on PostgreSQL (20 concurrent requests
-against stock 5: exactly 5 succeeded). On SQLite `FOR UPDATE` is ignored.
+The dispatch lock prevents double-dispatch: 20 concurrent single-unit dispatches against stock 5
+produce exactly 5 successes and 15 conflicts (409), re-checked after the Phase 1 migration.
 
 ### Data model
 
-| Table | Columns | Notes |
-|---|---|---|
-| `crisis_requests` | `id` (GUID), `raw_text`, `created_at`, `updated_at`, `extraction` JSON, `urgency_analysis` JSON, `user_feedback` JSON, `dispatcher_feedback` JSON, `status` enum (NEW, IN_PROGRESS, DISPATCHED, RESOLVED, INVALID) | Urgency score and need type live inside JSON. The two feedback JSON columns are unused. Only NEW and IN_PROGRESS are ever set. Status is indexed twice |
-| `resources` | `id` (GUID), `resource_type` enum (medical, food, water, shelter, rescue, transport, blankets, other), `provider_name`, `quantity_available`, `latitude`, `longitude`, `location_name`, `availability_status` enum, `created_at`, `last_updated` | No check on `quantity_available >= 0`. `availability_status` is never updated |
-| `dispatch_logs` | `id`, `request_id` FK, `resource_id` FK (both ON DELETE CASCADE), `dispatched_quantity`, `dispatched_at`, `notes` | No check on `dispatched_quantity > 0` |
-| `feedback_user` | `id` String(36), `request_id` String(36) FK, `is_correct`, `corrected_text`, `created_at` | FK type doesn't match the UUID primary key on Postgres |
-| `feedback_dispatcher` | `id` String(36), `request_id` String(36) FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | Same FK type problem |
+Created by `backend/alembic/versions/0001_baseline.py`. Ids and foreign keys are native PostgreSQL
+`UUID`; analysis payloads are `JSONB`.
 
-`GUID` (`models/crisis.py`) maps to UUID on Postgres and CHAR(36) elsewhere. Enums are stored by
-name. Seed data: 33 resources (medical, food, water, shelter, rescue only).
+| Table | Columns | Constraints and indexes | Notes |
+|---|---|---|---|
+| `crisis_requests` | `id`, `raw_text`, `created_at`, `updated_at`, `extraction` JSONB, `urgency_analysis` JSONB, `urgency_score` int (not null), `urgency_level` (not null), `need_type`, `latitude`, `longitude`, `user_feedback` JSONB, `dispatcher_feedback` JSONB, `status` enum (NEW, IN_PROGRESS, DISPATCHED, RESOLVED, INVALID) | `ix_crisis_requests_queue` (status, urgency_score, created_at) serves the queue and status filters; indexes on `need_type`, `urgency_level`, (`latitude`, `longitude`) and `created_at` | The five real columns copy values that also sit in the JSONB payloads; `submit_crisis_request` writes both from the same objects. The two feedback JSONB columns are unused. Only NEW and IN_PROGRESS are ever set |
+| `resources` | `id`, `resource_type` enum (MEDICAL … OTHER), `provider_name`, `quantity_available`, `latitude`, `longitude`, `location_name`, `availability_status` enum, `created_at`, `last_updated` | `CHECK (quantity_available >= 0)`; indexes on `resource_type`, `availability_status`, (`resource_type`, `availability_status`), (`latitude`, `longitude`) | `availability_status` is never updated |
+| `dispatch_logs` | `id`, `request_id` FK, `resource_id` FK (both ON DELETE CASCADE), `dispatched_quantity`, `dispatched_at`, `notes` | `CHECK (dispatched_quantity > 0)`; indexes on `request_id`, `resource_id`, `dispatched_at` | |
+| `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | `created_at` is a naive timestamp |
+| `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | Same |
+
+Enums are stored by member name (`IN_PROGRESS`), while the API returns values (`in_progress`).
+Seed data: 33 resources (medical, food, water, shelter, rescue only), with ids from
+`seed_id(provider_name)`.
 
 ```mermaid
 erDiagram
@@ -99,15 +105,12 @@ erDiagram
 
 | Gap | Phase |
 |---|---|
-| Doesn't run on Postgres: missing `asyncpg`, `CORS_ORIGINS` format in `.env.example`, String-vs-UUID FKs, `GUID` breaks multi-row inserts, SQLite-only `json_extract` in the queue sort | 1 |
-| No migrations (`create_all` at startup); sortable fields live inside JSON | 1 |
-| spaCy model install via `spacy download` returns 404 | 1 |
 | No automated tests; `tests/test_distance.py` imports a module that doesn't exist; no CI | 2 |
-| Dispatch accepts zero and negative quantities; `top_n`/`limit` unbounded; feedback returns 201 on failure | 3 |
+| Dispatch doesn't validate zero and negative quantities (the CHECK constraint turns them into a 500); `top_n`/`limit` unbounded (negative `limit` is a 500); feedback returns 201 on failure | 3 |
 | Messages with two or more location candidates crash extraction (500) | 3 |
 | Location resolved twice; synchronous Nominatim call blocks the event loop; user text sent to a third party | 3 |
 | Matching includes zero-stock and UNAVAILABLE resources; no radius cap; nondeterministic ties | 3 |
-| spaCy model loaded twice; `/api/v1/health` checks nothing; tracebacks with `DEBUG=True` (the default) | 3 |
+| spaCy model loaded twice; `/api/v1/health` checks nothing; tracebacks when `DEBUG=true` (default is now false); `samarthansathi.log` written to the working directory | 3 |
 | Dead and debug code (`direct-check`, shadowed preview stub, unused validator and schemas) | 3 |
 | Frontend contract bugs: dispatcher feedback hits a missing route; urgency level compared against `'U1'` instead of `'U1 - Critical'` | 3 |
 | NLP accuracy unmeasured; substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |

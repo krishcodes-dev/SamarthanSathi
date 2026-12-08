@@ -3,30 +3,39 @@
 Accurate to the current code. Later phases update this file when the contract changes.
 
 - Base URL (local): `http://localhost:8000`. Business routes are under `/api/v1`.
+- Database: PostgreSQL (see `docs/architecture.md`).
 - Auth: **none on any route** (Phase 7).
 - Content type: JSON. FastAPI's interactive docs are at `/docs` and `/redoc`.
 - Errors: FastAPI's default `{"detail": ...}`. `detail` is a string on some routes, an object on
   others, and a list of validation errors on 422. Unhandled errors return 500 (plain text).
 
+Handlers are named as `file → function`, relative to `backend/app/`.
+
 ## Routes
 
 | Method | Path | Handler | Request | Response | Status codes | Known issues |
 |---|---|---|---|---|---|---|
-| GET | `/` | `app/main.py:80` | — | `{message, docs, health}` | 200 | — |
-| GET | `/health` | `app/api/health.py:15` | — | `{status, dependencies: {spacy, database}}` | 200, 503 | 503 `detail` includes the raw database exception text |
-| GET | `/api/v1/health` | `app/api/routes/health.py:6` | — | `{status: "ok", service}` | 200 | Checks nothing. This is the one the frontend calls |
-| POST | `/api/v1/requests/direct-check` | `app/api/__init__.py:16` | — | `{status: "ok"}` | 200 | Debug leftover (Phase 3) |
-| POST | `/api/v1/requests/preview` | `app/api/routes/preview.py:17` | `CrisisRequestCreate` | `RequestPreviewResponse` | 200, 400, 422, 500 | 500 when a message has 2+ location candidates. A second, unreachable stub for this path exists at `requests.py:37` |
-| POST | `/api/v1/requests/submit` | `app/api/routes/requests.py:50` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 500 | Same 500 as preview. `confirmed` and `preview_id` are accepted but ignored; the pipeline runs again |
-| GET | `/api/v1/requests/queue` | `app/api/routes/requests.py:122` | query `status_filter` (RequestStatus, optional), `limit` (int, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sort uses SQLite-only `json_extract` (500 on Postgres). Default filter: NEW and IN_PROGRESS. `limit` unbounded. `dispatched_quantity` is always 0 |
-| GET | `/api/v1/requests/{request_id}` | `app/api/routes/requests.py:183` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend |
-| GET | `/api/v1/requests/{request_id}/matches` | `app/api/routes/requests.py:208` | path UUID; query `top_n` (int, default 3) | `ResourceMatchResponse[]` | 200, 400, 404, 422 | 400 when the request has no coordinates or need type. Zero-stock and UNAVAILABLE resources are still returned. `top_n` unbounded (`-1` drops the last match) |
-| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `app/api/routes/requests.py:302` | path UUIDs; query `quantity` (int, default: the request's extracted quantity, else 1), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422 | Zero and negative quantities are accepted (negative adds stock). Never sets RESOLVED or updates `availability_status`. Unknown resource returns 409, not 404 |
-| POST | `/api/v1/feedback/user` | `app/api/routes/feedback.py:20` | `UserFeedbackSubmit` | `{success: bool}` | 201, 422 | Returns 201 with `success: false` on failure. Unknown `request_id` accepted on SQLite |
-| POST | `/api/v1/feedback/dispatcher` | `app/api/routes/feedback.py:51` | `DispatcherFeedbackSubmit` | `{success: bool}` | 201, 422 | Same as above. The frontend calls a nonexistent route instead (`/requests/{id}/dispatcher-feedback`, 404) |
+| GET | `/` | `main.py → root` | — | `{message, docs, health}` | 200 | — |
+| GET | `/health` | `api/health.py → health_check` | — | `{status, dependencies: {spacy, database}}` | 200, 503 | 503 `detail` includes the raw database exception text |
+| GET | `/api/v1/health` | `api/routes/health.py → health_check` | — | `{status: "ok", service}` | 200 | Checks nothing. This is the one the frontend calls |
+| POST | `/api/v1/requests/direct-check` | `api/__init__.py → direct_check` | — | `{status: "ok"}` | 200 | Debug leftover (Phase 3) |
+| POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisRequestCreate` | `RequestPreviewResponse` | 200, 400, 422, 500 | 500 when a message has 2+ location candidates. A second, unreachable stub for this path exists in `api/routes/requests.py → preview_crisis_request` |
+| POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 500 | Same 500 as preview. `confirmed` and `preview_id` are accepted but ignored; the pipeline runs again |
+| GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (int, default 50) | `CrisisRequestQueueItem[]` | 200, 422, 500 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS. Negative `limit` returns 500. `dispatched_quantity` is always 0 |
+| GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend |
+| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (int, default 3) | `ResourceMatchResponse[]` | 200, 400, 404, 422 | 400 when the request has no coordinates or need type. Zero-stock and UNAVAILABLE resources are still returned. `top_n` unbounded (`-1` drops the last match) |
+| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (int, default: the request's extracted quantity, else 1), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 500 | Zero and negative quantities aren't validated; the database CHECK constraint rejects them, so they return 500 and nothing changes. Never sets RESOLVED or updates `availability_status`. Unknown resource returns 409, not 404 |
+| POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: bool}` | 201, 422 | Returns 201 with `success: false` on failure, including an unknown `request_id` (foreign key violation) |
+| POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: bool}` | 201, 422 | Same as above. The frontend calls a nonexistent route instead (`/requests/{id}/dispatcher-feedback`, 404) |
 
 400 from preview and submit means the validator rejected the text:
 `{"detail": {"error": "Invalid crisis message", "reasons": [...]}}`.
+
+The move from SQLite to PostgreSQL in Phase 1 didn't change any response shape. The smoke flow's
+normalised responses are identical on both. Status codes changed in three places:
+- `GET /requests/queue` no longer fails on PostgreSQL.
+- Zero or negative dispatch quantities return 500 instead of 201. They used to corrupt stock.
+- Feedback for an unknown request returns `success: false` instead of `true`.
 
 ## Schemas
 
