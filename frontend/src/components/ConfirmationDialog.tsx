@@ -29,9 +29,6 @@ export default function ConfirmationDialog({
         setIsSubmitting(true);
         try {
             await onConfirm();
-        } catch (err) {
-            console.error(err);
-            // Parent handles alerts
         } finally {
             setIsSubmitting(false);
         }
@@ -41,8 +38,6 @@ export default function ConfirmationDialog({
         setIsSubmitting(true);
         try {
             await onCorrect(corrections);
-        } catch (err) {
-            console.error(err);
         } finally {
             setIsSubmitting(false);
         }

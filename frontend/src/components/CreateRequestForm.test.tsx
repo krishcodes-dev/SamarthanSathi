@@ -18,7 +18,6 @@ const PREVIEW: PreviewResponse = {
 
 let sent: Sent[];
 beforeEach(() => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
     sent = fakeApi((req) => {
         if (req.url.endsWith('/preview')) return { status: 200, data: PREVIEW };
         if (req.url.endsWith('/submit')) return { status: 201, data: { id: REQUEST_ID } };
@@ -95,7 +94,6 @@ test('a rejected preview shows the backend detail, joined reasons included', asy
 
 test('a failed submit closes the dialog and shows the backend detail', async () => {
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     fakeApi((req) =>
         req.url.endsWith('/preview')
             ? { status: 200, data: PREVIEW }

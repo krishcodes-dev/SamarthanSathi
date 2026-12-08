@@ -24,10 +24,6 @@ export default function DispatchButton({
     const handleDispatch = async () => {
         // Guard against missing IDs (User instruction)
         if (!requestId || !resourceId) {
-            console.error('Dispatch attempted with missing IDs', {
-                requestId,
-                resourceId,
-            });
             setDispatchError('Internal Error: Missing IDs');
             return;
         }
@@ -42,7 +38,6 @@ export default function DispatchButton({
             setShowConfirm(false);
             if (onSuccess) onSuccess();
         } catch (err) {
-            console.error('Dispatch failed:', err);
             setDispatchError((err as Error).message || 'Dispatch failed');
         } finally {
             setIsDispatching(false);

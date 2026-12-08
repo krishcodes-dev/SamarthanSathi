@@ -21,7 +21,6 @@ test('the client posts dispatcher feedback to /feedback/dispatcher', async () =>
 });
 
 test('submitting the form sends the ratings and comment for this request', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
     const sent = fakeApi(() => ({ status: 201, data: { success: true } }));
     const onComplete = vi.fn();
     render(<DispatchFeedback requestId={REQUEST_ID} onComplete={onComplete} />);

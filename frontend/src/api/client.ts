@@ -23,37 +23,15 @@ export const apiClient = axios.create({
     },
 });
 
-// ===== REQUEST INTERCEPTOR =====
-apiClient.interceptors.request.use(
-    (config) => {
-        console.log(`[INFO] ${config.method?.toUpperCase()} ${config.url}`);
-        return config;
-    },
-    (error: unknown) => {
-        console.error('[ERROR] Request error:', error);
-        return Promise.reject(error);
-    },
-);
-
 // ===== RESPONSE INTERCEPTOR =====
 apiClient.interceptors.response.use(
-    (response) => {
-        console.log(
-            `[SUCCESS] ${response.config.method?.toUpperCase()} ${response.config.url} → ${response.status}`,
-        );
-        return response.data; // Return only data, not full response
-    },
+    (response) => response.data, // Return only data, not full response
     (error: AxiosError<{ detail?: string | { msg: string }[] }>) => {
         // ===== UNIFIED ERROR HANDLING =====
 
         if (error.response) {
             // Server responded with error status
             const { status, data } = error.response;
-
-            console.error(
-                `[ERROR] ${status} ${error.config?.method?.toUpperCase()} ${error.config?.url}`,
-            );
-            console.error('Error data:', data);
 
             // Every app error is {"detail": "<message>"} (ADR 0014); a 422 lists one per field.
             const detail = data?.detail;
@@ -66,8 +44,6 @@ apiClient.interceptors.response.use(
             return Promise.reject(new Error(message));
         } else if (error.request) {
             // Request made but no response (network error, CORS, timeout)
-            console.error('[ERROR] Network error:', error.message);
-
             if (error.code === 'ECONNABORTED') {
                 return Promise.reject(new Error('Request timeout - server is slow'));
             }
@@ -75,7 +51,6 @@ apiClient.interceptors.response.use(
             return Promise.reject(new Error('Cannot reach server. Is the backend running?'));
         } else {
             // Something else went wrong
-            console.error('[ERROR] Unknown error:', error.message);
             return Promise.reject(new Error(error.message));
         }
     },

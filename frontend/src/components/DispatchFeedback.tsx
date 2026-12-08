@@ -29,8 +29,6 @@ export default function DispatchFeedback({
                 matching_rating: matchingRating || null,
                 comment: comments,
             });
-            // Silent success - don't block user
-            console.log('Feedback submitted successfully');
         } catch (error) {
             // Silent failure - log but don't alert
             console.error('Feedback submission failed:', error);

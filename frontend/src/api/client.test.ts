@@ -1,11 +1,6 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import api from './client';
 import { fakeApi } from '../test/fakeApi';
-
-beforeEach(() => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-});
 
 test.each([
     [

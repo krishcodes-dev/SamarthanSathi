@@ -1,14 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import useStore from '../store/useStore';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { match, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
 import Dashboard from './Dashboard';
 
 beforeEach(() => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
     useStore.setState({ requests: [], resourceMatches: {} });
 });
 
@@ -47,7 +46,6 @@ test('the queue refreshes after a successful dispatch', async () => {
 });
 
 test('the offline banner names no hard-coded host', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     fakeApi(() => ({ status: 503, data: { detail: 'Unhealthy: database' } }));
     renderDashboard();
     const banner = await screen.findByText('Backend Unreachable');

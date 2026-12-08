@@ -30,7 +30,6 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
             setPreviewData(data);
             // Dialog will now appear due to previewData presence
         } catch (err) {
-            console.error(err);
             setError((err as Error).message || 'Failed to process request');
             // If preview fails, we just show error, no dialog
         } finally {
