@@ -15,7 +15,8 @@ PostgreSQL.
 - It runs locally on PostgreSQL, with the schema managed by Alembic migrations.
 - Extraction and urgency scoring are rule-based (keywords, regex, spaCy NER and word vectors). Their
   accuracy hasn't been measured yet.
-- There is no authentication, no deployment and no automated test suite yet.
+- There is no authentication and no deployment yet. A pytest suite runs in CI on every pull request;
+  tests for known bugs are marked `xfail` until their fix lands.
 - Known bugs are listed in [docs/architecture.md](docs/architecture.md#known-gaps) and
   [docs/api.md](docs/api.md).
 
@@ -42,7 +43,8 @@ Use "Simulate Request" to submit a message, then "Find Resources" and "Dispatch 
 queue item. Locations outside the built-in landmark list are looked up on OpenStreetMap Nominatim,
 which needs network access.
 
-Other commands: `make db-migrate`, `make db-seed` (safe to re-run), `make format`, `make lint`,
+Other commands: `make test` (pytest on `samarthansathi_test`, with coverage), `make db-migrate`,
+`make db-seed` (safe to re-run), `make format`, `make lint`,
 `make build-frontend`.
 
 ## Docs

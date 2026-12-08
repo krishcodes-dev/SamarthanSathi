@@ -1,5 +1,4 @@
-import pytest
-from app.utils.distance import haversine_distance
+from app.utils.geo import haversine_distance
 
 
 def test_haversine_distance_same_point():

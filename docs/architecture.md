@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it is today** (after Phase 1: PostgreSQL, migrations), followed
+This describes the system **as it is today** (after Phase 2: PostgreSQL, migrations, tests and CI), followed
 by known gaps and the target architecture from `docs/gameplan.md` §8. Later phases update it.
 
 ## Current system
@@ -74,7 +74,8 @@ sequenceDiagram
 ```
 
 The dispatch lock prevents double-dispatch: 20 concurrent single-unit dispatches against stock 5
-produce exactly 5 successes and 15 conflicts (409), re-checked after the Phase 1 migration.
+produce exactly 5 successes and 15 conflicts (409). `tests/test_concurrency.py` checks this in CI,
+five rounds per run, on committed rows and separate connections.
 
 ### Data model
 
@@ -106,7 +107,6 @@ erDiagram
 
 | Gap | Phase |
 |---|---|
-| No automated tests; `tests/test_distance.py` imports a module that doesn't exist; no CI | 2 |
 | Dispatch doesn't validate zero and negative quantities (the CHECK constraint turns them into a 500); `top_n`/`limit` unbounded (negative `limit` is a 500); feedback returns 201 on failure | 3 |
 | Messages with two or more location candidates crash extraction (500) | 3 |
 | Location resolved twice; synchronous Nominatim call blocks the event loop; user text sent to a third party | 3 |

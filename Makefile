@@ -9,7 +9,7 @@ BIN := $(VENV)/bin
 DB_NAME ?= samarthansathi_dev
 TEST_DB_NAME ?= samarthansathi_test
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend \
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend test \
 	db-create db-drop db-migrate db-seed db-reset
 
 help:
@@ -37,6 +37,10 @@ format:
 lint:
 	-$(BIN)/ruff check --config backend/pyproject.toml backend
 	-cd frontend && npm run lint
+
+# Runs against samarthansathi_test (create it with `make db-create`); the schema is migrated by the tests.
+test:
+	cd backend && .venv/bin/pytest --cov=app --cov-report=term-missing
 
 build-frontend:
 	cd frontend && npm run build
