@@ -79,11 +79,6 @@ const api = {
         return apiClient.post<PreviewResponse, PreviewResponse>('/requests/preview', { raw_text });
     },
 
-    // Get single request with full details
-    getRequest: async (id: string) => {
-        return apiClient.get<CrisisRequest, CrisisRequest>(`/requests/${id}`);
-    },
-
     // Get resource matches for a request
     getResourceMatches: async (requestId: string) => {
         return apiClient.get<ResourceMatch[], ResourceMatch[]>(`/requests/${requestId}/matches`);

@@ -8,21 +8,13 @@ type ByRequest<T> = Record<string, T>;
 
 type State = {
     requests: QueueItem[];
-    selectedRequestId: string | null;
     resourceMatches: ByRequest<ResourceMatch[]>;
-    loading: { queue: boolean; matches: ByRequest<boolean>; dispatch: ByRequest<boolean> };
-    error: {
-        queue: string | null;
-        matches: ByRequest<string | null>;
-        dispatch: ByRequest<string | null>;
-    };
+    loading: { queue: boolean; matches: ByRequest<boolean> };
+    error: { queue: string | null; matches: ByRequest<string | null> };
     notifications: Notification[];
     backendConnected: boolean;
-    getSelectedRequest: () => QueueItem | undefined;
     fetchQueue: (limit?: number) => Promise<void>;
-    selectRequest: (id: string | null) => void;
     fetchMatches: (requestId: string) => Promise<void>;
-    dispatchResource: (requestId: string, resourceId: string, quantity: number) => Promise<void>;
     addNotification: (type: NotificationType, message: string) => void;
     removeNotification: (id: number) => void;
     checkBackendHealth: () => Promise<boolean>;
@@ -33,29 +25,20 @@ const errorMessage = (err: unknown): string => (err as Error).message;
 const useStore = create<State>((set, get) => ({
     // ===== STATE =====
     requests: [],
-    selectedRequestId: null,
     resourceMatches: {}, // { requestId: [match1, match2, ...] }
 
     loading: {
         queue: false,
         matches: {}, // { requestId: boolean }
-        dispatch: {}, // { requestId: boolean }
     },
 
     error: {
         queue: null,
         matches: {}, // { requestId: string }
-        dispatch: {}, // { requestId: string }
     },
 
     notifications: [], // { id, type: 'success'|'error'|'info', message }
     backendConnected: false,
-
-    // ===== COMPUTED VALUES =====
-    getSelectedRequest: () => {
-        const { requests, selectedRequestId } = get();
-        return requests.find((r) => r.id === selectedRequestId);
-    },
 
     // ===== ACTIONS =====
 
@@ -109,14 +92,6 @@ const useStore = create<State>((set, get) => ({
         }
     },
 
-    selectRequest: (id) => {
-        set({ selectedRequestId: id });
-        // Auto-fetch matches when selecting
-        if (id && !get().resourceMatches[id]) {
-            get().fetchMatches(id);
-        }
-    },
-
     fetchMatches: async (requestId) => {
         set((state) => ({
             loading: {
@@ -146,51 +121,6 @@ const useStore = create<State>((set, get) => ({
                 loading: {
                     ...state.loading,
                     matches: { ...state.loading.matches, [requestId]: false },
-                },
-            }));
-        }
-    },
-
-    dispatchResource: async (requestId, resourceId, quantity) => {
-        set((state) => ({
-            loading: {
-                ...state.loading,
-                dispatch: { ...state.loading.dispatch, [requestId]: true },
-            },
-            error: {
-                ...state.error,
-                dispatch: { ...state.error.dispatch, [requestId]: null },
-            },
-        }));
-
-        try {
-            await api.dispatchResource(requestId, resourceId, quantity);
-
-            // Success: Add notification (Clean message, icon handled by component)
-            get().addNotification('success', `Dispatched ${quantity} units successfully`);
-
-            // Update request status in local state
-            set((state) => ({
-                requests: state.requests.map((r) =>
-                    r.id === requestId ? { ...r, status: 'in_progress' } : r,
-                ),
-            }));
-
-            // Re-fetch queue to get latest data
-            setTimeout(() => get().fetchQueue(), 1000);
-        } catch (err) {
-            set((state) => ({
-                error: {
-                    ...state.error,
-                    dispatch: { ...state.error.dispatch, [requestId]: errorMessage(err) },
-                },
-            }));
-            get().addNotification('error', `Dispatch failed: ${errorMessage(err)}`);
-        } finally {
-            set((state) => ({
-                loading: {
-                    ...state.loading,
-                    dispatch: { ...state.loading.dispatch, [requestId]: false },
                 },
             }));
         }
