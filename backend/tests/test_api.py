@@ -401,6 +401,8 @@ async def test_feedback_for_unknown_request_stores_nothing(client, db_session):
 # ----- dead code -----
 
 
-@pytest.mark.xfail(strict=True, reason="debug route removed in Phase 3.6")
 async def test_debug_direct_check_route_is_gone(client):
-    assert (await client.post(f"{API}/requests/direct-check")).status_code == 404
+    # 405, not 404: the path still fits GET /requests/{request_id}, so routing answers "method not
+    # allowed" and lists GET as the only method. No POST handler exists.
+    response = await client.post(f"{API}/requests/direct-check")
+    assert response.status_code == 405 and response.headers["allow"] == "GET"

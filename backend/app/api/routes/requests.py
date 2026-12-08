@@ -34,19 +34,6 @@ MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per 
 
 
 @router.post(
-    "/preview",
-    status_code=status.HTTP_200_OK,
-    summary="Preview a crisis request (Debug)",
-    description="Analyze text without storing. Used for user confirmation.",
-)
-async def preview_crisis_request():
-    """
-    Generate a preview (Debug Mode).
-    """
-    return {"status": "ok", "debug": "check_preview_endpoint_reachable"}
-
-
-@router.post(
     "/submit",
     response_model=CrisisRequestResponse,
     status_code=status.HTTP_201_CREATED,

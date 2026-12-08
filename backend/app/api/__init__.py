@@ -12,8 +12,3 @@ api_router.include_router(preview_router)
 api_router.include_router(requests_router)
 api_router.include_router(feedback_router)
 api_router.include_router(health_router)
-
-
-@api_router.post("/requests/direct-check")
-def direct_check():
-    return {"status": "ok"}

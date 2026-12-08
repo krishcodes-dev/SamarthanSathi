@@ -6,8 +6,6 @@ Resolves extracted location strings to geocoordinates without external API calls
 
 from fuzzywuzzy import fuzz, process
 
-from app.utils.geo import haversine_distance
-
 # In-memory landmark registry for Mumbai
 # Format: "Landmark Name": (latitude, longitude, "category")
 MUMBAI_LANDMARKS = {
@@ -69,9 +67,6 @@ MUMBAI_LANDMARKS = {
 
 # Common abbreviations and variations
 LOCATION_ALIASES = {
-    # "andheri": "Andheri Station",  # Removed to test ambiguity
-    # "bandra": "Bandra Station",
-    # "kurla": "Kurla Station",
     "powai lake area": "Powai Lake",
     "juhu beach side": "Juhu Beach",
     "cooper hospital area": "Cooper Hospital",
@@ -227,50 +222,3 @@ def resolve_location(
         category=category,
         alternatives=alternatives,
     )
-
-
-def batch_resolve_locations(
-    location_texts: list[str], city_context: str | None = "Mumbai"
-) -> list[LocationMatch | None]:
-    """
-    Resolve multiple locations in batch.
-
-    Args:
-        location_texts: List of location strings to resolve
-        city_context: Optional city/district for context
-
-    Returns:
-        List of LocationMatch objects (or None for unresolved)
-    """
-    return [resolve_location(text, city_context) for text in location_texts]
-
-
-def get_nearby_landmarks(lat: float, lng: float, radius_km: float = 5.0) -> list[dict]:
-    """
-    Get landmarks within radius of coordinates (simple distance calculation).
-
-    Args:
-        lat: Latitude
-        lng: Longitude
-        radius_km: Search radius in kilometers
-
-    Returns:
-        List of nearby landmarks with distances
-    """
-    nearby = []
-    for name, (landmark_lat, landmark_lng, category) in MUMBAI_LANDMARKS.items():
-        distance = haversine_distance(lat, lng, landmark_lat, landmark_lng)
-        if distance <= radius_km:
-            nearby.append(
-                {
-                    "name": name,
-                    "lat": landmark_lat,
-                    "lng": landmark_lng,
-                    "category": category,
-                    "distance_km": round(distance, 2),
-                }
-            )
-
-    # Sort by distance
-    nearby.sort(key=lambda x: x["distance_km"])
-    return nearby

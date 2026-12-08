@@ -112,15 +112,6 @@ class CrisisRequest(Base):
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    # Feedback for training (User-in-the-loop)
-    user_feedback: Mapped[dict | None] = mapped_column(
-        JSONB, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
-    )
-
-    dispatcher_feedback: Mapped[dict | None] = mapped_column(
-        JSONB, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
-    )
-
     # Status tracking
     status: Mapped[RequestStatus] = mapped_column(
         Enum(RequestStatus, name="request_status_enum", values_callable=enum_values),

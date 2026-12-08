@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.crisis import AvailabilityStatus, RequestStatus, ResourceType
+from app.models.crisis import RequestStatus
 
 # ===== ENTITY EXTRACTION SCHEMAS =====
 
@@ -227,137 +227,12 @@ class DispatchResponse(BaseModel):
     message: str
 
 
-# ===== RESOURCE SCHEMAS =====
-
-
-class ResourceCreate(BaseModel):
-    """Schema for creating a new resource."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    resource_type: ResourceType
-    provider_name: str = Field(
-        ..., min_length=1, max_length=255, examples=["Andheri Fire Brigade", "Red Cross Mumbai"]
-    )
-    quantity_available: int = Field(..., ge=0, examples=[10, 50])
-    latitude: float = Field(..., ge=-90.0, le=90.0, examples=[19.1197])
-    longitude: float = Field(..., ge=-180.0, le=180.0, examples=[72.8464])
-    location_name: str = Field(..., min_length=1, max_length=255, examples=["Andheri Fire Station"])
-
-
-class ResourceUpdate(BaseModel):
-    """Schema for updating resource availability."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    quantity_available: int | None = Field(None, ge=0)
-    availability_status: AvailabilityStatus | None = None
-
-
-class ResourceResponse(BaseModel):
-    """Schema for resource API response."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    resource_type: ResourceType
-    provider_name: str
-    quantity_available: int
-    latitude: float
-    longitude: float
-    location_name: str
-    availability_status: AvailabilityStatus
-    created_at: datetime
-    last_updated: datetime
-
-
-# ===== RESOURCE MATCHING SCHEMAS =====
-
-
-class ResourceMatch(BaseModel):
-    """
-    Schema for a matched resource with scoring.
-
-    Used when displaying potential resource matches for a crisis request.
-    """
-
-    model_config = ConfigDict(from_attributes=True)
-
-    resource: ResourceResponse
-    match_score: float = Field(..., ge=0.0, le=100.0, description="Match quality score (0-100)")
-    distance_km: float = Field(
-        ..., ge=0.0, description="Distance from request location in kilometers"
-    )
-    fulfillment_ratio: float = Field(
-        ..., ge=0.0, le=1.0, description="Ratio of request quantity that can be fulfilled (0-1)"
-    )
-    reasoning: list[str] = Field(
-        ...,
-        description="Reasoning for match score",
-        examples=[["1.8km away (score: 91)", "Can fulfill 100% of request (score: 100)"]],
-    )
-
-
-class ResourceMatchList(BaseModel):
-    """Schema for list of resource matches."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    request_id: UUID
-    matches: list[ResourceMatch]
-    total_matches: int
-
-
-# ===== DISPATCH LOG SCHEMAS =====
-
-
-class DispatchLogCreate(BaseModel):
-    """Schema for creating a dispatch log."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    request_id: UUID
-    resource_id: UUID
-    dispatched_quantity: int = Field(..., gt=0)
-    notes: str | None = Field(None, max_length=1000)
-
-
-class DispatchLogResponse(BaseModel):
-    """Schema for dispatch log API response."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    request_id: UUID
-    resource_id: UUID
-    dispatched_quantity: int
-    dispatched_at: datetime
-    notes: str | None = None
-
-
-# ===== UTILITY SCHEMAS =====
-
-
-class HealthCheckResponse(BaseModel):
-    """Schema for health check endpoint response."""
-
-    status: str
-    database: str
-
-
-class MessageResponse(BaseModel):
-    """Generic message response schema."""
-
-    message: str
-
-
 # ===== FEEDBACK SCHEMAS =====
 
 
 class UserFeedbackSubmit(BaseModel):
     """Schema for user confirmation/correction feedback"""
 
-    """Schema for user confirmation/correction feedback"""
     request_id: UUID
     is_correct: bool
     corrected_text: str | None = None
@@ -374,9 +249,3 @@ class DispatcherFeedbackSubmit(BaseModel):
     comment: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class DeprecatedDispatcherFeedbackSubmit(BaseModel):
-    """Deprecated: Use DispatcherFeedbackSubmit (new version)"""
-
-    ratings: dict

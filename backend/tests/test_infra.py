@@ -45,3 +45,12 @@ def test_nominatim_is_blocked(monkeypatch):
 def test_outbound_socket_is_blocked():
     with pytest.raises(NetworkBlocked):
         socket.create_connection(("93.184.215.14", 80), timeout=1)
+
+
+async def test_unused_feedback_columns_are_dropped(db_session):
+    # Migration 0002: feedback lives in its own tables, never in crisis_requests.
+    query = text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'crisis_requests' AND column_name LIKE '%feedback%'"
+    )
+    assert (await db_session.execute(query)).scalars().all() == []

@@ -163,13 +163,8 @@ QUANTITY_PATTERNS = {
 }
 
 # Qualitative quantity indicators
-QUALITATIVE_QUANTITIES = {
-    "multiple": 0.5,
-    "many": 0.6,
-    "several": 0.4,
-    "few": 0.3,
-    "couple": 0.2,
-}
+# Vague counts reported as affected_count text, in the order they are checked.
+QUALITATIVE_QUANTITIES = ("multiple", "many", "several", "few", "couple")
 
 
 def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
@@ -252,7 +247,7 @@ def extract_quantities(text: str) -> dict:
 
     # Check for qualitative indicators
     text_lower = text.lower()
-    for qualifier, _ in QUALITATIVE_QUANTITIES.items():
+    for qualifier in QUALITATIVE_QUANTITIES:
         if qualifier in text_lower:
             if "injured" in text_lower or "wounded" in text_lower:
                 result["affected_count"] = f"{qualifier} injured"
