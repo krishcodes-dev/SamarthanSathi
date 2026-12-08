@@ -9,7 +9,7 @@ BIN := $(VENV)/bin
 DB_NAME ?= samarthansathi_dev
 TEST_DB_NAME ?= samarthansathi_test
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend test \
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test \
 	db-create db-drop db-migrate db-seed db-reset
 
 help:
@@ -44,6 +44,10 @@ test:
 
 build-frontend:
 	cd frontend && npm run build
+
+# Regenerates frontend/src/api/schema.ts from the backend's OpenAPI schema (no database needed).
+gen-api:
+	cd frontend && npm run gen:api
 
 # Creates the dev and test databases if they don't exist yet.
 db-create:
