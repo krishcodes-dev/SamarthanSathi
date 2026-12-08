@@ -386,7 +386,9 @@ def extract_entities(text: str) -> EntityExtraction:
         else None,
         location=location,
         location_confidence=location_confidence if location else None,
-        location_alternatives=location_alternatives,
+        # Other candidates are raw text without coordinates; the geocoder fills
+        # location_alternatives with resolved places. Here we only flag that there were several.
+        flags=["multiple_location_candidates"] if location_alternatives else None,
         latitude=None,  # Will be added in geocoding phase
         longitude=None,  # Will be added in geocoding phase
         contact=phone,

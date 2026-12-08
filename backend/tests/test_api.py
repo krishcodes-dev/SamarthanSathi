@@ -3,6 +3,7 @@ API tests through the real app: the full flow, then the 400/404/409/422 paths. K
 intended behaviour as strict xfails, each naming the Phase 3 step that fixes it.
 """
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -12,12 +13,13 @@ from sqlalchemy import func, select
 from app.api.routes.requests import MAX_QUEUE_LIMIT, MAX_TOP_N
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import DispatcherFeedback, UserFeedback
+from app.services import location, pipeline
 from tests.factories import BANDRA, create_request, create_resource
 
 API = "/api/v1"
 # Resolves locally (Bandra Station is in the landmark table), so no geocoding call.
 MEDICAL_TEXT = "Medical emergency at Bandra Station, need ambulance immediately."
-# Two location candidates ("location:" label and NER): crashes extraction today.
+# Two location candidates ("location:" label and NER): used to crash extraction (fixed in 3.3).
 TWO_LOCATIONS = (
     "20 families homeless after fire, need 80 blankets and food packets for tonight, "
     "location: Cooper Hospital area"
@@ -182,18 +184,43 @@ async def test_raw_text_length_is_validated(client, raw_text):
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="location_alternatives crash fixed in Phase 3.3")
-@pytest.mark.usefixtures("no_geocoder")
 async def test_preview_with_two_locations_is_200(client):
     response = await client.post(f"{API}/requests/preview", json={"raw_text": TWO_LOCATIONS})
     assert response.status_code == 200
 
 
-@pytest.mark.xfail(strict=True, reason="location_alternatives crash fixed in Phase 3.3")
-@pytest.mark.usefixtures("no_geocoder")
 async def test_submit_with_two_locations_is_201(client):
     response = await client.post(f"{API}/requests/submit", json={"raw_text": TWO_LOCATIONS})
     assert response.status_code == 201
+
+
+async def test_pipeline_runs_off_the_event_loop(client, monkeypatch):
+    # spaCy and Nominatim block; they must run in a worker thread, not on the event loop.
+    threads = []
+    real = pipeline.extract_entities
+
+    def spy(text):
+        threads.append(threading.current_thread())
+        return real(text)
+
+    monkeypatch.setattr(pipeline, "extract_entities", spy)
+    await client.post(f"{API}/requests/preview", json={"raw_text": MEDICAL_TEXT})
+    assert threads and threads[0] is not threading.main_thread()
+
+
+@pytest.mark.parametrize("path", ["preview", "submit"])
+async def test_location_is_resolved_once_per_request(client, monkeypatch, path):
+    # Every landmark lookup goes through fuzzywuzzy's process.extract; count them.
+    calls = []
+    real = location.process.extract
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(location.process, "extract", spy)
+    await client.post(f"{API}/requests/{path}", json={"raw_text": MEDICAL_TEXT})
+    assert len(calls) == 1
 
 
 # ----- get and matches -----

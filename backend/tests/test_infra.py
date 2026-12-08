@@ -5,6 +5,7 @@ import socket
 import pytest
 from sqlalchemy import func, select, text
 
+from app.core.config import get_settings
 from app.models.crisis import Resource
 from app.services.geocoding import resolve_location_smart
 from tests.conftest import NetworkBlocked
@@ -33,8 +34,10 @@ async def test_rows_do_not_leak_between_tests(db_session, attempt):
     assert (await db_session.execute(count)).scalar_one() == 1
 
 
-def test_nominatim_is_blocked():
-    # The real geocoder, not the stub: the guard must stop it even though it catches Exception.
+def test_nominatim_is_blocked(monkeypatch):
+    # Tests turn external geocoding off; turn it on here to prove the network guard still stops the
+    # real client even though the geocoder catches errors.
+    monkeypatch.setattr(get_settings(), "GEOCODING_EXTERNAL_ENABLED", True)
     with pytest.raises(NetworkBlocked):
         resolve_location_smart("Some Unknown Place")
 

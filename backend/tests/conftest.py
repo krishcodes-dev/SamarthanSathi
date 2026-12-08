@@ -34,6 +34,8 @@ _url = make_url(get_settings().DATABASE_URL)
 if _url.database == DEV_DB_NAME:
     _url = _url.set(database=TEST_DB_NAME)
 os.environ["DATABASE_URL"] = _url.render_as_string(hide_password=False)
+# No message text goes to Nominatim from tests. The network blocker below still backs this up.
+os.environ["GEOCODING_EXTERNAL_ENABLED"] = "false"
 get_settings.cache_clear()
 get_engine.cache_clear()
 get_sessionmaker.cache_clear()
@@ -87,13 +89,6 @@ def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
-
-
-@pytest.fixture
-def no_geocoder(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Nominatim finds nothing, as if offline. For messages whose location isn't a confident
-    local landmark match, so the hybrid geocoder would otherwise go to the network."""
-    monkeypatch.setattr("app.services.geocoding.resolve_location_smart", lambda *a, **k: None)
 
 
 @pytest.fixture(scope="session", autouse=True)

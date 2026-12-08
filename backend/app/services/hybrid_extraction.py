@@ -61,7 +61,7 @@ def extract_entities_hybrid(text: str) -> EntityExtraction:
                 baseline.location_alternatives = location_result["alternatives"]
 
             if location_result.get("flags"):
-                baseline.flags = location_result["flags"]
+                baseline.flags = (baseline.flags or []) + location_result["flags"]
 
     # === STRATEGY 4: Contextual Validation & Confidence ===
 
