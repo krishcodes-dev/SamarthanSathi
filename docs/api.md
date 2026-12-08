@@ -19,7 +19,6 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 |---|---|---|---|---|---|---|
 | GET | `/` | `main.py → root` | — | `{message, docs, health}` | 200 | — |
 | GET | `/health` | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
-| GET | `/api/v1/health` | `api/health.py → health_check` | — | same | 200, 503 | The same function as `/health`. The frontend calls this path; Phase 3B moves it to `/health` and this path is then removed |
 | POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisRequestCreate` | `RequestPreviewResponse` | 200, 400, 422 | Runs the pipeline in a worker thread; stores nothing |
 | POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422 | `confirmed` and `preview_id` are accepted but ignored; the pipeline runs again |
 | GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS. `dispatched_quantity` is always 0 |

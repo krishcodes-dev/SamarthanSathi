@@ -133,9 +133,10 @@ const api = {
         return apiClient.post('/feedback/dispatcher', feedbackData);
     },
 
-    // Health check
+    // Health check: served at the server root (/health), not under the API prefix
     healthCheck: async () => {
-        return apiClient.get('/health'); // Assuming health endpoint exists or we use root
+        const base = new URL(apiClient.defaults.baseURL ?? '/', window.location.href);
+        return apiClient.get(new URL('/health', base).href);
     },
 };
 

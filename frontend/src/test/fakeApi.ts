@@ -10,7 +10,10 @@ export function fakeApi(reply: (sent: Sent) => Reply = () => ({ status: 200, dat
     const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
         const request: Sent = {
             method: (config.method ?? 'get').toUpperCase(),
-            url: `${config.baseURL ?? ''}${config.url ?? ''}`,
+            // Like axios: an absolute url ignores baseURL.
+            url: /^https?:/.test(config.url ?? '')
+                ? config.url!
+                : `${config.baseURL ?? ''}${config.url ?? ''}`,
             params: config.params,
             body: config.data ? JSON.parse(config.data) : undefined,
         };

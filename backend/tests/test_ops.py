@@ -23,21 +23,19 @@ HEALTHY = {"status": "healthy", "dependencies": {"spacy": "loaded", "database": 
 
 
 def test_health_route_is_defined_once():
-    # Both paths come from including app/api/health.py's router twice (at / and /api/v1).
+    # Served from app/api/health.py's router, included once, at the root.
     defined = [p.name for p in APP_DIR.rglob("*.py") if '.get("/health")' in p.read_text()]
     assert defined == ["health.py"]
 
 
-@pytest.mark.parametrize("path", ["/health", f"{API}/health"])
-async def test_both_health_paths_report_the_same_failure(client, monkeypatch, path):
+async def test_health_reports_a_missing_spacy_model(client, monkeypatch):
     monkeypatch.setattr(extraction, "nlp", None)
-    response = await client.get(path)
+    response = await client.get("/health")
     assert response.status_code == 503 and response.json() == {"detail": "Unhealthy: spacy"}
 
 
-@pytest.mark.parametrize("path", ["/health", f"{API}/health"])
-async def test_health_is_200_when_everything_is_up(client, path):
-    response = await client.get(path)
+async def test_health_is_200_when_everything_is_up(client):
+    response = await client.get("/health")
     assert response.status_code == 200 and response.json() == HEALTHY
 
 
@@ -46,7 +44,7 @@ async def test_health_is_503_when_the_database_fails(client, db_session, monkeyp
         raise ConnectionRefusedError("password=hunter2")  # must not reach the response
 
     monkeypatch.setattr(db_session, "execute", broken)
-    response = await client.get(f"{API}/health")
+    response = await client.get("/health")
     assert response.status_code == 503
     assert response.json() == {"detail": "Unhealthy: database"}
 

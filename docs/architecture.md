@@ -18,7 +18,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Urgency scorer | `services/urgency.py` | Keyword and need-type points, people multiplier, bonuses → score 0–100 → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
-| Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; one function served at `/health` and `/api/v1/health` |
+| Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; served at `/health` only (the dashboard and the platform's probe both call it) |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env` |
 | Seed | `seed_resources.py → seed_resources` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |

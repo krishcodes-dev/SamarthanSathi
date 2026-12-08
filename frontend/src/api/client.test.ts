@@ -30,3 +30,9 @@ test.each([
     fakeApi(() => ({ status, data }));
     await expect(api.getQueue()).rejects.toThrow(new Error(message));
 });
+
+test('the health check calls /health at the server root', async () => {
+    const sent = fakeApi(() => ({ status: 200, data: { status: 'healthy' } }));
+    await api.healthCheck();
+    expect(sent.map((s) => [s.method, s.url])).toEqual([['GET', 'http://localhost:8000/health']]);
+});
