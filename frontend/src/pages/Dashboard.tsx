@@ -127,8 +127,7 @@ export default function Dashboard() {
                         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-center gap-2">
                             <AlertTriangle size={18} />
                             <span>
-                                <strong>Backend Unreachable</strong> • Cannot connect to server on
-                                localhost:8000
+                                <strong>Backend Unreachable</strong> • Cannot connect to the server
                             </span>
                         </div>
                     )}

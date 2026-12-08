@@ -60,8 +60,8 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
             // Auto-hide success message
             setTimeout(() => setSuccessMessage(''), 5000);
         } catch (err) {
-            console.error('Confirm failed:', err);
-            alert('Failed to submit confirmed request. Please try again.');
+            setPreviewData(null);
+            setError((err as Error).message);
         }
     };
 
@@ -79,8 +79,8 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
 
             setTimeout(() => setSuccessMessage(''), 5000);
         } catch (err) {
-            console.error('Correction submit failed:', err);
-            alert('Failed to submit request. Please try again.');
+            setPreviewData(null);
+            setError((err as Error).message);
         }
     };
 
@@ -110,21 +110,7 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
                     <h4 className="font-bold text-red-800 text-sm mb-2 flex items-center gap-2">
                         <XCircle size={16} /> Submission Failed
                     </h4>
-                    <p className="text-sm text-red-700 mb-2 font-medium">
-                        {/* @ts-expect-error 3.7: error is the message string, so error.message is undefined and the reason is never shown */}
-                        {error.message}
-                    </p>
-
-                    {/* Structured errors */}
-                    {/* @ts-expect-error 3.7: error is a string; it has no details (and the 400 detail is now a string) */}
-                    {error.details && error.details.reasons && (
-                        <ul className="list-disc ml-5 text-xs text-red-600 space-y-1">
-                            {/* @ts-expect-error 3.7: same, error is a string */}
-                            {error.details.reasons.map((reason: string, idx: number) => (
-                                <li key={idx}>{reason}</li>
-                            ))}
-                        </ul>
-                    )}
+                    <p className="text-sm text-red-700 mb-2 font-medium">{error}</p>
                 </div>
             )}
 

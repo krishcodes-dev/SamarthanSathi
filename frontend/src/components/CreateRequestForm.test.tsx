@@ -85,3 +85,30 @@ test('need-type options are exactly the backend resource types', async () => {
     expect(values).not.toContain('fire');
     expect(values).not.toContain('police');
 });
+
+test('a rejected preview shows the backend detail, joined reasons included', async () => {
+    const detail = 'Invalid crisis message: Message too short; No crisis indicators found';
+    fakeApi(() => ({ status: 400, data: { detail } }));
+    await preview();
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+});
+
+test('a failed submit closes the dialog and shows the backend detail', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fakeApi((req) =>
+        req.url.endsWith('/preview')
+            ? { status: 200, data: PREVIEW }
+            : {
+                  status: 422,
+                  data: { detail: [{ msg: 'corrections must set need_type or location' }] },
+              },
+    );
+    await preview();
+    await userEvent.click(await screen.findByRole('button', { name: /Correct$/ }));
+    expect(
+        await screen.findByText('corrections must set need_type or location'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Needs Confirmation')).not.toBeInTheDocument();
+    expect(alert).not.toHaveBeenCalled();
+});

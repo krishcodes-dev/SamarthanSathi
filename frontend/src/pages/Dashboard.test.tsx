@@ -45,3 +45,11 @@ test('the queue refreshes after a successful dispatch', async () => {
     expect(dispatchAt).toBeGreaterThan(-1);
     expect(urls.slice(dispatchAt + 1)).toContain('GET /requests/queue');
 });
+
+test('the offline banner names no hard-coded host', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fakeApi(() => ({ status: 503, data: { detail: 'Unhealthy: database' } }));
+    renderDashboard();
+    const banner = await screen.findByText('Backend Unreachable');
+    expect(banner.parentElement).not.toHaveTextContent('localhost');
+});

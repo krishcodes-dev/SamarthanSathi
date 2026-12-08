@@ -14,9 +14,6 @@ export type DispatcherFeedback = Schemas['DispatcherFeedbackSubmit'];
 export type SubmitCorrections = Schemas['SubmitCorrections'];
 export type ResourceType = Schemas['ResourceType'];
 
-// An Error with the structured `detail` object some error responses carried.
-export type ApiError = Error & { details?: Record<string, unknown> | null };
-
 // ===== AXIOS INSTANCE =====
 export const apiClient = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
@@ -46,7 +43,7 @@ apiClient.interceptors.response.use(
         );
         return response.data; // Return only data, not full response
     },
-    (error: AxiosError<{ detail?: unknown; message?: string }>) => {
+    (error: AxiosError<{ detail?: string | { msg: string }[] }>) => {
         // ===== UNIFIED ERROR HANDLING =====
 
         if (error.response) {
@@ -58,20 +55,15 @@ apiClient.interceptors.response.use(
             );
             console.error('Error data:', data);
 
-            // Format error message
-            let message: unknown = data?.detail || data?.message || `Server error (${status})`;
-            let details: Record<string, unknown> | null = null;
-
-            // Handle structured error responses (e.g. validation errors)
-            if (typeof message === 'object' && message !== null) {
-                // Boundary: an object `detail` has no declared shape in the schema.
-                details = message as Record<string, unknown>;
-                message = details.error || 'Validation Error';
-            }
-
-            const err: ApiError = new Error(String(message));
-            err.details = details; // Attach structured details
-            return Promise.reject(err);
+            // Every app error is {"detail": "<message>"} (ADR 0014); a 422 lists one per field.
+            const detail = data?.detail;
+            const message =
+                typeof detail === 'string'
+                    ? detail
+                    : Array.isArray(detail)
+                      ? detail.map((e) => e.msg).join('; ')
+                      : `Server error (${status})`;
+            return Promise.reject(new Error(message));
         } else if (error.request) {
             // Request made but no response (network error, CORS, timeout)
             console.error('[ERROR] Network error:', error.message);
