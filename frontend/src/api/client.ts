@@ -11,6 +11,8 @@ export type ResourceMatch = Schemas['ResourceMatchResponse'];
 export type DispatchResult = Schemas['DispatchResponse'];
 export type UserFeedback = Schemas['UserFeedbackSubmit'];
 export type DispatcherFeedback = Schemas['DispatcherFeedbackSubmit'];
+export type SubmitCorrections = Schemas['SubmitCorrections'];
+export type ResourceType = Schemas['ResourceType'];
 
 // An Error with the structured `detail` object some error responses carried.
 export type ApiError = Error & { details?: Record<string, unknown> | null };
@@ -97,16 +99,11 @@ const api = {
         return apiClient.get<QueueItem[], QueueItem[]>('/requests/queue', { params: { limit } });
     },
 
-    // Submit new request
-    submitRequest: async (
-        raw_text: string,
-        confirmed = false,
-        preview_id: string | null = null,
-    ) => {
+    // Submit new request, with the reporter's corrections to the preview if any
+    submitRequest: async (raw_text: string, corrections?: SubmitCorrections) => {
         return apiClient.post<CrisisRequest, CrisisRequest>('/requests/submit', {
             raw_text,
-            confirmed,
-            preview_id,
+            corrections,
         });
     },
 

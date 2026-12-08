@@ -1,0 +1,74 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { PreviewResponse } from '../api/client';
+import { fakeApi, type Sent } from '../test/fakeApi';
+import { REQUEST_ID } from '../test/data';
+import CreateRequestForm from './CreateRequestForm';
+
+const MESSAGE = 'Medical emergency at Bandra Station, need ambulance';
+const PREVIEW: PreviewResponse = {
+    preview_id: 'p1',
+    raw_text: MESSAGE,
+    flags: [],
+    extraction: { need_type: 'medical', location: 'Bandra Station' },
+    urgency_analysis: { score: 90, level: 'U1 - Critical', reasoning: [], confidence: 1 },
+};
+
+let sent: Sent[];
+beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    sent = fakeApi((req) => {
+        if (req.url.endsWith('/preview')) return { status: 200, data: PREVIEW };
+        if (req.url.endsWith('/submit')) return { status: 201, data: { id: REQUEST_ID } };
+        return { status: 201, data: { success: true } };
+    });
+});
+
+const calls = () => sent.map((s) => [s.url.replace(/^.*\/api\/v1/, ''), s.body]);
+
+async function preview() {
+    const onSuccess = vi.fn();
+    render(<CreateRequestForm onSuccess={onSuccess} />);
+    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await userEvent.click(screen.getByRole('button', { name: /Submit Report/ }));
+    return onSuccess;
+}
+
+test('a correction is sent with submit, as the fields the reporter changed', async () => {
+    const onSuccess = await preview();
+    await userEvent.click(await screen.findByRole('button', { name: /Incorrect/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'rescue');
+    await userEvent.type(screen.getByPlaceholderText(/Andheri West/), '  Dadar Station ');
+    await userEvent.click(screen.getByRole('button', { name: 'Submit Correction' }));
+
+    expect(calls()).toEqual([
+        ['/requests/preview', { raw_text: MESSAGE }],
+        [
+            '/requests/submit',
+            { raw_text: MESSAGE, corrections: { need_type: 'rescue', location: 'Dadar Station' } },
+        ],
+    ]);
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+test('only the corrected field is sent', async () => {
+    await preview();
+    await userEvent.click(await screen.findByRole('button', { name: /Incorrect/ }));
+    await userEvent.type(screen.getByPlaceholderText(/Andheri West/), 'Dadar Station');
+    await userEvent.click(screen.getByRole('button', { name: 'Submit Correction' }));
+    expect(calls()[1]).toEqual([
+        '/requests/submit',
+        { raw_text: MESSAGE, corrections: { location: 'Dadar Station' } },
+    ]);
+});
+
+test('confirming sends no corrections and records the confirmation', async () => {
+    await preview();
+    await userEvent.click(await screen.findByRole('button', { name: /Correct$/ }));
+    expect(calls()).toEqual([
+        ['/requests/preview', { raw_text: MESSAGE }],
+        ['/requests/submit', { raw_text: MESSAGE }],
+        ['/feedback/user', { request_id: REQUEST_ID, is_correct: true }],
+    ]);
+});

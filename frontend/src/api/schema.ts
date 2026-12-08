@@ -229,21 +229,24 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * CrisisMessage
+         * @description A crisis message to analyse: the preview body, and the base of the submit body.
+         */
+        CrisisMessage: {
+            /**
+             * Raw Text
+             * @description Raw crisis message text
+             * @example Need 50 blankets urgently near Andheri station. 20 families affected. Contact: 9876543210
+             */
+            raw_text: string;
+        };
+        /**
          * CrisisRequestCreate
          * @description Schema for creating a new crisis request.
          */
         CrisisRequestCreate: {
-            /**
-             * Confirmed
-             * @description Whether user confirmed the preview
-             * @default false
-             */
-            confirmed: boolean | null;
-            /**
-             * Preview Id
-             * @description ID from the preview step
-             */
-            preview_id?: string | null;
+            /** @description The reporter's corrections to the preview; omit when it was right */
+            corrections?: components["schemas"]["SubmitCorrections"] | null;
             /**
              * Raw Text
              * @description Raw crisis message text
@@ -534,6 +537,26 @@ export interface components {
             resource_type: string;
         };
         /**
+         * ResourceType
+         * @description Type of resource available.
+         * @enum {string}
+         */
+        ResourceType: "medical" | "food" | "water" | "shelter" | "rescue" | "transport" | "blankets" | "other";
+        /**
+         * SubmitCorrections
+         * @description The fields the confirmation dialog lets the reporter correct. Each one set replaces the
+         *     extracted value; the original extraction is stored alongside (ADR 0017).
+         */
+        SubmitCorrections: {
+            /**
+             * Location
+             * @description The correct place, resolved like an extracted one
+             */
+            location?: string | null;
+            /** @description The correct need type */
+            need_type?: components["schemas"]["ResourceType"] | null;
+        };
+        /**
          * UrgencyAnalysis
          * @description Output schema for urgency scoring analysis.
          *
@@ -740,7 +763,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CrisisRequestCreate"];
+                "application/json": components["schemas"]["CrisisMessage"];
             };
         };
         responses: {
@@ -960,3 +983,4 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "dispatched", "resolved", "invalid"];
+export const resourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ResourceType"]> = ["medical", "food", "water", "shelter", "rescue", "transport", "blankets", "other"];

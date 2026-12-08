@@ -1,8 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import api, { type PreviewResponse } from '../api/client';
+import api, { type PreviewResponse, type SubmitCorrections } from '../api/client';
 import LoadingSpinner from './LoadingSpinner';
 import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
 import { Megaphone, CheckCircle, XCircle, Send } from 'lucide-react';
+
+// Only the fields the reporter filled in; nothing filled in means there's nothing to correct.
+function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrections | undefined {
+    const place = location?.trim();
+    if (!need_type && !place) return undefined;
+    return { ...(need_type && { need_type }), ...(place && { location: place }) };
+}
 
 export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => void }) {
     const [message, setMessage] = useState('');
@@ -36,7 +43,7 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
     const handleConfirm = async () => {
         try {
             // STEP 2: Submit Real Request
-            const request = await api.submitRequest(message, true, previewData!.preview_id);
+            const request = await api.submitRequest(message);
 
             // STEP 3: Submit Positive Feedback (Audit)
             await api.submitUserFeedback({
@@ -61,15 +68,8 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
     // Callback for "No, Incorrect" (with corrections)
     const handleCorrect = async (corrections: Corrections) => {
         try {
-            // STEP 2: Submit Real Request (Flagged as unconfirmed)
-            const request = await api.submitRequest(message, false, previewData!.preview_id);
-
-            // STEP 3: Submit Negative Feedback (Training Data)
-            await api.submitUserFeedback({
-                request_id: request.id,
-                is_correct: false,
-                corrected_text: JSON.stringify(corrections),
-            });
+            // STEP 2: Submit with the corrections; the backend applies and stores them (ADR 0017)
+            await api.submitRequest(message, toSubmitCorrections(corrections));
 
             // Success State
             setSuccessMessage(`Request submitted with corrections.`);

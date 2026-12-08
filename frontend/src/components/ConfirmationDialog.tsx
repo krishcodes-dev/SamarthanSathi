@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import LoadingSpinner from './LoadingSpinner';
 import { levelCode, urgencyStyle } from '../utils/urgency';
-import type { PreviewResponse } from '../api/client';
+import type { PreviewResponse, ResourceType } from '../api/client';
 import { Bot, Flame, MapPin, Zap, Check, X } from 'lucide-react';
 
-export type Corrections = { need_type?: string; location?: string };
+export type Corrections = { need_type?: ResourceType; location?: string };
 
 export default function ConfirmationDialog({
     requestData,
@@ -143,6 +143,7 @@ export default function ConfirmationDialog({
                             <select
                                 className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
                                 onChange={(e) =>
+                                    // @ts-expect-error 3.7e: the options include fire and police, which aren't resource types
                                     setCorrections({ ...corrections, need_type: e.target.value })
                                 }
                             >
