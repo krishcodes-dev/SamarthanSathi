@@ -16,7 +16,7 @@ export type DispatcherFeedback = Schemas['DispatcherFeedbackSubmit'];
 export type ApiError = Error & { details?: Record<string, unknown> | null };
 
 // ===== AXIOS INSTANCE =====
-const apiClient = axios.create({
+export const apiClient = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
     timeout: 10000,
     headers: {
@@ -142,12 +142,6 @@ const api = {
     // Submit dispatcher performance ratings (Operator)
     submitDispatcherFeedback: async (feedbackData: DispatcherFeedback) => {
         return apiClient.post('/feedback/dispatcher', feedbackData);
-    },
-
-    // Submit dispatcher feedback (Operator)
-    // @ts-expect-error 3.7: duplicate key; this second definition silently replaces the one above and calls a route that doesn't exist
-    submitDispatcherFeedback: async (requestId: string, feedbackData: DispatcherFeedback) => {
-        return apiClient.post(`/requests/${requestId}/dispatcher-feedback`, feedbackData);
     },
 
     // Health check

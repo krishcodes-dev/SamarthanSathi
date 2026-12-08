@@ -23,7 +23,6 @@ export default function DispatchFeedback({
 
         try {
             // Use the strict dispatcher feedback endpoint
-            // @ts-expect-error 3.7: the duplicate key's second definition wins; it takes (requestId, data), so this object becomes the request id
             await client.submitDispatcherFeedback({
                 request_id: requestId,
                 extraction_rating: extractionRating || null,
