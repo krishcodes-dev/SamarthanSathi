@@ -20,8 +20,8 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s
           --health-retries 10
     env:
-      # conftest.py swaps the database name for samarthansathi_test; only host and credentials matter.
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/samarthansathi_dev # pragma: allowlist secret
+      # The test database directly; conftest.py refuses any other name.
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/samarthansathi_test # pragma: allowlist secret
     defaults:
       run:
         working-directory: backend
@@ -34,6 +34,12 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff format --check --config pyproject.toml .
+      - name: Migrations apply, match the models and roll back
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
       - run: pytest --cov=app --cov-report=term-missing
 
   frontend:

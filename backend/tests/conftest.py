@@ -24,17 +24,28 @@ from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
 
 TEST_DB_NAME = "samarthansathi_test"
+DEV_DB_NAME = "samarthansathi_dev"  # backend/.env names this one; tests swap it for TEST_DB_NAME
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 # Point DATABASE_URL at the test database before anything builds settings or an engine. The host,
-# user and password come from DATABASE_URL (environment or backend/.env); only the name changes.
-_url = make_url(get_settings().DATABASE_URL).set(database=TEST_DB_NAME)
+# user and password come from DATABASE_URL (environment or backend/.env). Only the dev name is
+# swapped; any other name is left alone so the guard below refuses it.
+_url = make_url(get_settings().DATABASE_URL)
+if _url.database == DEV_DB_NAME:
+    _url = _url.set(database=TEST_DB_NAME)
 os.environ["DATABASE_URL"] = _url.render_as_string(hide_password=False)
 get_settings.cache_clear()
 get_engine.cache_clear()
 get_sessionmaker.cache_clear()
 TEST_DATABASE_URL = get_settings().DATABASE_URL
-assert make_url(TEST_DATABASE_URL).database == TEST_DB_NAME, "tests must use the test database"
+
+# Guard: tests create, commit and delete rows. Abort before any connection unless the target is
+# exactly the test database.
+if make_url(TEST_DATABASE_URL).database != TEST_DB_NAME:
+    pytest.exit(
+        f"refusing to run: DATABASE_URL names {make_url(TEST_DATABASE_URL).database!r}, "
+        f"tests only run on {TEST_DB_NAME!r}"
+    )
 
 from app.main import app  # noqa: E402  (imported after DATABASE_URL points at the test DB)
 
