@@ -19,6 +19,8 @@ the reporter had just said were wrong. Phase 4 needs these corrections as labell
   `{"need_type": <ResourceType>, "location": "<place>"}`, either field or both. Those are the only
   fields the dialog lets the reporter correct. Unknown fields, an empty object, a blank location or
   a need type that isn't a `ResourceType` are 422. `confirmed` and `preview_id` are removed.
+  Preview takes its own body, `CrisisMessage` (`raw_text` only), so it can't accept and ignore
+  corrections.
 - The pipeline runs as before; `apply_corrections` (`app/services/pipeline.py`) then:
   - replaces `need_type` (confidence 1.0, `unclear_need_type` flag dropped);
   - resolves a corrected location through `resolve_location_hybrid`, the same resolver extraction
