@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.4 · 2026-12-09 (after the Phase 3A review)
+> Version 1.5 · 2026-12-09 (after the Phase 3B review)
 
 ---
 
@@ -45,7 +45,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 
 | ID | Question | Recommendation | Decide by |
 |---|---|---|---|
-| O1 | Convert the frontend to TypeScript, with API types generated from FastAPI's OpenAPI schema? | **Yes, in Phase 3.** The contract bugs we found (the duplicate `submitDispatcherFeedback` key, comparing `'U1'` against `'U1 - Critical'`) are exactly what generated types catch. It adds about 4–6 h. | Start of Phase 3 |
+| O1 | Convert the frontend to TypeScript, with API types generated from FastAPI's OpenAPI schema? | **Decided: yes.** Done in Phase 3B (ADR 0016). | Done |
 | O2 | How should live updates fan out: in-process pub/sub, or Postgres `LISTEN/NOTIFY`? | Decide in a Phase 7 ADR. `LISTEN/NOTIFY` needs a direct (non-pooled) Neon connection. | Phase 7 |
 | O3 | The 8 old commits are authored as `ethancodes-6969 <college email>`; from Phase 0 on, commits are `Krish Sanghavi <personal gmail>` (repo-local config). | Add **both** emails to the krishcodes-dev GitHub account. Add a `.mailmap` in Phase 1 so `git log` and `git shortlog` show one name. No history rewrite. | Before pushing Phase 0 |
 | O4 | What happens to the 33 hand-made Mumbai resources? | Keep them as demo data in an idempotent seed command, and add providers in Phase 6. | Phase 1 |
@@ -153,7 +153,7 @@ Run as sessions, each with its own branch and PR: **3A** backend (the ruff part 
 | 3.5 | Load one spaCy model instance. Make the health checks real. No tracebacks leaking in errors. Log structured output to stdout only, and wire up `log_dispatch`. |
 | 3.6 | Remove dead and debug code (the low-severity items in report §11): `direct-check`, the shadowed preview stub, the duplicate health router, and the unused validator, schemas and columns. |
 | 3.7 | Frontend contract: fix the dispatcher feedback route and the urgency-level comparisons, pass `suggestedQuantity`, refresh after a dispatch, and limit correction options to real resource types. Corrections sent on submit are applied and stored; they become labelled data for Phase 4. |
-| 3.8 | If O1 is yes: TypeScript migration plus generated API types. |
+| 3.8 | TypeScript migration plus generated API types (O1: yes). |
 | 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. Baseline from Phase 0: 228 ruff findings (183 auto-fixable) and 9 eslint problems. Apply the safe auto-fixes in their own commit with tests green. The 9 NLP `xfail`s (marked Phase 4.4) stay until Phase 4. **Add `UP042` to ruff's ignore list with a comment:** moving `str, Enum` to `StrEnum` changes what `str()` and f-strings return for enums that are stored in the database and sent to the frontend. |
 
 **Exit:** the only `xfail`s left are the NLP ones marked Phase 4.4, and ruff and eslint are clean in CI.
@@ -165,7 +165,7 @@ Run as sessions, each with its own branch and PR: **3A** backend (the ruff part 
 | Step | What |
 |---|---|
 | 4.1 | Labelling guide (`docs/nlp-labelling.md`): definitions of need types, quantity vs affected count, location, and a U1–U5 rubric with examples. |
-| 4.2 | Labelled dataset (`backend/eval/data/`), about 150 messages: clean English, Hinglish, typos, multiple needs, vague quantities, no location, negation ("not bleeding"), non-requests and understatement. Split into a dev set (~100) and a **frozen test set (~50)** that is scored only at the end. **Krish labels urgency himself.** Record where each message came from. |
+| 4.2 | Labelled dataset (`backend/eval/data/`), about 150 messages: clean English, Hinglish, typos, multiple needs, vague quantities, no location, negation ("not bleeding"), non-requests and understatement. Split into a dev set (~100) and a **frozen test set (~50)** that is scored only at the end. **Krish labels urgency himself.** Record where each message came from. Reporter corrections stored since Phase 3B (`reporter_corrections`) are a source of labelled examples. |
 | 4.3 | `make eval`: need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record a baseline on both sets. |
 | 4.4 | Fixes driven by dev-set errors: token or word-boundary matching (no substrings), a negation window, the semantic fallback when no keyword matches, gazetteer-first location with Hinglish postpositions ("mein", "ke paas"), Hinglish quantities ("20 logon"), multi-need extraction, and simpler urgency constants (remove anything the eval doesn't justify). |
 | 4.5 | Final score on the frozen test set. Results go in `docs/nlp.md` (before/after, known limitations). Then decide in a new ADR whether an ML/LLM tier is worth it. |
@@ -323,6 +323,14 @@ flowchart LR
 | 2026-12-09 | A traceback logged twice (500 handler and uvicorn) is accepted | Avoids `BaseHTTPMiddleware`; listed as a known gap |
 | 2026-12-09 | The queue response keeps reading the JSON payloads until Phase 6 | Values are identical; Phase 6 rewrites the queue |
 | 2026-12-09 | The per-commit check drops and recreates the test database before each commit | Older commits don't know newer migrations |
+| 2026-12-09 | Phase 3B reviewed and approved, with fixups before merge; session 3C folded into 3B | Gameplan v1.5 |
+| 2026-12-09 | O1 decided: strict TypeScript, API types generated from the OpenAPI schema, CI fails if they drift | ADR 0016 |
+| 2026-12-09 | TypeScript pinned to 5 | `openapi-typescript` doesn't support TypeScript 7 yet |
+| 2026-12-09 | Reporter corrections are applied on submit; the original extraction is kept in `reporter_corrections` | ADR 0017; labelled data for Phase 4 |
+| 2026-12-09 | A corrected place that can't be resolved keeps the report, without coordinates and flagged | Never drop an SOS over a place-name typo |
+| 2026-12-09 | Matches are refetched after a dispatch | Stock on the match cards must not go stale |
+| 2026-12-09 | Frontend: Vitest + React Testing Library in CI; eslint and `tsc` in pre-commit; a local Playwright click-through with screenshots for every frontend phase | Tests prove each fix; the click-through proves the UI works |
+| 2026-12-09 | `frontend/TESTING_GUIDE.md` deleted | Out of date; the README and the Playwright steps replace it |
 
 ---
 
