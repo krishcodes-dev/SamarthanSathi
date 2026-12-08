@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
+from app.api.routes.requests import MAX_QUEUE_LIMIT, MAX_TOP_N
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import DispatcherFeedback, UserFeedback
 from tests.factories import BANDRA, create_request, create_resource
@@ -21,7 +22,6 @@ TWO_LOCATIONS = (
     "20 families homeless after fire, need 80 blankets and food packets for tonight, "
     "location: Cooper Hospital area"
 )
-VALIDATION_FIX = "fixed in Phase 3.2 (input validation and error codes)"
 
 
 async def stock(db_session, resource_id: uuid.UUID) -> int:
@@ -149,9 +149,18 @@ async def test_queue_rejects_unknown_status(client):
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_FIX)
 async def test_queue_negative_limit_is_422(client):
     assert (await client.get(f"{API}/requests/queue", params={"limit": -1})).status_code == 422
+
+
+@pytest.mark.parametrize("limit", [0, MAX_QUEUE_LIMIT + 1])
+async def test_queue_limit_outside_bounds_is_422(client, limit):
+    assert (await client.get(f"{API}/requests/queue", params={"limit": limit})).status_code == 422
+
+
+async def test_queue_limit_at_the_cap_is_allowed(client):
+    response = await client.get(f"{API}/requests/queue", params={"limit": MAX_QUEUE_LIMIT})
+    assert response.status_code == 200
 
 
 # ----- preview and submit -----
@@ -162,6 +171,9 @@ async def test_spam_is_rejected_with_400(client):
     for path in ("preview", "submit"):
         response = await client.post(f"{API}/requests/{path}", json={"raw_text": text})
         assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert detail.startswith("Invalid crisis message: ")
+        assert "Potential spam content detected" in detail
 
 
 @pytest.mark.parametrize("raw_text", ["too short", "x" * 5001])
@@ -216,11 +228,17 @@ async def test_matches_top_n(client, db_session):
     assert len(response.json()) == 2
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_FIX)
 async def test_matches_negative_top_n_is_422(client, db_session):
     request = await create_request(db_session)
     await create_resource(db_session)
     response = await client.get(f"{API}/requests/{request.id}/matches", params={"top_n": -1})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("top_n", [0, MAX_TOP_N + 1])
+async def test_matches_top_n_outside_bounds_is_422(client, db_session, top_n):
+    request = await create_request(db_session)
+    response = await client.get(f"{API}/requests/{request.id}/matches", params={"top_n": top_n})
     assert response.status_code == 422
 
 
@@ -271,14 +289,32 @@ async def test_dispatch_for_unknown_request_is_404(client, db_session):
     assert response.status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_FIX + ": unknown resource is 409 today")
 async def test_dispatch_of_unknown_resource_is_404(client, db_session):
     request = await create_request(db_session)
     response = await client.post(f"{API}/requests/{request.id}/dispatch/{uuid.uuid4()}")
     assert response.status_code == 404
+    assert response.json()["detail"].endswith("not found")
+    assert await count(db_session, DispatchLog) == 0
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_FIX)
+async def test_dispatch_conflict_body_is_a_detail_string(client, db_session):
+    request = await create_request(db_session)
+    resource = await create_resource(db_session, quantity_available=1)
+    resource_id = resource.id  # the route's rollback expires loaded objects
+    response = await client.post(
+        f"{API}/requests/{request.id}/dispatch/{resource_id}", params={"quantity": 2}
+    )
+    assert response.status_code == 409
+    assert response.json() == {"detail": f"Resource {resource_id} has fewer than 2 units available"}
+
+
+async def test_dispatch_defaults_to_one_when_extracted_quantity_is_zero(client, db_session):
+    request = await create_request(db_session, quantity=0)
+    resource = await create_resource(db_session, quantity_available=10)
+    response = await client.post(f"{API}/requests/{request.id}/dispatch/{resource.id}")
+    assert response.status_code == 201 and response.json()["quantity_dispatched"] == 1
+
+
 @pytest.mark.parametrize("quantity", [0, -5])
 async def test_dispatch_non_positive_quantity_is_422(client, db_session, quantity):
     request = await create_request(db_session)
@@ -301,7 +337,6 @@ async def test_dispatcher_rating_out_of_range_is_422(client, db_session):
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_FIX + ": 201 with success=false today")
 @pytest.mark.parametrize(
     ("path", "payload"),
     [("user", {"is_correct": False}), ("dispatcher", {"extraction_rating": 3})],
@@ -311,6 +346,14 @@ async def test_feedback_for_unknown_request_is_404(client, path, payload):
         f"{API}/feedback/{path}", json={"request_id": str(uuid.uuid4()), **payload}
     )
     assert response.status_code == 404
+    assert response.json()["detail"].startswith("Crisis request ")
+
+
+async def test_feedback_for_unknown_request_stores_nothing(client, db_session):
+    await client.post(
+        f"{API}/feedback/user", json={"request_id": str(uuid.uuid4()), "is_correct": True}
+    )
+    assert await count(db_session, UserFeedback) == 0
 
 
 # ----- dead code -----

@@ -1,18 +1,23 @@
-import logging
+"""Feedback on a stored request: the reporter's confirmation and the dispatcher's ratings."""
+
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.crisis import CrisisRequest
 from app.models.feedback import DispatcherFeedback, UserFeedback
 from app.schemas.crisis import DispatcherFeedbackSubmit, UserFeedbackSubmit
 
-# Set up logging
-logger = logging.getLogger(__name__)
-
-
 router = APIRouter(prefix="/feedback", tags=["Feedback"])
+
+
+async def _require_request(db: AsyncSession, request_id: uuid.UUID) -> None:
+    if await db.get(CrisisRequest, request_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+        )
 
 
 @router.post(
@@ -24,25 +29,17 @@ router = APIRouter(prefix="/feedback", tags=["Feedback"])
 async def submit_user_feedback(
     feedback_data: UserFeedbackSubmit, db: AsyncSession = Depends(get_db)
 ) -> dict[str, bool]:
-    """
-    Submit user feedback.
-    """
-    try:
-        entry = UserFeedback(
+    await _require_request(db, feedback_data.request_id)
+    db.add(
+        UserFeedback(
             id=uuid.uuid4(),
             request_id=feedback_data.request_id,
             is_correct=feedback_data.is_correct,
             corrected_text=feedback_data.corrected_text,
         )
-        db.add(entry)
-        await db.commit()
-        return {"success": True}
-
-    except Exception as e:
-        await db.rollback()
-        logger.error(f"Failed to save user feedback: {str(e)}")
-        # Fail silent to frontend
-        return {"success": False}
+    )
+    await db.commit()
+    return {"success": True}
 
 
 @router.post(
@@ -54,23 +51,15 @@ async def submit_user_feedback(
 async def submit_dispatcher_feedback(
     feedback_data: DispatcherFeedbackSubmit, db: AsyncSession = Depends(get_db)
 ) -> dict[str, bool]:
-    """
-    Submit dispatcher feedback.
-    """
-    try:
-        entry = DispatcherFeedback(
+    await _require_request(db, feedback_data.request_id)
+    db.add(
+        DispatcherFeedback(
             id=uuid.uuid4(),
             request_id=feedback_data.request_id,
             extraction_rating=feedback_data.extraction_rating,
             matching_rating=feedback_data.matching_rating,
             comment=feedback_data.comment,
         )
-        db.add(entry)
-        await db.commit()
-        return {"success": True}
-
-    except Exception as e:
-        await db.rollback()
-        logger.error(f"Failed to save dispatcher feedback: {str(e)}")
-        # Fail silent to frontend
-        return {"success": False}
+    )
+    await db.commit()
+    return {"success": True}

@@ -41,7 +41,7 @@ async def preview_crisis_request(
     if not is_valid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": "Invalid crisis message", "reasons": validation_errors},
+            detail="Invalid crisis message: " + "; ".join(validation_errors),
         )
 
     # 2. Extract
