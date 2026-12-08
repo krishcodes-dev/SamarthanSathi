@@ -51,7 +51,9 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             <Flame size={20} />
                         </div>
                         <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">Need Type</div>
+                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                                Need Type
+                            </div>
                             <div className="text-lg font-semibold text-gray-800 capitalize">
                                 {extraction.need_type || 'Unknown'}
                             </div>
@@ -63,7 +65,9 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             <MapPin size={20} />
                         </div>
                         <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">Location</div>
+                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                                Location
+                            </div>
                             <div className="text-lg font-semibold text-gray-800">
                                 {extraction.location || 'Unknown'}
                             </div>
@@ -75,15 +79,30 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             <Zap size={20} />
                         </div>
                         <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">Urgency</div>
+                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                                Urgency
+                            </div>
                             <div className="flex items-center gap-2">
-                                <span className={`px-2 py-0.5 rounded text-sm font-bold 
-                                    ${urgency_analysis?.level === 'U1' ? 'bg-red-100 text-red-800' :
-                                        urgency_analysis?.level === 'U2' ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`}>
+                                <span
+                                    className={`px-2 py-0.5 rounded text-sm font-bold
+                                    ${
+                                        urgency_analysis?.level === 'U1'
+                                            ? 'bg-red-100 text-red-800'
+                                            : urgency_analysis?.level === 'U2'
+                                              ? 'bg-orange-100 text-orange-800'
+                                              : 'bg-blue-100 text-blue-800'
+                                    }`}
+                                >
                                     {urgency_analysis?.level || 'N/A'}
                                 </span>
                                 <span className="text-sm text-gray-600 uppercase font-medium">
-                                    ({urgency_analysis?.level === 'U1' ? 'Critical' : urgency_analysis?.level === 'U2' ? 'High' : 'Medium'})
+                                    (
+                                    {urgency_analysis?.level === 'U1'
+                                        ? 'Critical'
+                                        : urgency_analysis?.level === 'U2'
+                                          ? 'High'
+                                          : 'Medium'}
+                                    )
                                 </span>
                             </div>
                         </div>
@@ -97,8 +116,12 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             disabled={isSubmitting}
                             className="flex-1 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition shadow-sm hover:shadow-md flex justify-center items-center gap-2"
                         >
-                            {isSubmitting ? <LoadingSpinner size="sm" color="text-white" /> : (
-                                <><Check size={18} /> Correct</>
+                            {isSubmitting ? (
+                                <LoadingSpinner size="sm" color="text-white" />
+                            ) : (
+                                <>
+                                    <Check size={18} /> Correct
+                                </>
                             )}
                         </button>
 
@@ -113,10 +136,14 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                 ) : (
                     <div className="space-y-4 animate-fade-in-up">
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Correct Need Type</label>
+                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
+                                Correct Need Type
+                            </label>
                             <select
                                 className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
-                                onChange={(e) => setCorrections({ ...corrections, need_type: e.target.value })}
+                                onChange={(e) =>
+                                    setCorrections({ ...corrections, need_type: e.target.value })
+                                }
                             >
                                 <option value="">Select correct need...</option>
                                 <option value="medical">Medical</option>
@@ -128,12 +155,16 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Correct Location</label>
+                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
+                                Correct Location
+                            </label>
                             <input
                                 type="text"
                                 placeholder="E.g., Andheri West"
                                 className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
-                                onChange={(e) => setCorrections({ ...corrections, location: e.target.value })}
+                                onChange={(e) =>
+                                    setCorrections({ ...corrections, location: e.target.value })
+                                }
                             />
                         </div>
 

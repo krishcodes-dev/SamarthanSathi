@@ -6,35 +6,35 @@ const useStore = create((set, get) => ({
     // ===== STATE =====
     requests: [],
     selectedRequestId: null,
-    resourceMatches: {},  // { requestId: [match1, match2, ...] }
+    resourceMatches: {}, // { requestId: [match1, match2, ...] }
 
     loading: {
         queue: false,
-        matches: {},    // { requestId: boolean }
-        dispatch: {}    // { requestId: boolean }
+        matches: {}, // { requestId: boolean }
+        dispatch: {}, // { requestId: boolean }
     },
 
     error: {
         queue: null,
-        matches: {},    // { requestId: string }
-        dispatch: {}    // { requestId: string }
+        matches: {}, // { requestId: string }
+        dispatch: {}, // { requestId: string }
     },
 
-    notifications: [],  // { id, type: 'success'|'error'|'info', message }
+    notifications: [], // { id, type: 'success'|'error'|'info', message }
     backendConnected: false,
 
     // ===== COMPUTED VALUES =====
     getSelectedRequest: () => {
         const { requests, selectedRequestId } = get();
-        return requests.find(r => r.id === selectedRequestId);
+        return requests.find((r) => r.id === selectedRequestId);
     },
 
     // ===== ACTIONS =====
 
     fetchQueue: async (limit = 50) => {
-        set(state => ({
+        set((state) => ({
             loading: { ...state.loading, queue: true },
-            error: { ...state.error, queue: null }
+            error: { ...state.error, queue: null },
         }));
 
         try {
@@ -43,8 +43,8 @@ const useStore = create((set, get) => ({
 
             // Alerting Logic: Check for new requests
             if (previousRequests.length > 0 && data.length > 0) {
-                const prevIds = new Set(previousRequests.map(r => r.id));
-                const newRequests = data.filter(r => !prevIds.has(r.id));
+                const prevIds = new Set(previousRequests.map((r) => r.id));
+                const newRequests = data.filter((r) => !prevIds.has(r.id));
 
                 if (newRequests.length > 0) {
                     // 1. Play Sound
@@ -52,14 +52,17 @@ const useStore = create((set, get) => ({
 
                     // 2. Flash Title
                     document.title = `(${newRequests.length}) New Crisis! | SamarthanSathi`;
-                    setTimeout(() => { document.title = "SamarthanSathi - Dispatch"; }, 4000);
+                    setTimeout(() => {
+                        document.title = 'SamarthanSathi - Dispatch';
+                    }, 4000);
 
                     // 3. Toast
-                    newRequests.forEach(req => {
+                    newRequests.forEach((req) => {
                         // Truncate text for the toast
-                        const text = req.raw_text.length > 40
-                            ? req.raw_text.slice(0, 40) + '...'
-                            : req.raw_text;
+                        const text =
+                            req.raw_text.length > 40
+                                ? req.raw_text.slice(0, 40) + '...'
+                                : req.raw_text;
 
                         get().addNotification('info', `New Report: ${text}`);
                     });
@@ -68,12 +71,12 @@ const useStore = create((set, get) => ({
 
             set({ requests: data });
         } catch (err) {
-            set(state => ({
-                error: { ...state.error, queue: err.message }
+            set((state) => ({
+                error: { ...state.error, queue: err.message },
             }));
         } finally {
-            set(state => ({
-                loading: { ...state.loading, queue: false }
+            set((state) => ({
+                loading: { ...state.loading, queue: false },
             }));
         }
     },
@@ -87,49 +90,49 @@ const useStore = create((set, get) => ({
     },
 
     fetchMatches: async (requestId) => {
-        set(state => ({
+        set((state) => ({
             loading: {
                 ...state.loading,
-                matches: { ...state.loading.matches, [requestId]: true }
+                matches: { ...state.loading.matches, [requestId]: true },
             },
             error: {
                 ...state.error,
-                matches: { ...state.error.matches, [requestId]: null }
-            }
+                matches: { ...state.error.matches, [requestId]: null },
+            },
         }));
 
         try {
             const data = await api.getResourceMatches(requestId);
-            set(state => ({
-                resourceMatches: { ...state.resourceMatches, [requestId]: data }
+            set((state) => ({
+                resourceMatches: { ...state.resourceMatches, [requestId]: data },
             }));
         } catch (err) {
-            set(state => ({
+            set((state) => ({
                 error: {
                     ...state.error,
-                    matches: { ...state.error.matches, [requestId]: err.message }
-                }
+                    matches: { ...state.error.matches, [requestId]: err.message },
+                },
             }));
         } finally {
-            set(state => ({
+            set((state) => ({
                 loading: {
                     ...state.loading,
-                    matches: { ...state.loading.matches, [requestId]: false }
-                }
+                    matches: { ...state.loading.matches, [requestId]: false },
+                },
             }));
         }
     },
 
     dispatchResource: async (requestId, resourceId, quantity) => {
-        set(state => ({
+        set((state) => ({
             loading: {
                 ...state.loading,
-                dispatch: { ...state.loading.dispatch, [requestId]: true }
+                dispatch: { ...state.loading.dispatch, [requestId]: true },
             },
             error: {
                 ...state.error,
-                dispatch: { ...state.error.dispatch, [requestId]: null }
-            }
+                dispatch: { ...state.error.dispatch, [requestId]: null },
+            },
         }));
 
         try {
@@ -139,51 +142,48 @@ const useStore = create((set, get) => ({
             get().addNotification('success', `Dispatched ${quantity} units successfully`);
 
             // Update request status in local state
-            set(state => ({
-                requests: state.requests.map(r =>
-                    r.id === requestId
-                        ? { ...r, status: 'in_progress' }
-                        : r
-                )
+            set((state) => ({
+                requests: state.requests.map((r) =>
+                    r.id === requestId ? { ...r, status: 'in_progress' } : r,
+                ),
             }));
 
             // Re-fetch queue to get latest data
             setTimeout(() => get().fetchQueue(), 1000);
-
         } catch (err) {
-            set(state => ({
+            set((state) => ({
                 error: {
                     ...state.error,
-                    dispatch: { ...state.error.dispatch, [requestId]: err.message }
-                }
+                    dispatch: { ...state.error.dispatch, [requestId]: err.message },
+                },
             }));
             get().addNotification('error', `Dispatch failed: ${err.message}`);
         } finally {
-            set(state => ({
+            set((state) => ({
                 loading: {
                     ...state.loading,
-                    dispatch: { ...state.loading.dispatch, [requestId]: false }
-                }
+                    dispatch: { ...state.loading.dispatch, [requestId]: false },
+                },
             }));
         }
     },
 
     addNotification: (type, message) => {
         const id = Date.now();
-        set(state => ({
-            notifications: [...state.notifications, { id, type, message }]
+        set((state) => ({
+            notifications: [...state.notifications, { id, type, message }],
         }));
 
         setTimeout(() => {
-            set(state => ({
-                notifications: state.notifications.filter(n => n.id !== id)
+            set((state) => ({
+                notifications: state.notifications.filter((n) => n.id !== id),
             }));
         }, 5000);
     },
 
     removeNotification: (id) => {
-        set(state => ({
-            notifications: state.notifications.filter(n => n.id !== id)
+        set((state) => ({
+            notifications: state.notifications.filter((n) => n.id !== id),
         }));
     },
 
@@ -196,7 +196,7 @@ const useStore = create((set, get) => ({
             set({ backendConnected: false });
             return false;
         }
-    }
+    },
 }));
 
 export default useStore;

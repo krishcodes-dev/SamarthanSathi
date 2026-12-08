@@ -1,6 +1,7 @@
 """
 Test script for resource matching engine.
 """
+
 from app.models.crisis import Resource, ResourceType, AvailabilityStatus
 from app.services.matching import match_crisis_request
 import uuid
@@ -17,7 +18,7 @@ MOCK_RESOURCES = [
         latitude=19.0562,
         longitude=72.8341,
         location_name="Cooper Hospital, Juhu",
-        availability_status=AvailabilityStatus.AVAILABLE
+        availability_status=AvailabilityStatus.AVAILABLE,
     ),
     Resource(
         id=uuid.uuid4(),
@@ -27,7 +28,7 @@ MOCK_RESOURCES = [
         latitude=19.0539,
         longitude=72.8307,
         location_name="Lilavati Hospital, Bandra",
-        availability_status=AvailabilityStatus.AVAILABLE
+        availability_status=AvailabilityStatus.AVAILABLE,
     ),
     Resource(
         id=uuid.uuid4(),
@@ -37,9 +38,8 @@ MOCK_RESOURCES = [
         latitude=18.9934,
         longitude=72.8413,
         location_name="KEM Hospital, Parel",
-        availability_status=AvailabilityStatus.PARTIALLY_AVAILABLE
+        availability_status=AvailabilityStatus.PARTIALLY_AVAILABLE,
     ),
-    
     # Blankets
     Resource(
         id=uuid.uuid4(),
@@ -49,7 +49,7 @@ MOCK_RESOURCES = [
         latitude=19.1197,
         longitude=72.8464,
         location_name="Andheri Station",
-        availability_status=AvailabilityStatus.AVAILABLE
+        availability_status=AvailabilityStatus.AVAILABLE,
     ),
     Resource(
         id=uuid.uuid4(),
@@ -59,9 +59,8 @@ MOCK_RESOURCES = [
         latitude=19.1868,
         longitude=72.8482,
         location_name="Malad Station",
-        availability_status=AvailabilityStatus.AVAILABLE
+        availability_status=AvailabilityStatus.AVAILABLE,
     ),
-    
     # Food
     Resource(
         id=uuid.uuid4(),
@@ -71,7 +70,7 @@ MOCK_RESOURCES = [
         latitude=19.0544,
         longitude=72.8419,
         location_name="Bandra Station",
-        availability_status=AvailabilityStatus.AVAILABLE
+        availability_status=AvailabilityStatus.AVAILABLE,
     ),
 ]
 
@@ -86,9 +85,9 @@ TEST_SCENARIOS = [
             "need_type": "medical",
             "quantity": 3,
             "urgency_score": 95,
-            "urgency_level": "U1 - Critical"
+            "urgency_level": "U1 - Critical",
         },
-        "description": "Critical case near Bandra hospitals"
+        "description": "Critical case near Bandra hospitals",
     },
     {
         "name": "High Urgency - Partial Fulfillment",
@@ -98,9 +97,9 @@ TEST_SCENARIOS = [
             "need_type": "medical",
             "quantity": 15,  # More than most have
             "urgency_score": 75,
-            "urgency_level": "U2 - High"
+            "urgency_level": "U2 - High",
         },
-        "description": "High urgency medical need, requires partial fulfillment"
+        "description": "High urgency medical need, requires partial fulfillment",
     },
     {
         "name": "Low Urgency - Large Quantity",
@@ -110,9 +109,9 @@ TEST_SCENARIOS = [
             "need_type": "blankets",
             "quantity": 50,
             "urgency_score": 25,
-            "urgency_level": "U4 - Low"
+            "urgency_level": "U4 - Low",
         },
-        "description": "Non-urgent blankets, large quantity"
+        "description": "Non-urgent blankets, large quantity",
     },
     {
         "name": "Medium Urgency - Unspecified Quantity",
@@ -122,9 +121,9 @@ TEST_SCENARIOS = [
             "need_type": "food",
             "quantity": None,  # No quantity specified
             "urgency_score": 45,
-            "urgency_level": "U3 - Medium"
+            "urgency_level": "U3 - Medium",
         },
-        "description": "Food request without specific quantity"
+        "description": "Food request without specific quantity",
     },
     {
         "name": "Critical - Far from Resources",
@@ -134,9 +133,9 @@ TEST_SCENARIOS = [
             "need_type": "medical",
             "quantity": 5,
             "urgency_score": 90,
-            "urgency_level": "U1 - Critical"
+            "urgency_level": "U1 - Critical",
         },
-        "description": "Critical case far from available resources"
+        "description": "Critical case far from available resources",
     },
 ]
 
@@ -151,35 +150,35 @@ def print_matching_results(scenario: dict):
     print(f"  Location: ({scenario['request']['latitude']}, {scenario['request']['longitude']})")
     print(f"  Need: {scenario['request']['need_type']}")
     print(f"  Quantity: {scenario['request'].get('quantity', 'Unspecified')}")
-    print(f"  Urgency: {scenario['request']['urgency_level']} (score: {scenario['request']['urgency_score']})")
+    print(
+        f"  Urgency: {scenario['request']['urgency_level']} (score: {scenario['request']['urgency_score']})"
+    )
     print(f"{'-' * 100}")
-    
+
     # Get matches
     matches = match_crisis_request(
-        crisis_request=scenario['request'],
-        available_resources=MOCK_RESOURCES,
-        top_n=3
+        crisis_request=scenario["request"], available_resources=MOCK_RESOURCES, top_n=3
     )
-    
+
     if not matches:
         print("\n❌ NO MATCHES FOUND")
         print("  No resources of this type available")
         return
-    
+
     print(f"\n✅ TOP {len(matches)} MATCHES:")
-    
+
     for i, match in enumerate(matches, 1):
         print(f"\n  {i}. {match['provider_name']}")
         print(f"     Match Score: {match['match_score']:.2f}/1.00")
         print(f"     Distance: {match['distance_km']}km")
         print(f"     Quantity: {match['quantity_available']}")
-        
-        if match['is_partial_fulfillment']:
-            fulfillment_pct = match['fulfillment_ratio'] * 100
+
+        if match["is_partial_fulfillment"]:
+            fulfillment_pct = match["fulfillment_ratio"] * 100
             print(f"     ⚠️  Partial Fulfillment: {fulfillment_pct:.0f}%")
-        
+
         print(f"     Reasoning:")
-        for reason in match['reasoning']:
+        for reason in match["reasoning"]:
             print(f"       {reason}")
 
 
@@ -188,14 +187,14 @@ def main():
     print(" " * 30 + "RESOURCE MATCHING ENGINE TESTS")
     print(" " * 25 + f"{len(TEST_SCENARIOS)} Test Scenarios with Various Constraints")
     print("=" * 100)
-    
+
     for scenario in TEST_SCENARIOS:
         print_matching_results(scenario)
-    
+
     print(f"\n{'=' * 100}")
     print(f"{'✅ ALL TESTS COMPLETED':^100}")
     print(f"{'=' * 100}\n")
-    
+
     # Summary
     print("\n" + "=" * 100)
     print(" " * 40 + "MATCHING SUMMARY")

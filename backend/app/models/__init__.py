@@ -1,4 +1,5 @@
 """Database models package."""
+
 from app.models.crisis import (
     CrisisRequest,
     Resource,

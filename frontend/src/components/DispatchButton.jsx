@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { Ambulance, Loader2 } from 'lucide-react';
 import api from '../api/client';
 
-export default function DispatchButton({ requestId, resourceId, suggestedQuantity, maxQuantity, onSuccess }) {
+export default function DispatchButton({
+    requestId,
+    resourceId,
+    suggestedQuantity,
+    maxQuantity,
+    onSuccess,
+}) {
     const [quantity, setQuantity] = useState(suggestedQuantity || 1);
     const [showConfirm, setShowConfirm] = useState(false);
     const [isDispatching, setIsDispatching] = useState(false);
@@ -11,11 +17,11 @@ export default function DispatchButton({ requestId, resourceId, suggestedQuantit
     const handleDispatch = async () => {
         // Guard against missing IDs (User instruction)
         if (!requestId || !resourceId) {
-            console.error("Dispatch attempted with missing IDs", {
+            console.error('Dispatch attempted with missing IDs', {
                 requestId,
                 resourceId,
             });
-            setDispatchError("Internal Error: Missing IDs");
+            setDispatchError('Internal Error: Missing IDs');
             return;
         }
 
@@ -29,8 +35,8 @@ export default function DispatchButton({ requestId, resourceId, suggestedQuantit
             setShowConfirm(false);
             if (onSuccess) onSuccess();
         } catch (err) {
-            console.error("Dispatch failed:", err);
-            setDispatchError(err.message || "Dispatch failed");
+            console.error('Dispatch failed:', err);
+            setDispatchError(err.message || 'Dispatch failed');
         } finally {
             setIsDispatching(false);
         }
@@ -80,11 +86,7 @@ export default function DispatchButton({ requestId, resourceId, suggestedQuantit
                 <Ambulance size={16} />
                 Dispatch Resource
             </button>
-            {dispatchError && (
-                <div className="mt-1 text-xs text-red-600">
-                    {dispatchError}
-                </div>
-            )}
+            {dispatchError && <div className="mt-1 text-xs text-red-600">{dispatchError}</div>}
         </div>
     );
 }

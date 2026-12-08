@@ -16,7 +16,7 @@ import {
     Box,
     Hash,
     BrainCircuit,
-    AlertTriangle
+    AlertTriangle,
 } from 'lucide-react';
 
 export default function RequestCard({ request }) {
@@ -61,17 +61,22 @@ export default function RequestCard({ request }) {
             </div>
 
             {/* Confidence Indicators */}
-            {(extraction.overall_confidence !== undefined || (extraction.flags && extraction.flags.length > 0)) && (
+            {(extraction.overall_confidence !== undefined ||
+                (extraction.flags && extraction.flags.length > 0)) && (
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                     {extraction.overall_confidence !== undefined && (
                         <ConfidenceBadge confidence={extraction.overall_confidence} />
                     )}
 
-                    {extraction.flags && extraction.flags.map((flag, idx) => (
-                        <span key={idx} className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium">
-                            <AlertTriangle size={10} /> {flag.replace(/_/g, ' ')}
-                        </span>
-                    ))}
+                    {extraction.flags &&
+                        extraction.flags.map((flag, idx) => (
+                            <span
+                                key={idx}
+                                className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"
+                            >
+                                <AlertTriangle size={10} /> {flag.replace(/_/g, ' ')}
+                            </span>
+                        ))}
                 </div>
             )}
 
@@ -82,7 +87,9 @@ export default function RequestCard({ request }) {
                         <Box size={14} className="text-gray-400" />
                         <div>
                             <span className="font-semibold text-gray-700">Need:</span>{' '}
-                            <span className="text-gray-900 bg-gray-50 px-1.5 py-0.5 rounded">{extraction.need_type}</span>
+                            <span className="text-gray-900 bg-gray-50 px-1.5 py-0.5 rounded">
+                                {extraction.need_type}
+                            </span>
                         </div>
                     </div>
                 )}
@@ -91,7 +98,9 @@ export default function RequestCard({ request }) {
                         <Hash size={14} className="text-gray-400" />
                         <div>
                             <span className="font-semibold text-gray-700">Quantity:</span>{' '}
-                            <span className="text-gray-900">{extraction.quantity || extraction.affected_count}</span>
+                            <span className="text-gray-900">
+                                {extraction.quantity || extraction.affected_count}
+                            </span>
                         </div>
                     </div>
                 )}
@@ -138,22 +147,33 @@ export default function RequestCard({ request }) {
                 </div>
 
                 <div className="flex gap-2 items-center">
-                    <span className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md ${request.status === 'new' ? 'bg-gray-100 text-gray-600' :
-                        request.status === 'in_progress' ? 'bg-yellow-100 text-yellow-800' :
-                            request.status === 'dispatched' ? 'bg-green-100 text-green-800' :
-                                'bg-gray-100 text-gray-600'
-                        }`}>
+                    <span
+                        className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md ${
+                            request.status === 'new'
+                                ? 'bg-gray-100 text-gray-600'
+                                : request.status === 'in_progress'
+                                  ? 'bg-yellow-100 text-yellow-800'
+                                  : request.status === 'dispatched'
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-gray-100 text-gray-600'
+                        }`}
+                    >
                         {request.status.replace('_', ' ')}
                     </span>
 
                     <button
                         onClick={handleFindResources}
                         disabled={!extraction.need_type}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${extraction.need_type
-                            ? 'bg-black text-white hover:bg-gray-800 shadow-sm'
-                            : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                            }`}
-                        title={!extraction.need_type ? 'Cannot find resources: Need type not identified' : 'Find matching resources'}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                            extraction.need_type
+                                ? 'bg-black text-white hover:bg-gray-800 shadow-sm'
+                                : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                        }`}
+                        title={
+                            !extraction.need_type
+                                ? 'Cannot find resources: Need type not identified'
+                                : 'Find matching resources'
+                        }
                     >
                         <Search size={14} />
                         {extraction.need_type ? 'Find Resources' : 'Unknown Need'}
@@ -199,11 +219,7 @@ export default function RequestCard({ request }) {
                     {matches.length > 0 && (
                         <div className="space-y-3">
                             {matches.map((match, idx) => (
-                                <ResourceMatchCard
-                                    key={idx}
-                                    match={match}
-                                    requestId={request.id}
-                                />
+                                <ResourceMatchCard key={idx} match={match} requestId={request.id} />
                             ))}
                         </div>
                     )}

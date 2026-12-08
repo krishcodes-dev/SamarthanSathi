@@ -1,0 +1,294 @@
+# SamarthanSathi — Gameplan
+
+> **Source of truth for the rebuild.** Krish maintains it after each review in chat.
+> **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
+>
+> Version 1 · 2026-12-08
+
+---
+
+## 1. Goal
+
+Turn the February hackathon prototype into a complete, deployed crisis-response product. It should be honest about what it does, and Krish should be able to defend every line of it in an interview.
+
+**"Finished" means:**
+
+- **Citizens** can report a need through a public web page, Telegram or WhatsApp. They get a reference code and status updates.
+- **Dispatchers** log in and see a live queue sorted by urgency. For each request they get explainable resource matches and can dispatch without double-booking, including several partial dispatches until the request is fulfilled.
+- **Admins** manage providers and resources.
+- It runs on PostgreSQL with migrations, a real test suite and CI, and it's deployed with a live link.
+- NLP quality is measured on a labelled test set, and the README has honest numbers.
+
+**Starting point:** commit `516bd31` (Feb 2026, 8 commits). It runs only on SQLite. The full findings are in `.reports/INVESTIGATION_REPORT.md` and `.reports/PROJECT_AUDIT.md`, which are local only and not in git.
+
+---
+
+## 2. Decisions
+
+| ID | Decision | Why |
+|---|---|---|
+| D1 | **PostgreSQL only.** Native `UUID` and `JSONB`, with no SQLite-compatible types. Local dev uses Homebrew Postgres; CI uses a Postgres service container. | The "portable" types caused 3 of the 7 Postgres blockers, and the dispatch lock only works on Postgres. |
+| D2 | **Schema changes only through Alembic migrations.** No `create_all` at startup. | Makes the schema reproducible. The current `.gitignore` even hides migrations. |
+| D3 | **Anything we filter or sort on is a real indexed column** (`urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`), not a key inside JSON. JSON stays only for explanation payloads. | The queue sort currently depends on a SQLite-only function. |
+| D4 | **Dispatch concurrency: keep pessimistic row locks** (`SELECT … FOR UPDATE` with the quantity predicate). Revisit in Phase 6, when dispatch also updates the request. | Proven correct on Postgres: with stock 5 and 20 concurrent requests, exactly 5 succeeded. The alternative (atomic `UPDATE … RETURNING`) is recorded in the ADR. |
+| D5 | **NLP is test-set-driven.** Build a labelled set first, measure, then fix the rules. ML or an LLM only if the numbers justify it; decided after Phase 4. | Without measurement every fix is guesswork. It also gives honest resume numbers. |
+| D6 | **Scope is the full product** in section 1. Anything that costs money is flagged and has a free path (section 4). | Krish's call. |
+| D7 | **Intake channels:** public web page, Telegram (free) and WhatsApp Cloud API on Meta's free test number. **SMS is dropped.** | An individual can't do two-way SMS with Indian numbers (section 4). |
+| D8 | **Hosting:** Render (backend), Neon (Postgres) and Vercel (frontend), all on free tiers to start, on a subdomain of krishcodes.dev. | Costs ₹0. The limits are in section 4. |
+| D9 | **Audit reports and per-phase reports live in `.reports/`**, which is gitignored. | They list interview weak spots, so they don't belong in a public repo. |
+| D10 | **Ship early:** a resume-ready v1 goes live after Phase 5, and the product features come after that. | The job search is active, so a live link sooner is worth more than a complete product later. |
+| D11 | **Simplify before extending.** Every magic number either becomes a named constant with a one-line reason (and a test) or is removed. | The code has to be explainable in interviews, and the report flags parts that read as agent-generated. |
+
+---
+
+## 3. Open decisions
+
+| ID | Question | Recommendation | Decide by |
+|---|---|---|---|
+| O1 | Convert the frontend to TypeScript, with API types generated from FastAPI's OpenAPI schema? | **Yes, in Phase 3.** The contract bugs we found (the duplicate `submitDispatcherFeedback` key, comparing `'U1'` against `'U1 - Critical'`) are exactly what generated types catch. It adds about 4–6 h. | Start of Phase 3 |
+| O2 | How should live updates fan out: in-process pub/sub, or Postgres `LISTEN/NOTIFY`? | Decide in a Phase 7 ADR. `LISTEN/NOTIFY` needs a direct (non-pooled) Neon connection. | Phase 7 |
+| O3 | The existing commits are authored as `ethancodes-6969 <college email>`. | Add that email to the krishcodes-dev GitHub account and set `user.name` for this repo going forward. No history rewrite. | Before Phase 0 |
+| O4 | What happens to the 33 hand-made Mumbai resources? | Keep them as demo data in an idempotent seed command, and add providers in Phase 6. | Phase 1 |
+
+---
+
+## 4. Money
+
+Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The paid items are optional.
+
+| Item | Free path | When it costs money |
+|---|---|---|
+| Backend hosting | **Render Free:** 512 MB RAM. Spins down after 15 min idle and takes about a minute to wake up. | **Render Starter, $7/month:** always on. Only worth it once the WhatsApp/Telegram webhooks are live, because a sleeping server makes webhook deliveries time out and retry. |
+| Database | **Neon Free:** 1 GB storage, 100 compute-hours a month, scales to zero, no card needed. Don't use Render's free Postgres; it expires after 30 days. | Only above the free limits. |
+| Frontend | Vercel Hobby. | — |
+| Domain | A subdomain of krishcodes.dev, which you already own. | — |
+| Geocoding | OSM Nominatim. Free, at most 1 request per second, with an identifying user agent. | Heavy use would need a paid geocoder. |
+| Telegram bot | Free. | — |
+| WhatsApp | **Meta Cloud API test number:** free, but only up to 5 allow-listed phone numbers can use it. Inbound messages are always free. | **Going live with a real number** needs Meta business verification and a payment method on file. Each number gets 1,000 free service (reply) messages a month, and every reply after that is charged (since 1 Oct 2026). Recruiters can't message the test number, so the public demo will be a screen recording. |
+| SMS | **Not possible.** Twilio and Plivo can't receive SMS from Indian numbers, and Indian SMS needs DLT registration, which only India-registered businesses can do. | Dropped (D7). |
+| LLM extraction | Only if chosen after Phase 4. | A per-message API cost. |
+
+---
+
+## 5. How we work
+
+- **One phase per session.** Claude Code does one phase per session, or one step of a large phase, from a prompt reviewed in chat.
+- **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. Krish reviews and merges.
+- **No AI attribution anywhere.** No `Co-Authored-By` lines and no "Generated with…" in commits, PRs or files. The repo goes on job applications.
+- **Reports:** at the end of each session, Claude Code writes `.reports/phase-N.md` covering what changed, the commits, verification output, deviations and questions. Krish pastes it into chat, we review it, and Krish updates the decision log here.
+- **Decisions:** Claude Code never edits this file. Any design decision it makes gets an ADR in `docs/decisions/`.
+- **Definition of done for every step:**
+  - new logic has tests (from Phase 2 on)
+  - touched files pass format and lint
+  - CI is green (from Phase 2 on)
+  - `docs/api.md` and `docs/architecture.md` are updated when the contract or structure changes
+  - the report is written
+- **Explain-back:** each phase ends with Claude Code asking Krish 5 questions about that phase's changes. Anything he can't explain gets simplified or documented.
+
+---
+
+## 6. Phases
+
+Estimates cover Claude Code time plus review.
+
+### Phase 0 — Setup (1–2 h)
+
+**Goal:** hygiene, tooling and docs in place, with no behaviour change.
+
+| Step | What |
+|---|---|
+| 0.1 | Commit this gameplan. Move the reports to `.reports/` (ignored). Fix `.gitignore`: track `alembic/versions`, narrow the generic `lib/` rule, ignore tool caches. |
+| 0.2 | Tooling: ruff + ruff format config, prettier, `.editorconfig`, pre-commit (formatters, hygiene hooks, detect-secrets), root `Makefile`. |
+| 0.3 | One formatting-only commit, shown to be behaviour-neutral by smoke runs before and after. |
+| 0.4 | Docs: `CLAUDE.md`, `docs/architecture.md` (current and target), `docs/api.md`, ADRs for D1–D11, and a short, honest root `README.md`. |
+
+**Exit:** PR merged, and pre-commit passes on all files.
+
+### Phase 1 — Runs on Postgres (4–5 h)
+
+**Goal:** a fresh clone runs on Postgres with one documented sequence of commands.
+
+| Step | What |
+|---|---|
+| 1.1 | Requirements: add `asyncpg`, install the spaCy model from the pinned wheel URL (and fix `render-build.sh`), move dev/test packages into `requirements-dev.txt`. |
+| 1.2 | Config: fix `.env.example` (`CORS_ORIGINS` as a JSON list, `DEBUG=false`), make `DEBUG` default to false, and stop settings crashing on import in tests. |
+| 1.3 | One UUID type: Postgres `UUID(as_uuid=True)` everywhere, including the feedback FKs. Remove the `GUID` decorator and `UUID_STR`. |
+| 1.4 | Real columns on `crisis_requests`: `urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`, all indexed and written on submit. The queue sorts by column, and the `json_extract` block is deleted. Remove the duplicate status index. Add CHECK constraints (`quantity_available >= 0`, `dispatched_quantity > 0`). |
+| 1.5 | An Alembic baseline migration generated from the models. Remove `create_all` from startup. Make targets `db-create`, `db-migrate`, `db-seed`. The seed becomes idempotent (upsert on a stable key). |
+| 1.6 | A `docker-compose.yml` with Postgres, for anyone without a local Postgres and to match CI. |
+
+**Exit:** on a fresh database, migrate → seed → boot works, and preview, submit, queue, matches, dispatch and feedback all succeed on Postgres. `alembic check` is clean.
+
+### Phase 2 — Safety net (5–6 h)
+
+**Goal:** tests that would have caught every bug in the reports.
+
+| Step | What |
+|---|---|
+| 2.1 | pytest infrastructure: a Postgres test database, per-test transaction rollback, httpx ASGI client fixtures and factories. |
+| 2.2 | Unit tests: haversine (fix the import), matching (weight profiles, partial ratio, the edge cases in report §6.4), urgency (the 12 cases from the old script, parametrised). Known-wrong outputs are marked `xfail` with a reason. Don't change expected values to hide bugs. |
+| 2.3 | API tests: the full flow; the 404/409/422 paths; negative/zero quantity and the two-location message, both `xfail` until Phase 3. |
+| 2.4 | Concurrency test: N concurrent dispatches against stock S, and exactly S succeed. |
+| 2.5 | Delete the print scripts in the `backend/` root once their cases have moved into tests. |
+| 2.6 | CI on GitHub Actions: a Postgres service, pytest with a coverage report, a ruff format check and the frontend build. |
+
+**Exit:** CI is green on the PR, and every `xfail` is listed in the report.
+
+### Phase 3 — Correctness and cleanup (6–8 h, plus 4–6 h if O1 is yes)
+
+**Goal:** no known bugs, no dead code, and lint gates switched on.
+
+| Step | What |
+|---|---|
+| 3.1 | Dependency upgrades for the packages with advisories (fastapi/starlette, python-multipart, geopy, python-dotenv, pytest; `npm audit` fixes), now protected by tests. |
+| 3.2 | Input validation: `quantity > 0`, bounds on `top_n` and `limit`, 404 for feedback on an unknown request, real error codes (no more 201 on failure), and one consistent error shape. |
+| 3.3 | Fix the `location_alternatives` crash. Resolve location once per request. Move Nominatim off the event loop (threadpool) with a bounded cache, and add a setting that turns off external geocoding. |
+| 3.4 | Matching: skip resources with quantity ≤ 0 or status UNAVAILABLE, add a radius cap per urgency level, make tie-breaks deterministic, and compute haversine once. |
+| 3.5 | Load one spaCy model instance. Make the health checks real. No tracebacks leaking in errors. Log structured output to stdout only, and wire up `log_dispatch`. |
+| 3.6 | Remove dead and debug code (the low-severity items in report §11): `direct-check`, the shadowed preview stub, the duplicate health router, and the unused validator, schemas and columns. |
+| 3.7 | Frontend contract: fix the dispatcher feedback route and the urgency-level comparisons, pass `suggestedQuantity`, refresh after a dispatch, and limit correction options to real resource types. Corrections sent on submit are applied and stored; they become labelled data for Phase 4. |
+| 3.8 | If O1 is yes: TypeScript migration plus generated API types. |
+| 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. |
+
+**Exit:** zero `xfail`s, and ruff and eslint are clean in CI.
+
+### Phase 4 — NLP, measured (7–9 h)
+
+**Goal:** honest numbers, and the worst failures fixed.
+
+| Step | What |
+|---|---|
+| 4.1 | Labelling guide (`docs/nlp-labelling.md`): definitions of need types, quantity vs affected count, location, and a U1–U5 rubric with examples. |
+| 4.2 | Labelled dataset (`backend/eval/data/`), about 150 messages: clean English, Hinglish, typos, multiple needs, vague quantities, no location, negation ("not bleeding"), non-requests and understatement. Split into a dev set (~100) and a **frozen test set (~50)** that is scored only at the end. **Krish labels urgency himself.** Record where each message came from. |
+| 4.3 | `make eval`: need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record a baseline on both sets. |
+| 4.4 | Fixes driven by dev-set errors: token or word-boundary matching (no substrings), a negation window, the semantic fallback when no keyword matches, gazetteer-first location with Hinglish postpositions ("mein", "ke paas"), Hinglish quantities ("20 logon"), multi-need extraction, and simpler urgency constants (remove anything the eval doesn't justify). |
+| 4.5 | Final score on the frozen test set. Results go in `docs/nlp.md` (before/after, known limitations). Then decide in a new ADR whether an ML/LLM tier is worth it. |
+
+**Exit:** before/after numbers on the test set, including the critical-miss rate.
+
+### Phase 5 — Ship v1 (4–5 h) → **resume-ready milestone**
+
+| Step | What |
+|---|---|
+| 5.1 | A slim Dockerfile with the model baked in and a single uvicorn worker. Check that memory stays under 512 MB. |
+| 5.2 | Deploy: Neon (migrate and seed), Render (health check on `/health`), Vercel (`VITE_API_BASE_URL`, SPA rewrite), and the subdomain. |
+| 5.3 | Demo safety until auth exists: rate limiting on writes, a scheduled demo-data reset (GitHub Actions cron), and a "public demo, resets nightly" banner. |
+| 5.4 | README: the problem, live link, GIF, architecture diagram, how it works, the measured NLP numbers, the concurrency test, setup steps and honest limitations. |
+| 5.5 | Resume bullets drafted from measured numbers only. |
+
+**Exit:** the live link works from a cold start, and every README link is checked.
+
+### Phase 6 — Request lifecycle and resources (7–9 h)
+
+| Step | What |
+|---|---|
+| 6.1 | Lifecycle state machine: NEW → IN_PROGRESS → FULFILLED → CLOSED, plus CANCELLED and DUPLICATE. The allowed transitions live in one function, with tests. |
+| 6.2 | Several dispatches per request; requested vs fulfilled quantity; a request becomes FULFILLED automatically when its need is met; the remaining need is shown in matches. |
+| 6.3 | Dispatch locks the request row and the resource row in a fixed order, so it can't deadlock. Revisit D4 in an ADR and extend the concurrency tests. |
+| 6.4 | A providers table; resource CRUD API (create, update, archive); availability derived from stock. |
+| 6.5 | An audit events table (who, what, when) for dispatches, status changes and resource edits. The actor gets filled in during Phase 7. |
+| 6.6 | Frontend: request detail with dispatch history, close/cancel actions, and admin screens for resources. |
+
+**Exit:** a request can go from NEW to CLOSED through several partial dispatches, and all of it is tested.
+
+### Phase 7 — Auth, roles, live queue (6–8 h)
+
+| Step | What |
+|---|---|
+| 7.1 | Users and roles (admin, dispatcher); argon2 password hashing; a JWT access token plus a refresh token in an httpOnly cookie; an RBAC dependency on every non-public route. |
+| 7.2 | Seeded demo accounts, shown on the landing page. The nightly reset keeps working. |
+| 7.3 | Live queue over Server-Sent Events (O2 decided in an ADR), with reconnect handling in the frontend. |
+| 7.4 | Per-IP rate limiting on public endpoints, security headers, and CORS locked to the deployed origin. |
+| 7.5 | Frontend: login, protected routes, role-based UI and an audit view for admins. |
+
+**Exit:** unauthenticated writes are rejected (tested), and two browsers see new requests appear live.
+
+### Phase 8 — Intake channels (9–12 h)
+
+| Step | What |
+|---|---|
+| 8.1 | A channel-agnostic intake service. An inbound message (channel, external id, sender, text) is idempotent on (channel, external id), runs through the same pipeline, and creates a request with a short reference code. |
+| 8.2 | A public citizen SOS page (no login): describe the need, confirm, get a reference code. A status lookup by reference code shows the status only, no personal data. |
+| 8.3 | Telegram bot (webhook with a secret-token check): a report returns a reference code, and the reporter gets status updates on dispatch and fulfilment. |
+| 8.4 | WhatsApp Cloud API on the test number: webhook verification, an `X-Hub-Signature-256` check, an immediate 200 with processing in the background (because of cold starts), idempotency on the message id, replies within the 24-hour window, and status updates. |
+| 8.5 | A notifier interface (`send(channel, to, text)`), so dispatches and status changes notify the reporter on whichever channel they used. |
+| 8.6 | Abuse and privacy: per-sender rate limits, phone numbers masked in the UI, and a note on data retention. |
+| 8.7 | Demo: a screen recording of the WhatsApp and Telegram flows for the README, since recruiters can't use the test number. |
+
+**Exit:** a message on each channel creates exactly one request (retries are tested), and the reporter receives the dispatch update.
+
+### Phase 9 — Final polish and interview readiness (3–4 h)
+
+| Step | What |
+|---|---|
+| 9.1 | Final docs pass: architecture, API, ADR index and `docs/nlp.md`. |
+| 9.2 | README v2 with the channel demo video, and updated resume bullets. |
+| 9.3 | Optional: a load test on dispatch (e.g. Locust) for a measured concurrency/latency number. |
+| 9.4 | Interview drill: Claude Code quizzes Krish on the report's hotspots and every ADR. |
+
+**Totals:** v1 (Phases 0–5) takes 27–35 h. The full product (Phases 0–9) takes 52–68 h, plus 4–6 h if O1 is yes.
+
+---
+
+## 7. Out of scope (unless we decide otherwise)
+
+- SMS intake (D7).
+- Cities other than Mumbai. The gazetteer is designed so a city table can be added later.
+- Learning from feedback automatically. Corrections are stored and used as labelled data only.
+- A native mobile app.
+- Payments.
+
+---
+
+## 8. Target architecture
+
+```mermaid
+flowchart LR
+  subgraph Intake
+    WEB["Public SOS page"]
+    TG["Telegram bot"]
+    WA["WhatsApp Cloud API"]
+  end
+  WEB --> IN
+  TG --> IN
+  WA --> IN
+  IN["Intake service<br/>idempotent, rate-limited"] --> NLP["NLP pipeline<br/>rules + spaCy, measured"]
+  NLP --> GEO["Geocoder<br/>gazetteer, then Nominatim in a threadpool"]
+  NLP --> URG["Urgency scorer"]
+  IN --> DB[("PostgreSQL (Neon)")]
+  subgraph Console["Dispatcher console (React)"]
+    Q["Live queue"]
+    M["Matches + dispatch"]
+    ADM["Admin: providers, resources, audit"]
+  end
+  Q --> API
+  M --> API
+  ADM --> API
+  API["FastAPI<br/>JWT + RBAC"] --> MAT["Matching"]
+  API --> DSP["Dispatch<br/>row locks"]
+  API --> DB
+  DSP --> DB
+  API -- "SSE" --> Q
+  DSP --> NOT["Notifier"]
+  NOT --> TG
+  NOT --> WA
+```
+
+---
+
+## 9. Decision log
+
+| Date | Change | Notes |
+|---|---|---|
+| 2026-12-08 | Gameplan v1 created from the investigation report and the October audit | Full-product scope; Postgres only; test-set-first NLP; no fixed date |
+
+---
+
+### Sources for section 4 (checked 2026-12-08)
+
+- Render free tier: https://render.com/docs/free · pricing: https://render.com/pricing
+- Neon free plan: https://neon.com/faqs/free-plan-limits-and-quotas
+- WhatsApp pricing: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
+- WhatsApp test number: https://developers.facebook.com/docs/whatsapp/cloud-api/get-started/
+- Twilio SMS to India (one-way only): https://support.twilio.com/hc/it/articles/223134167
+- DLT registration and no inbound SMS in India: https://plivo.com/docs/messaging/concepts/dlt-registration-process

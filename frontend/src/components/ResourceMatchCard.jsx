@@ -11,7 +11,7 @@ export default function ResourceMatchCard({ match, requestId, onDispatch }) {
         quantity_available,
         match_score,
         distance_km,
-        reasoning
+        reasoning,
     } = match;
 
     const [dispatchSuccess, setDispatchSuccess] = useState(false);
@@ -75,10 +75,7 @@ export default function ResourceMatchCard({ match, requestId, onDispatch }) {
             </div>
 
             {showFeedback && (
-                <DispatchFeedback
-                    requestId={requestId}
-                    onComplete={() => setShowFeedback(false)}
-                />
+                <DispatchFeedback requestId={requestId} onComplete={() => setShowFeedback(false)} />
             )}
 
             {error && (
@@ -89,4 +86,3 @@ export default function ResourceMatchCard({ match, requestId, onDispatch }) {
         </div>
     );
 }
-

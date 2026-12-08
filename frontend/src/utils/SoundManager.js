@@ -35,7 +35,7 @@ export const playAlertSound = (type = 'default') => {
             // Pleasant notification ping
             oscillator.type = 'sine';
             oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
-            oscillator.frequency.exponentialRampToValueAtTime(1046.50, audioCtx.currentTime + 0.1); // C6
+            oscillator.frequency.exponentialRampToValueAtTime(1046.5, audioCtx.currentTime + 0.1); // C6
 
             gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
             gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
@@ -43,8 +43,7 @@ export const playAlertSound = (type = 'default') => {
 
         oscillator.start();
         oscillator.stop(audioCtx.currentTime + 0.6);
-
     } catch (e) {
-        console.warn("Audio playback failed (interaction required first?)", e);
+        console.warn('Audio playback failed (interaction required first?)', e);
     }
 };

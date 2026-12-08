@@ -1,4 +1,3 @@
-
 import asyncio
 import sys
 import os
@@ -88,7 +87,6 @@ RESOURCES = [
         "longitude": 72.8350,
         "location_name": "CST",
     },
-
     # =====================
     # 🚒 RESCUE
     # =====================
@@ -164,7 +162,6 @@ RESOURCES = [
         "longitude": 72.8400,
         "location_name": "Andheri",
     },
-
     # =====================
     # 🏕️ SHELTER
     # =====================
@@ -216,7 +213,6 @@ RESOURCES = [
         "longitude": 72.9100,
         "location_name": "Powai",
     },
-
     # =====================
     # 🚰 FOOD/WATER
     # =====================
@@ -294,6 +290,7 @@ RESOURCES = [
     },
 ]
 
+
 async def seed_resources():
     print("🌱 Starting Resource Seeding...")
     async with async_session_maker() as session:
@@ -319,21 +316,22 @@ async def seed_resources():
                 latitude=r_data["latitude"],
                 longitude=r_data["longitude"],
                 location_name=r_data["location_name"],
-                availability_status=AvailabilityStatus.AVAILABLE
+                availability_status=AvailabilityStatus.AVAILABLE,
             )
             session.add(resource)
             inserted += 1
-        
+
         await session.commit()
-        
+
         print(f"✅ Seeding complete!")
         print(f"   Injected: {inserted}")
         print(f"   Skipped:  {skipped}")
-        
+
         # Verify total count
         count_result = await session.execute(text("SELECT COUNT(*) FROM resources"))
         count = count_result.scalar()
         print(f"📊 Total resource count: {count}")
+
 
 if __name__ == "__main__":
     try:

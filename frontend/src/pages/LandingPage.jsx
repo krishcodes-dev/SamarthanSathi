@@ -35,11 +35,14 @@ export default function LandingPage() {
 
                 <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-8 leading-[1.1]">
                     Unstructured chaos to <br />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">actionable response.</span>
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">
+                        actionable response.
+                    </span>
                 </h1>
 
                 <p className="text-xl text-gray-500 max-w-2xl mx-auto mb-12 leading-relaxed">
-                    Turning raw SOS messages into prioritized emergency response—when every second matters.
+                    Turning raw SOS messages into prioritized emergency response—when every second
+                    matters.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -47,9 +50,16 @@ export default function LandingPage() {
                         to="/dashboard"
                         className="group px-8 py-4 bg-black text-white rounded-full text-lg font-medium hover:bg-gray-800 transition-all hover:shadow-xl flex items-center gap-2"
                     >
-                        Try Live System <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                        Try Live System{' '}
+                        <ArrowRight
+                            size={20}
+                            className="group-hover:translate-x-1 transition-transform"
+                        />
                     </Link>
-                    <a href="#how-it-works" className="px-8 py-4 bg-white text-gray-700 border border-gray-200 rounded-full text-lg font-medium hover:bg-gray-50 transition-colors">
+                    <a
+                        href="#how-it-works"
+                        className="px-8 py-4 bg-white text-gray-700 border border-gray-200 rounded-full text-lg font-medium hover:bg-gray-50 transition-colors"
+                    >
                         How it works
                     </a>
                 </div>
@@ -60,7 +70,9 @@ export default function LandingPage() {
                 <div className="max-w-6xl mx-auto px-6">
                     <div className="text-center mb-16">
                         <h2 className="text-3xl font-bold mb-4">The Response Pipeline</h2>
-                        <p className="text-gray-500 max-w-xl mx-auto">From a messy WhatsApp message to a dispatched ambulance in milliseconds.</p>
+                        <p className="text-gray-500 max-w-xl mx-auto">
+                            From a messy WhatsApp message to a dispatched ambulance in milliseconds.
+                        </p>
                     </div>
 
                     <div className="mb-20">
@@ -75,7 +87,8 @@ export default function LandingPage() {
                                 Hyper-Local Context
                             </h3>
                             <p className="text-sm text-gray-500">
-                                Specialized NER models trained on Indian dialects, landmarks ("near generic store"), and unstructured formats.
+                                Specialized NER models trained on Indian dialects, landmarks ("near
+                                generic store"), and unstructured formats.
                             </p>
                         </div>
 
@@ -86,7 +99,8 @@ export default function LandingPage() {
                                 Transparent Scoring
                             </h3>
                             <p className="text-sm text-gray-500">
-                                Every decision is explainable. Urgency scores come with a breakdown of exactly <i>why</i> a request was flagged critical.
+                                Every decision is explainable. Urgency scores come with a breakdown
+                                of exactly <i>why</i> a request was flagged critical.
                             </p>
                         </div>
 
@@ -97,7 +111,8 @@ export default function LandingPage() {
                                 Real-Time Dispatch
                             </h3>
                             <p className="text-sm text-gray-500">
-                                Instant availability checks against registered resources. Zero latency between analysis and action.
+                                Instant availability checks against registered resources. Zero
+                                latency between analysis and action.
                             </p>
                         </div>
                     </div>
@@ -107,12 +122,20 @@ export default function LandingPage() {
             {/* Trust/Footer Section */}
             <section className="py-20 border-t border-gray-200">
                 <div className="max-w-4xl mx-auto text-center px-6">
-                    <h2 className="text-2xl font-bold mb-8">Built for reliability, not just hype.</h2>
+                    <h2 className="text-2xl font-bold mb-8">
+                        Built for reliability, not just hype.
+                    </h2>
                     <div className="flex flex-wrap justify-center gap-8 md:gap-16 opacity-50 grayscale">
                         {/* Trusted logos placeholders or text */}
-                        <div className="flex items-center gap-2 font-semibold text-lg"><Radio size={20} /> Low Latency</div>
-                        <div className="flex items-center gap-2 font-semibold text-lg"><ShieldCheck size={20} /> Explanable AI</div>
-                        <div className="flex items-center gap-2 font-semibold text-lg"><Activity size={20} /> 99.9% Uptime</div>
+                        <div className="flex items-center gap-2 font-semibold text-lg">
+                            <Radio size={20} /> Low Latency
+                        </div>
+                        <div className="flex items-center gap-2 font-semibold text-lg">
+                            <ShieldCheck size={20} /> Explanable AI
+                        </div>
+                        <div className="flex items-center gap-2 font-semibold text-lg">
+                            <Activity size={20} /> 99.9% Uptime
+                        </div>
                     </div>
                 </div>
             </section>

@@ -22,6 +22,7 @@ config = context.config
 # Set sqlalchemy.url from environment variable
 # Convert async drivers to sync for Alembic
 from app.core.config import settings
+
 db_url = settings.DATABASE_URL
 # Convert async drivers to sync
 db_url = db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
@@ -81,9 +82,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+        context.configure(connection=connection, target_metadata=target_metadata)
 
         with context.begin_transaction():
             context.run_migrations()

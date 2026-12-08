@@ -2,6 +2,7 @@
 Database configuration and session management.
 Uses SQLAlchemy 2.0 async engine with PostgreSQL.
 """
+
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from typing import AsyncGenerator
@@ -12,6 +13,7 @@ from app.core.config import settings
 # SQLAlchemy 2.0 declarative base
 class Base(DeclarativeBase):
     """Base class for all database models."""
+
     pass
 
 
@@ -36,7 +38,7 @@ AsyncSessionLocal = async_sessionmaker(
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """
     Dependency for FastAPI routes to get database session.
-    
+
     Usage:
         @app.get("/items")
         async def read_items(db: AsyncSession = Depends(get_db)):
@@ -62,6 +64,12 @@ async def init_db() -> None:
     """
     async with engine.begin() as conn:
         # Import all models here so they are registered with Base.metadata
-        from app.models import CrisisRequest, Resource, DispatchLog, UserFeedback, DispatcherFeedback
-        
+        from app.models import (
+            CrisisRequest,
+            Resource,
+            DispatchLog,
+            UserFeedback,
+            DispatcherFeedback,
+        )
+
         await conn.run_sync(Base.metadata.create_all)

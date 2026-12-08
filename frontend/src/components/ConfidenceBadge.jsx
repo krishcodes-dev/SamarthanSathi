@@ -17,7 +17,9 @@ export default function ConfidenceBadge({ confidence }) {
     const confValue = confidence !== undefined && confidence !== null ? confidence : 0;
 
     return (
-        <span className={`px-2 py-0.5 rounded-md text-xs font-medium border flex items-center gap-1.5 ${getColor(confValue)}`}>
+        <span
+            className={`px-2 py-0.5 rounded-md text-xs font-medium border flex items-center gap-1.5 ${getColor(confValue)}`}
+        >
             <Activity size={12} />
             {getLabel(confValue)}
             <span className="opacity-75 border-l border-current pl-1 ml-0.5">
