@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     String,
     Integer,
@@ -98,6 +99,16 @@ class CrisisRequest(Base):
         comment="Urgency scoring output: {score, level, reasoning, confidence}",
     )
 
+    # Real columns for filtering and sorting (ADR 0003). They copy values that also appear in
+    # the JSON payloads above; submit writes both from the same objects.
+    urgency_score: Mapped[int] = mapped_column(Integer, nullable=False, comment="0-100")
+    urgency_level: Mapped[str] = mapped_column(
+        String(32), nullable=False, index=True, comment="e.g. 'U1 - Critical'"
+    )
+    need_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
     # Feedback for training (User-in-the-loop)
     user_feedback: Mapped[Optional[dict]] = mapped_column(
         JSONB, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
@@ -112,7 +123,6 @@ class CrisisRequest(Base):
         Enum(RequestStatus, name="request_status_enum"),
         default=RequestStatus.NEW,
         nullable=False,
-        index=True,  # Index for filtering by status
     )
 
     # Relationships
@@ -120,16 +130,12 @@ class CrisisRequest(Base):
         "DispatchLog", back_populates="request", cascade="all, delete-orphan"
     )
 
-    # Indexes for performance
     __table_args__ = (
-        # Composite index for urgency-based queries
-        Index(
-            "ix_crisis_requests_urgency_status",
-            "status",
-            # urgency_analysis->>'level' would be ideal but we'll query in Python
-        ),
-        # Index on created_at for time-based queries
+        # Serves the queue: filter by status, order by urgency_score, then created_at.
+        # Its leading column also covers plain status filters, so status has no separate index.
+        Index("ix_crisis_requests_queue", "status", "urgency_score", "created_at"),
         Index("ix_crisis_requests_created_at", "created_at"),
+        Index("ix_crisis_requests_location", "latitude", "longitude"),
     )
 
     def __repr__(self) -> str:
@@ -208,6 +214,9 @@ class Resource(Base):
         Index("ix_resources_type_availability", "resource_type", "availability_status"),
         # Index for geospatial bounding box queries
         Index("ix_resources_location", "latitude", "longitude"),
+        CheckConstraint(
+            "quantity_available >= 0", name="ck_resources_quantity_available_non_negative"
+        ),
     )
 
     def __repr__(self) -> str:
@@ -262,7 +271,12 @@ class DispatchLog(Base):
     resource: Mapped["Resource"] = relationship("Resource", back_populates="dispatch_logs")
 
     # Index for time-based audit queries
-    __table_args__ = (Index("ix_dispatch_logs_dispatched_at", "dispatched_at"),)
+    __table_args__ = (
+        Index("ix_dispatch_logs_dispatched_at", "dispatched_at"),
+        CheckConstraint(
+            "dispatched_quantity > 0", name="ck_dispatch_logs_dispatched_quantity_positive"
+        ),
+    )
 
     def __repr__(self) -> str:
         return f"<DispatchLog(id={self.id}, qty={self.dispatched_quantity})>"
