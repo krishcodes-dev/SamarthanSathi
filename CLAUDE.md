@@ -13,7 +13,8 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 
 - It runs on **PostgreSQL only** (SQLite support was dropped in Phase 1).
 - The NLP is keyword rules, regex, spaCy NER and spaCy word vectors. Nothing is trained or measured.
-- The schema comes from Alembic migrations. There is no auth and no working test suite yet.
+- The schema comes from Alembic migrations. There is no auth. pytest runs in CI (GitHub Actions);
+  known bugs are strict `xfail`s.
 - Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").
 
 ## Layout
@@ -21,7 +22,7 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/                 routes: requests.py, preview.py, feedback.py, health.py; /health in api/health.py
+  app/api/routes/          requests.py, preview.py, feedback.py, health.py; /health is in app/api/health.py
   app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
   app/models/              SQLAlchemy models: crisis.py, feedback.py
   app/schemas/crisis.py    Pydantic request/response models
@@ -30,8 +31,8 @@ backend/
   app/utils/               geo.py (haversine), logger.py
   alembic/versions/        migrations (0001_baseline); every schema change is a new migration
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
-  test_*.py, backend_verification.py, audit_async_suite.py   print scripts, not tests (removed in Phase 2)
-  tests/                   pytest (currently one broken file)
+  tests/                   pytest: conftest.py (test DB, rollback per test, network blocked), factories,
+                           unit, API and concurrency tests
 frontend/
   src/api/client.js        axios client (VITE_API_BASE_URL, default http://localhost:8000/api/v1)
   src/store/useStore.js    Zustand store
@@ -50,6 +51,7 @@ make db-reset           # drop/create samarthansathi_dev + _test, alembic upgrad
 make dev-backend        # uvicorn on :8000
 make dev-frontend       # Vite on :5173, open /dashboard
 make db-migrate / db-seed / db-create / db-drop
+make test               # pytest with coverage, on samarthansathi_test
 make format             # ruff format + prettier
 make lint               # reports ruff/eslint problems, never fails (gates arrive in Phase 3)
 ```

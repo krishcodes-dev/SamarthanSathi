@@ -100,7 +100,7 @@ The API will be available at:
 ## 🧪 Testing
 
 ```bash
-pytest
+make test   # from the repo root: pytest with coverage on samarthansathi_test
 ```
 
 ## 🔧 Development
