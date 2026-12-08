@@ -12,7 +12,6 @@ from app.schemas.crisis import UserFeedbackSubmit, DispatcherFeedbackSubmit
 # Set up logging
 logger = logging.getLogger(__name__)
 
-from app.utils.db_types import generate_uuid
 
 router = APIRouter(prefix="/feedback", tags=["Feedback"])
 
@@ -30,10 +29,9 @@ async def submit_user_feedback(
     Submit user feedback.
     """
     try:
-        # Cast UUID to string for SQLite compatibility
         entry = UserFeedback(
-            id=generate_uuid(),
-            request_id=str(feedback_data.request_id),
+            id=uuid.uuid4(),
+            request_id=feedback_data.request_id,
             is_correct=feedback_data.is_correct,
             corrected_text=feedback_data.corrected_text,
         )
@@ -61,10 +59,9 @@ async def submit_dispatcher_feedback(
     Submit dispatcher feedback.
     """
     try:
-        # Cast UUID to string for SQLite compatibility
         entry = DispatcherFeedback(
-            id=generate_uuid(),
-            request_id=str(feedback_data.request_id),
+            id=uuid.uuid4(),
+            request_id=feedback_data.request_id,
             extraction_rating=feedback_data.extraction_rating,
             matching_rating=feedback_data.matching_rating,
             comment=feedback_data.comment,

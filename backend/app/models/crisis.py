@@ -8,8 +8,6 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    CHAR,
-    TypeDecorator,
     DateTime,
     String,
     Integer,
@@ -18,49 +16,12 @@ from sqlalchemy import (
     Text,
     ForeignKey,
     Index,
-    UUID,
-    JSON,
 )
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
-
-
-# UUID type compatibility for SQLite and PostgreSQL
-class GUID(TypeDecorator):
-    """Platform-independent GUID type.
-
-    Uses PostgreSQL's UUID type, otherwise uses CHAR(36) for SQLite.
-    """
-
-    impl = CHAR
-    cache_ok = True
-
-    def load_dialect_impl(self, dialect):
-        if dialect.name == "postgresql":
-            return dialect.type_descriptor(UUID(as_uuid=True))
-        else:
-            return dialect.type_descriptor(CHAR(36))
-
-    def process_bind_param(self, value, dialect):
-        if value is None:
-            return value
-        elif dialect.name == "postgresql":
-            return str(value)
-        else:
-            if not isinstance(value, uuid.UUID):
-                return str(uuid.UUID(value))
-            else:
-                return str(value)
-
-    def process_result_value(self, value, dialect):
-        if value is None:
-            return value
-        else:
-            if not isinstance(value, uuid.UUID):
-                value = uuid.UUID(value)
-            return value
 
 
 # ===== ENUMS =====
@@ -111,7 +72,7 @@ class CrisisRequest(Base):
     __tablename__ = "crisis_requests"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Raw input
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -126,22 +87,24 @@ class CrisisRequest(Base):
 
     # AI-generated analysis (stored as JSONB)
     extraction: Mapped[Optional[dict]] = mapped_column(
-        JSON,
+        JSONB,
         nullable=True,
         comment="Entity extraction output: {need_type, location, quantity, contact, etc.}",
     )
 
     urgency_analysis: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Urgency scoring output: {score, level, reasoning, confidence}"
+        JSONB,
+        nullable=True,
+        comment="Urgency scoring output: {score, level, reasoning, confidence}",
     )
 
     # Feedback for training (User-in-the-loop)
     user_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
+        JSONB, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
     )
 
     dispatcher_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
+        JSONB, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
     )
 
     # Status tracking
@@ -184,7 +147,7 @@ class Resource(Base):
     __tablename__ = "resources"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Resource metadata
     resource_type: Mapped[ResourceType] = mapped_column(
@@ -262,18 +225,18 @@ class DispatchLog(Base):
     __tablename__ = "dispatch_logs"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Foreign keys
     request_id: Mapped[uuid.UUID] = mapped_column(
-        GUID,
+        UUID(as_uuid=True),
         ForeignKey("crisis_requests.id", ondelete="CASCADE"),
         nullable=False,
         index=True,  # Index for request-based queries
     )
 
     resource_id: Mapped[uuid.UUID] = mapped_column(
-        GUID,
+        UUID(as_uuid=True),
         ForeignKey("resources.id", ondelete="CASCADE"),
         nullable=False,
         index=True,  # Index for resource-based queries

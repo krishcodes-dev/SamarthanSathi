@@ -6,11 +6,11 @@ STRICT SPEC: Separated User and Dispatcher feedback models.
 
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Boolean, Text
+from sqlalchemy import Column, Integer, DateTime, ForeignKey, Boolean, Text
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
-from app.utils.db_types import UUID_STR, generate_uuid
 
 
 class UserFeedback(Base):
@@ -21,8 +21,8 @@ class UserFeedback(Base):
 
     __tablename__ = "feedback_user"
 
-    id = Column(UUID_STR(), primary_key=True, default=generate_uuid)
-    request_id = Column(UUID_STR(), ForeignKey("crisis_requests.id"), nullable=False)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    request_id = Column(UUID(as_uuid=True), ForeignKey("crisis_requests.id"), nullable=False)
 
     # Did we understand the need/location/urgency?
     is_correct = Column(Boolean, nullable=False)
@@ -44,8 +44,8 @@ class DispatcherFeedback(Base):
 
     __tablename__ = "feedback_dispatcher"
 
-    id = Column(UUID_STR(), primary_key=True, default=generate_uuid)
-    request_id = Column(UUID_STR(), ForeignKey("crisis_requests.id"), nullable=False)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    request_id = Column(UUID(as_uuid=True), ForeignKey("crisis_requests.id"), nullable=False)
 
     # Ratings (1-5)
     extraction_rating = Column(Integer, nullable=True)  # How well did AI extract info?
