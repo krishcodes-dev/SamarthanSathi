@@ -1,0 +1,97 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repo. The plan lives in `docs/gameplan.md` (read-only).
+
+## What this is
+
+SamarthanSathi is a crisis-request triage system for Mumbai. A FastAPI backend turns a free-text
+SOS message into a structured request (need type, quantity, location, contact), scores urgency
+U1–U5 with rules, ranks resources of the same type by urgency-weighted distance and quantity, and
+dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
+
+**Current state (honest):** a February 2026 hackathon prototype, mid-rebuild.
+
+- It runs on **SQLite only**. Postgres is blocked by several defects (Phase 1).
+- The NLP is keyword rules, regex, spaCy NER and spaCy word vectors. Nothing is trained or measured.
+- There is no auth, no migrations (`create_all` at startup) and no working test suite yet.
+- Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").
+
+## Layout
+
+```
+backend/
+  app/main.py              FastAPI app, lifespan (spaCy check, create_all), CORS, routers
+  app/api/                 routes: requests.py, preview.py, feedback.py, health.py; /health in api/health.py
+  app/core/                config.py (pydantic-settings, reads .env from CWD), database.py (async engine)
+  app/models/              SQLAlchemy models: crisis.py, feedback.py
+  app/schemas/crisis.py    Pydantic request/response models
+  app/services/            pure logic: extraction, hybrid_extraction, semantic, location, geocoding,
+                           urgency, matching, validator (validation.py is unused)
+  app/utils/               geo.py (haversine), logger.py, db_types.py
+  alembic/                 env.py only; no migrations yet
+  seed_resources.py        33 demo Mumbai resources
+  test_*.py, backend_verification.py, audit_async_suite.py   print scripts, not tests (removed in Phase 2)
+  tests/                   pytest (currently one broken file)
+frontend/
+  src/api/client.js        axios client (VITE_API_BASE_URL, default http://localhost:8000/api/v1)
+  src/store/useStore.js    Zustand store
+  src/pages/, src/components/
+docs/                      gameplan, architecture, api, ADRs (docs/decisions/)
+.reports/                  local-only audit and phase reports (gitignored)
+```
+
+## Run it today
+
+```bash
+make setup-backend      # backend/.venv + requirements + spaCy model (pinned wheel; `spacy download` 404s)
+make setup-frontend     # npm ci
+make dev-backend        # uvicorn on :8000, SQLite at backend/local.db
+# first boot creates tables; then, in another shell, seed once:
+cd backend && DATABASE_URL=sqlite+aiosqlite:///./local.db .venv/bin/python seed_resources.py
+make dev-frontend       # Vite on :5173, open /dashboard
+make format             # ruff format + prettier
+make lint               # reports ruff/eslint problems, never fails (gates arrive in Phase 3)
+```
+
+Do not copy `backend/.env.example` to `.env` yet: its `CORS_ORIGINS` line crashes settings at
+import (fixed in Phase 1). Geocoding calls OSM Nominatim over the network when a location isn't
+in the local landmark table.
+
+## Coding conventions
+
+Python (backend):
+- Type hints on all new or changed functions.
+- Thin routes: parse input, call services, map to a response. Logic lives in pure service functions
+  that take plain values and are easy to unit test.
+- Use the logger (`app/utils/logger.py` or `logging.getLogger(__name__)`), never `print`.
+- No magic numbers. Every constant gets a name and a one-line comment saying why it has that value.
+- Formatting: `ruff format` (line length 100). Lint config is in `backend/pyproject.toml`.
+
+Frontend:
+- Match the existing patterns: function components, Zustand for shared state, all HTTP calls go
+  through `src/api/client.js`, Tailwind for styling, lucide-react for icons.
+- Formatting: prettier (`frontend/.prettierrc`).
+
+## Testing
+
+From Phase 2 on, new logic ships with tests (pytest for the backend). Don't change an expected
+value to hide a bug; mark known-wrong behaviour `xfail` with a reason instead.
+
+## Workflow rules (gameplan §5)
+
+- One phase per session (or one step of a large phase). Stop at the end of it.
+- At the end of the session write `.reports/phase-N.md`: what changed, commits, verification
+  output, deviations, questions.
+- Never edit `docs/gameplan.md`. If it conflicts with the code, note it under "Gameplan conflicts"
+  in the phase report.
+- Any design decision gets an ADR in `docs/decisions/` (copy `0000-template.md`).
+- Update `docs/api.md` and `docs/architecture.md` when the contract or structure changes.
+- Touched files must pass format (and, from Phase 3, lint). Run `pre-commit run --all-files`.
+
+## Git rules
+
+- Git: create branch `phase-N/<slug>` from `main`. Small commits, Conventional Commits format.
+- Use the git identity that's already configured and never change it. Print `git config user.name` and `git config user.email` in your report.
+- Never add Co-Authored-By lines, "Generated with Claude Code" or any AI attribution to commits, PR text or files. This repo goes on my job applications.
+- Don't push or merge. I'll push and open the PR.
+- Never commit .env files, anything in .reports/, databases, logs or model files.
