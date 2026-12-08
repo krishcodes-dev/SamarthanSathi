@@ -18,3 +18,8 @@ known-first-party = ["app"]
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency-injection markers are meant to be called in defaults.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body"]
+
+[tool.coverage.run]
+# SQLAlchemy's async layer runs route code inside greenlets; without this, coverage misses it.
+concurrency = ["greenlet", "thread"]
+source = ["app"]
