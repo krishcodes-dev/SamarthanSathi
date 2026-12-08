@@ -7,8 +7,8 @@ Create Date: 2026-12-08
 Generated with `alembic revision --autogenerate`, then edited by hand:
 - Enum types are created and dropped explicitly. Autogenerate's downgrade left them behind,
   so `downgrade base` followed by `upgrade head` failed with "type already exists".
-- Enums store member names (NEW, IN_PROGRESS, ...), matching SQLAlchemy's default for
-  `Enum(PythonEnum)` in the models.
+- Enums store the Python enums' values (new, in_progress, ...), the same strings the API returns.
+  The models pass `values_callable` so SQLAlchemy binds values instead of member names.
 - CHECK constraints from gameplan step 1.4 are named so later migrations can drop them.
 """
 
@@ -25,21 +25,21 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 request_status_enum = postgresql.ENUM(
-    "NEW", "IN_PROGRESS", "DISPATCHED", "RESOLVED", "INVALID", name="request_status_enum"
+    "new", "in_progress", "dispatched", "resolved", "invalid", name="request_status_enum"
 )
 resource_type_enum = postgresql.ENUM(
-    "MEDICAL",
-    "FOOD",
-    "WATER",
-    "SHELTER",
-    "RESCUE",
-    "TRANSPORT",
-    "BLANKETS",
-    "OTHER",
+    "medical",
+    "food",
+    "water",
+    "shelter",
+    "rescue",
+    "transport",
+    "blankets",
+    "other",
     name="resource_type_enum",
 )
 availability_status_enum = postgresql.ENUM(
-    "AVAILABLE", "PARTIALLY_AVAILABLE", "UNAVAILABLE", "DISPATCHED", name="availability_status_enum"
+    "available", "partially_available", "unavailable", "dispatched", name="availability_status_enum"
 )
 ENUMS = (request_status_enum, resource_type_enum, availability_status_enum)
 
@@ -117,7 +117,7 @@ def upgrade() -> None:
         "ix_crisis_requests_queue_active",
         "crisis_requests",
         [sa.text("urgency_score DESC"), "created_at"],
-        postgresql_where=sa.text("status IN ('NEW', 'IN_PROGRESS')"),
+        postgresql_where=sa.text("status IN ('new', 'in_progress')"),
     )
     op.create_index(op.f("ix_crisis_requests_urgency_level"), "crisis_requests", ["urgency_level"])
 

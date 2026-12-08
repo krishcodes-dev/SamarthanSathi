@@ -28,6 +28,11 @@ from app.core.database import Base
 # ===== ENUMS =====
 
 
+def enum_values(enum_cls: type[enum.Enum]) -> list[str]:
+    """Store enum values ("in_progress") in Postgres, not member names ("IN_PROGRESS")."""
+    return [member.value for member in enum_cls]
+
+
 class RequestStatus(str, enum.Enum):
     """Status of a crisis request."""
 
@@ -120,7 +125,7 @@ class CrisisRequest(Base):
 
     # Status tracking
     status: Mapped[RequestStatus] = mapped_column(
-        Enum(RequestStatus, name="request_status_enum"),
+        Enum(RequestStatus, name="request_status_enum", values_callable=enum_values),
         default=RequestStatus.NEW,
         nullable=False,
     )
@@ -175,7 +180,7 @@ class Resource(Base):
 
     # Resource metadata
     resource_type: Mapped[ResourceType] = mapped_column(
-        Enum(ResourceType, name="resource_type_enum"),
+        Enum(ResourceType, name="resource_type_enum", values_callable=enum_values),
         nullable=False,
         index=True,  # Index for filtering by type
     )
@@ -206,7 +211,7 @@ class Resource(Base):
 
     # Status
     availability_status: Mapped[AvailabilityStatus] = mapped_column(
-        Enum(AvailabilityStatus, name="availability_status_enum"),
+        Enum(AvailabilityStatus, name="availability_status_enum", values_callable=enum_values),
         default=AvailabilityStatus.AVAILABLE,
         nullable=False,
         index=True,  # Index for filtering by availability
