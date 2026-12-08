@@ -1,14 +1,15 @@
-from fastapi import APIRouter, status, HTTPException
 import uuid
+
+from fastapi import APIRouter, HTTPException, status
 
 from app.schemas.crisis import (
     CrisisRequestCreate,
     RequestPreviewResponse,
 )
+from app.services import calculate_urgency
 from app.services.hybrid_extraction import extract_entities
 from app.services.location import resolve_location
 from app.services.validator import validate_crisis_message
-from app.services import calculate_urgency
 
 # Isolated router for preview endpoint
 router = APIRouter(tags=["Crisis Requests"])

@@ -1,16 +1,14 @@
 """Database models package."""
 
 from app.models.crisis import (
+    AvailabilityStatus,
     CrisisRequest,
-    Resource,
     DispatchLog,
     RequestStatus,
+    Resource,
     ResourceType,
-    ResourceType,
-    ResourceType,
-    AvailabilityStatus,
 )
-from app.models.feedback import UserFeedback, DispatcherFeedback
+from app.models.feedback import DispatcherFeedback, UserFeedback
 
 __all__ = [
     "CrisisRequest",

@@ -7,14 +7,11 @@ Uses a tiered approach:
 3. Cache successful API results for future requests
 """
 
-from typing import Optional, Dict
+from geopy.exc import GeocoderServiceError, GeocoderTimedOut
 from geopy.geocoders import Nominatim
-from geopy.exc import GeocoderTimedOut, GeocoderServiceError
-import time
 
 # Import existing fuzzy matching
 from app.services.location import resolve_location as fuzzy_resolve_location
-
 
 # Initialize geocoder (lazy to avoid startup delay)
 _geolocator = None
@@ -37,7 +34,7 @@ _geocode_cache = {}
 
 def resolve_location_smart(
     location_text: str, default_region: str = "Mumbai, India"
-) -> Optional[Dict]:
+) -> dict | None:
     """
     Geocode location using Nominatim API with caching.
 
@@ -107,7 +104,7 @@ def resolve_location_smart(
         return None
 
 
-def resolve_location_hybrid(location_text: str) -> Dict:
+def resolve_location_hybrid(location_text: str) -> dict:
     """
     Hybrid location resolution combining fast local cache with external API.
 

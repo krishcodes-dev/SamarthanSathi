@@ -4,9 +4,7 @@ Urgency scoring engine for crisis messages.
 Provides explainable, feature-based urgency scoring on a 5-level scale (U1-U5).
 """
 
-from typing import List, Tuple
 from app.schemas.crisis import EntityExtraction, UrgencyAnalysis
-
 
 # ===== URGENCY LEVEL DEFINITIONS =====
 
@@ -137,7 +135,7 @@ NEED_TYPE_URGENCY = {
 # ===== QUANTITY MULTIPLIERS =====
 
 
-def get_quantity_multiplier(affected_count: str) -> Tuple[float, str]:
+def get_quantity_multiplier(affected_count: str) -> tuple[float, str]:
     """
     Calculate urgency multiplier based on affected count.
 
@@ -211,7 +209,7 @@ def get_quantity_multiplier(affected_count: str) -> Tuple[float, str]:
             return 1.0, "Affected count unclear"
 
 
-def score_keywords(text: str) -> Tuple[int, List[str]]:
+def score_keywords(text: str) -> tuple[int, list[str]]:
     """
     Score urgency based on keyword presence.
 
@@ -273,7 +271,7 @@ def score_keywords(text: str) -> Tuple[int, List[str]]:
     return score, reasoning
 
 
-def score_need_type(need_type: str, confidence: float) -> Tuple[int, str]:
+def score_need_type(need_type: str, confidence: float) -> tuple[int, str]:
     """
     Score urgency based on need type.
 
@@ -297,7 +295,7 @@ def score_need_type(need_type: str, confidence: float) -> Tuple[int, str]:
     return adjusted_score, reasoning
 
 
-def detect_understatement(text: str, extraction: EntityExtraction) -> Tuple[int, List[str]]:
+def detect_understatement(text: str, extraction: EntityExtraction) -> tuple[int, list[str]]:
     """
     Detect understated critical cases and boost score.
 

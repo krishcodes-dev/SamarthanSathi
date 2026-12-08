@@ -5,13 +5,12 @@ These schemas define the API contract for request/response validation.
 """
 
 from datetime import datetime
-from typing import Optional, List, Any
+from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.crisis import RequestStatus, ResourceType, AvailabilityStatus
-
+from app.models.crisis import AvailabilityStatus, RequestStatus, ResourceType
 
 # ===== ENTITY EXTRACTION SCHEMAS =====
 
@@ -25,54 +24,50 @@ class EntityExtraction(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    need_type: Optional[str] = Field(
+    need_type: str | None = Field(
         None,
         description="Type of need (medical, food, water, shelter, etc.)",
         examples=["medical", "food"],
     )
-    need_type_confidence: Optional[float] = Field(
+    need_type_confidence: float | None = Field(
         None, ge=0.0, le=1.0, description="Confidence score for need type extraction"
     )
 
-    quantity: Optional[int] = Field(
+    quantity: int | None = Field(
         None, description="Quantity requested (number of units/people)", examples=[50, 100]
     )
-    quantity_confidence: Optional[float] = Field(
+    quantity_confidence: float | None = Field(
         None, ge=0.0, le=1.0, description="Confidence score for quantity extraction"
     )
 
-    location: Optional[str] = Field(
+    location: str | None = Field(
         None, description="Extracted location name", examples=["Andheri East", "Near Malad Station"]
     )
-    location_confidence: Optional[float] = Field(
+    location_confidence: float | None = Field(
         None, ge=0.0, le=1.0, description="Confidence score for location extraction"
     )
-    location_alternatives: Optional[list[dict[str, Any]]] = Field(
+    location_alternatives: list[dict[str, Any]] | None = Field(
         None, description="Alternative location matches if ambiguous"
     )
 
-    latitude: Optional[float] = Field(None, ge=-90.0, le=90.0, description="Resolved GPS latitude")
-    longitude: Optional[float] = Field(
-        None, ge=-180.0, le=180.0, description="Resolved GPS longitude"
-    )
+    latitude: float | None = Field(None, ge=-90.0, le=90.0, description="Resolved GPS latitude")
+    longitude: float | None = Field(None, ge=-180.0, le=180.0, description="Resolved GPS longitude")
 
-    contact: Optional[str] = Field(
+    contact: str | None = Field(
         None, description="Extracted contact phone number", examples=["+919876543210"]
     )
 
-    affected_count: Optional[str] = Field(
+    affected_count: str | None = Field(
         None,
         description="Number of people affected (may be text like 'multiple')",
         examples=["50", "multiple", "unknown"],
     )
 
-    overall_confidence: Optional[float] = Field(
+    overall_confidence: float | None = Field(
         None, ge=0.0, le=1.0, description="Overall confidence score across all entities"
     )
 
-    flags: Optional[list[str]] = Field(
-        None, description="Confidence warnings or data quality flags"
-    )
+    flags: list[str] | None = Field(None, description="Confidence warnings or data quality flags")
 
 
 class UrgencyAnalysis(BaseModel):
@@ -104,7 +99,7 @@ class UrgencyAnalysis(BaseModel):
         ..., ge=0.0, le=1.0, description="Confidence in urgency assessment", examples=[0.92]
     )
 
-    flags: Optional[list[str]] = Field(
+    flags: list[str] | None = Field(
         None,
         description="Warning flags or missing information",
         examples=[["Missing contact information"]],
@@ -128,8 +123,8 @@ class CrisisRequestCreate(BaseModel):
             "Need 50 blankets urgently near Andheri station. 20 families affected. Contact: 9876543210"
         ],
     )
-    confirmed: Optional[bool] = Field(False, description="Whether user confirmed the preview")
-    preview_id: Optional[str] = Field(None, description="ID from the preview step")
+    confirmed: bool | None = Field(False, description="Whether user confirmed the preview")
+    preview_id: str | None = Field(None, description="ID from the preview step")
 
 
 class RequestPreviewResponse(BaseModel):
@@ -137,9 +132,9 @@ class RequestPreviewResponse(BaseModel):
 
     preview_id: str
     raw_text: str
-    extraction: Optional[EntityExtraction] = None
-    urgency_analysis: Optional[UrgencyAnalysis] = None
-    flags: List[str] = []
+    extraction: EntityExtraction | None = None
+    urgency_analysis: UrgencyAnalysis | None = None
+    flags: list[str] = []
 
 
 class CrisisRequestResponse(BaseModel):
@@ -153,8 +148,8 @@ class CrisisRequestResponse(BaseModel):
     updated_at: datetime
     status: RequestStatus
 
-    extraction: Optional[EntityExtraction] = None
-    urgency_analysis: Optional[UrgencyAnalysis] = None
+    extraction: EntityExtraction | None = None
+    urgency_analysis: UrgencyAnalysis | None = None
 
 
 class CrisisRequestQueueItem(BaseModel):
@@ -166,14 +161,14 @@ class CrisisRequestQueueItem(BaseModel):
     raw_text: str
     created_at: datetime
     status: RequestStatus
-    urgency_score: Optional[int] = Field(None, description="Urgency score 0-100")
-    urgency_level: Optional[str] = Field(None, description="Urgency level (U1-U5)")
+    urgency_score: int | None = Field(None, description="Urgency score 0-100")
+    urgency_level: str | None = Field(None, description="Urgency level (U1-U5)")
     dispatched_quantity: int = Field(..., description="Quantity dispatched")
     request_status: RequestStatus = Field(..., description="New status of request")
-    need_type: Optional[str] = Field(None, description="Type of need")
-    location: Optional[str] = Field(None, description="Location string")
-    urgency_analysis: Optional[dict] = Field(None, description="Full urgency analysis object")
-    extraction: Optional[dict] = Field(None, description="Full extraction object")
+    need_type: str | None = Field(None, description="Type of need")
+    location: str | None = Field(None, description="Location string")
+    urgency_analysis: dict | None = Field(None, description="Full urgency analysis object")
+    extraction: dict | None = Field(None, description="Full extraction object")
 
     @classmethod
     def model_validate(cls, obj):
@@ -215,7 +210,7 @@ class ResourceMatchResponse(BaseModel):
     match_score: float = Field(..., ge=0.0, le=1.0, description="Match score 0-1")
     is_partial_fulfillment: bool
     fulfillment_ratio: float = Field(..., ge=0.0, le=1.0)
-    reasoning: List[str]
+    reasoning: list[str]
 
 
 class DispatchResponse(BaseModel):
@@ -227,7 +222,7 @@ class DispatchResponse(BaseModel):
     quantity_dispatched: int
     resource_provider: str
     dispatched_at: datetime
-    notes: Optional[str] = None
+    notes: str | None = None
     message: str
 
 
@@ -254,8 +249,8 @@ class ResourceUpdate(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    quantity_available: Optional[int] = Field(None, ge=0)
-    availability_status: Optional[AvailabilityStatus] = None
+    quantity_available: int | None = Field(None, ge=0)
+    availability_status: AvailabilityStatus | None = None
 
 
 class ResourceResponse(BaseModel):
@@ -323,7 +318,7 @@ class DispatchLogCreate(BaseModel):
     request_id: UUID
     resource_id: UUID
     dispatched_quantity: int = Field(..., gt=0)
-    notes: Optional[str] = Field(None, max_length=1000)
+    notes: str | None = Field(None, max_length=1000)
 
 
 class DispatchLogResponse(BaseModel):
@@ -336,7 +331,7 @@ class DispatchLogResponse(BaseModel):
     resource_id: UUID
     dispatched_quantity: int
     dispatched_at: datetime
-    notes: Optional[str] = None
+    notes: str | None = None
 
 
 # ===== UTILITY SCHEMAS =====
@@ -364,7 +359,7 @@ class UserFeedbackSubmit(BaseModel):
     """Schema for user confirmation/correction feedback"""
     request_id: UUID
     is_correct: bool
-    corrected_text: Optional[str] = None
+    corrected_text: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -373,9 +368,9 @@ class DispatcherFeedbackSubmit(BaseModel):
     """Schema for dispatcher performance rating feedback"""
 
     request_id: UUID
-    extraction_rating: Optional[int] = Field(None, ge=1, le=5)
-    matching_rating: Optional[int] = Field(None, ge=1, le=5)
-    comment: Optional[str] = None
+    extraction_rating: int | None = Field(None, ge=1, le=5)
+    matching_rating: int | None = Field(None, ge=1, le=5)
+    comment: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

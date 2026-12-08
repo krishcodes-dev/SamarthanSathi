@@ -4,10 +4,6 @@ Validation service for crisis messages.
 Filters out invalid, spam, or non-crisis messages before processing.
 """
 
-import re
-from typing import Tuple
-
-
 # Spam detection patterns
 SPAM_PATTERNS = [
     "http://",
@@ -105,7 +101,7 @@ LOCATION_KEYWORDS = [
 ]
 
 
-def is_valid_crisis_request(text: str) -> Tuple[bool, str]:
+def is_valid_crisis_request(text: str) -> tuple[bool, str]:
     """
     Validate if a message is a legitimate crisis request.
 

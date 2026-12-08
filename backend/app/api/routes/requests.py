@@ -4,24 +4,22 @@ API routes for crisis request management.
 Thin layer that wires business logic services to HTTP endpoints.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List
 import uuid
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.database import get_db
-from app.models.crisis import CrisisRequest, Resource, DispatchLog, RequestStatus, ResourceType
+from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.schemas.crisis import (
     CrisisRequestCreate,
-    CrisisRequestResponse,
-    RequestPreviewResponse,
     CrisisRequestQueueItem,
-    ResourceMatchResponse,
+    CrisisRequestResponse,
     DispatchResponse,
+    ResourceMatchResponse,
 )
 from app.services import (
-    is_valid_crisis_request,
     calculate_urgency,
     match_crisis_request,
 )
@@ -29,7 +27,6 @@ from app.services.hybrid_extraction import extract_entities
 from app.services.location import resolve_location
 from app.services.validator import validate_crisis_message
 from app.utils.logger import log_request_processing
-
 
 router = APIRouter(prefix="/requests", tags=["Crisis Requests"])
 
@@ -126,13 +123,13 @@ async def submit_crisis_request(
 
 @router.get(
     "/queue",
-    response_model=List[CrisisRequestQueueItem],
+    response_model=list[CrisisRequestQueueItem],
     summary="Get crisis request queue",
     description="Retrieve all pending/in-progress requests, sorted by urgency",
 )
 async def get_crisis_queue(
     db: AsyncSession = Depends(get_db), status_filter: RequestStatus = None, limit: int = 50
-) -> List[CrisisRequestQueueItem]:
+) -> list[CrisisRequestQueueItem]:
     """
     Get queue of crisis requests.
 
@@ -191,13 +188,13 @@ async def get_crisis_request(
 
 @router.get(
     "/{request_id}/matches",
-    response_model=List[ResourceMatchResponse],
+    response_model=list[ResourceMatchResponse],
     summary="Get resource matches for a request",
     description="Find top matching resources for a crisis request",
 )
 async def get_resource_matches(
     request_id: uuid.UUID, db: AsyncSession = Depends(get_db), top_n: int = 3
-) -> List[ResourceMatchResponse]:
+) -> list[ResourceMatchResponse]:
     """
     Get matched resources for a crisis request.
 
@@ -336,7 +333,7 @@ async def dispatch_resource(
     if not resource:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Resource unavailable or insufficient quantity. Available quantity may have changed.",
+            detail="Resource unavailable or insufficient quantity. Available quantity may have changed.",
         )
 
     # 4. Final validation (defensive check)

@@ -5,13 +5,12 @@ Uses SpaCy NLP + custom rules to extract structured information from raw crisis 
 """
 
 import re
-from typing import Optional, List, Tuple
-import spacy
+
 import phonenumbers
+import spacy
 from phonenumbers import NumberParseException
 
 from app.schemas.crisis import EntityExtraction
-
 
 # Load SpaCy model (medium English model)
 try:
@@ -170,7 +169,7 @@ QUALITATIVE_QUANTITIES = {
 }
 
 
-def extract_need_types(text: str) -> Tuple[Optional[str], Optional[str], float]:
+def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
     """
     Extract primary and secondary need types from text.
 
@@ -273,7 +272,7 @@ def extract_quantities(text: str) -> dict:
     return result
 
 
-def extract_phone(text: str) -> Optional[str]:
+def extract_phone(text: str) -> str | None:
     """
     Extract Indian phone number from text using phonenumbers library.
 
@@ -300,7 +299,7 @@ def extract_phone(text: str) -> Optional[str]:
     return None
 
 
-def extract_location_spacy(text: str) -> Tuple[Optional[str], float, Optional[List[str]]]:
+def extract_location_spacy(text: str) -> tuple[str | None, float, list[str] | None]:
     """
     Extract location using SpaCy NER + custom patterns.
 

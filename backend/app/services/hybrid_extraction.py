@@ -8,11 +8,10 @@ Combines multiple extraction strategies with intelligent fallback:
 4. Contextual validation (cross-checking)
 """
 
-from typing import Dict, Optional
 from app.schemas.crisis import EntityExtraction
 from app.services.extraction import extract_entities as extract_with_keywords
-from app.services.semantic import extract_need_type_semantic
 from app.services.geocoding import resolve_location_hybrid
+from app.services.semantic import extract_need_type_semantic
 
 
 def extract_entities_hybrid(text: str) -> EntityExtraction:

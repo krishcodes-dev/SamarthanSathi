@@ -5,7 +5,6 @@ Uses SpaCy word vectors to handle synonyms and novel terms
 without maintaining hardcoded keyword lists.
 """
 
-from typing import Optional, Dict
 import spacy
 
 # Load SpaCy NLP (must initialize lazily to avoid import-time errors)
@@ -42,7 +41,7 @@ def _init_nlp():
             _seed_docs = None
 
 
-def extract_need_type_semantic(text: str, threshold: float = 0.5) -> Optional[Dict]:
+def extract_need_type_semantic(text: str, threshold: float = 0.5) -> dict | None:
     """
     Extract need type using semantic similarity.
 

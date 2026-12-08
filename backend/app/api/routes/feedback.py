@@ -1,13 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-import uuid
 import logging
-from typing import Dict, Any
+import uuid
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.feedback import UserFeedback, DispatcherFeedback
-from app.schemas.crisis import UserFeedbackSubmit, DispatcherFeedbackSubmit
+from app.models.feedback import DispatcherFeedback, UserFeedback
+from app.schemas.crisis import DispatcherFeedbackSubmit, UserFeedbackSubmit
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -24,7 +23,7 @@ router = APIRouter(prefix="/feedback", tags=["Feedback"])
 )
 async def submit_user_feedback(
     feedback_data: UserFeedbackSubmit, db: AsyncSession = Depends(get_db)
-) -> Dict[str, bool]:
+) -> dict[str, bool]:
     """
     Submit user feedback.
     """
@@ -54,7 +53,7 @@ async def submit_user_feedback(
 )
 async def submit_dispatcher_feedback(
     feedback_data: DispatcherFeedbackSubmit, db: AsyncSession = Depends(get_db)
-) -> Dict[str, bool]:
+) -> dict[str, bool]:
     """
     Submit dispatcher feedback.
     """

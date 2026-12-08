@@ -3,13 +3,14 @@ FastAPI application entry point.
 """
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import api_router
+from app.api.health import router as health_router
 from app.core.config import get_settings
 from app.core.database import get_engine
-from app.api.health import router as health_router
-from app.api import api_router
 
 
 @asynccontextmanager

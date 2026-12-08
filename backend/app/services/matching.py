@@ -5,10 +5,7 @@ Matches crisis requests to available resources with urgency-aware weighting
 and partial fulfillment support.
 """
 
-import math
-from typing import List, Dict, Optional, Tuple
-from app.models.crisis import Resource, CrisisRequest, ResourceType, AvailabilityStatus
-
+from app.models.crisis import AvailabilityStatus, Resource
 
 # ===== CONFIGURATION =====
 
@@ -28,7 +25,7 @@ URGENCY_PROFILES = {
 from app.utils.geo import haversine_distance
 
 
-def score_distance(distance_km: float) -> Tuple[float, str]:
+def score_distance(distance_km: float) -> tuple[float, str]:
     """
     Score resource based on distance (0-100).
     Linear decay: 100 at 0km -> 0 at 20km
@@ -41,7 +38,7 @@ def score_distance(distance_km: float) -> Tuple[float, str]:
     return max(0.0, score), f"{distance_km:.1f}km"
 
 
-def score_quantity(requested_qty: Optional[int], available_qty: int) -> Tuple[float, str, bool]:
+def score_quantity(requested_qty: int | None, available_qty: int) -> tuple[float, str, bool]:
     """
     Score resource based on quantity match (0-100).
     Returns (score, reasoning, is_partial)
@@ -63,7 +60,7 @@ def score_quantity(requested_qty: Optional[int], available_qty: int) -> Tuple[fl
     return score, f"Available: {available_qty} ({int(ratio * 100)}% of req)", True
 
 
-def score_availability(status: AvailabilityStatus) -> Tuple[float, str]:
+def score_availability(status: AvailabilityStatus) -> tuple[float, str]:
     """
     Helper for reasoning text.
     """
@@ -79,10 +76,10 @@ def score_availability(status: AvailabilityStatus) -> Tuple[float, str]:
 def calculate_match_score(
     request_lat: float,
     request_lng: float,
-    request_qty: Optional[int],
+    request_qty: int | None,
     urgency_level: str,
     resource: Resource,
-) -> Tuple[float, List[str], bool]:
+) -> tuple[float, list[str], bool]:
     """
     Calculate overall match score for a resource using urgency profiles.
     Returns score normalized to 0-1 for API compatibility.
@@ -134,12 +131,12 @@ def match_resources(
     request_lat: float,
     request_lng: float,
     need_type: str,
-    request_qty: Optional[int],
+    request_qty: int | None,
     urgency_score: int,
     urgency_level: str,
-    available_resources: List[Resource],
+    available_resources: list[Resource],
     top_n: int = 3,
-) -> List[Dict]:
+) -> list[dict]:
     """
     Find best matching resources for a crisis request.
 
@@ -208,10 +205,10 @@ def match_resources(
 
 
 def match_crisis_request(
-    crisis_request: Dict,  # Simplified request dict with extraction + urgency
-    available_resources: List[Resource],
+    crisis_request: dict,  # Simplified request dict with extraction + urgency
+    available_resources: list[Resource],
     top_n: int = 3,
-) -> List[Dict]:
+) -> list[dict]:
     """
     High-level matching function for crisis requests.
 
