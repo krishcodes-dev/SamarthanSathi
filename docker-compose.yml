@@ -1,0 +1,26 @@
+# Local PostgreSQL for anyone without Homebrew Postgres; matches the CI service in Phase 2.
+#   docker compose up -d            (creates samarthansathi_dev and samarthansathi_test)
+#   make db-migrate db-seed         (reads DATABASE_URL from backend/.env)
+# backend/.env: DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/samarthansathi_dev
+# For db-create/db-drop, export PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres.
+# Port 5432 clashes with a running Homebrew Postgres; stop one of them first.
+services:
+  postgres:
+    image: postgres:18-alpine # same major version as the Homebrew Postgres used in development
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres # local development only  # pragma: allowlist secret
+      POSTGRES_DB: samarthansathi_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d samarthansathi_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
