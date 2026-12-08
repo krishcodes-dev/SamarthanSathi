@@ -1,0 +1,87 @@
+"""
+Extraction on the 10 messy messages from the old `test_services.py` print script.
+
+That script printed results without expectations, so these tests assert only what a human can
+read off each message: it is accepted as a crisis message, extraction doesn't crash, and the
+phone number (if there is one) is found. Need-type and location labels come in Phase 4.
+"""
+
+import pytest
+from pydantic import ValidationError
+
+from app.services.extraction import extract_entities
+from app.services.validator import validate_crisis_message
+
+CRASH = "location_alternatives crash on 2+ location candidates, fixed in Phase 3.3"
+
+# (message, phone number as extracted, or None if the message has none)
+MESSY_MESSAGES = [
+    (
+        "building collapsed near govindi hospital andheri!!! need rescue team AND medical help "
+        "for 15 families trapped inside call 9876543210 URGENT!!!",
+        "+919876543210",
+    ),
+    (
+        "multiple injured in accident at bandra station, need ambulance immediately, bleeding "
+        "badly",
+        None,
+    ),
+    (
+        "paani ki bahut zarurat hai.. around 50 bottles chahiye near malad mandir or andheri "
+        "temple pls send urgent contact ramesh 98765-43210",
+        "+919876543210",
+    ),
+    pytest.param(
+        "20 families homeless after fire, need 80 blankets and food packets for tonight, "
+        "location: Cooper Hospital area",
+        None,
+        marks=pytest.mark.xfail(strict=True, raises=ValidationError, reason=CRASH),
+    ),
+    ("several people trapped in debris near churchgate, rescue needed asap, many injured", None),
+    ("5 bachche injured badly, doctor chahiye turant, Dadar station ke paas", None),
+    (
+        "flood in kurla west near station also dharavi affected, need food and water for "
+        "hundreds of people",
+        None,
+    ),
+    ("bahut log hungry hai, khana bhejo please, juhu beach side", None),
+    (
+        "stuck on terrace after flood!! primary need is RESCUE but also running out of water, "
+        "8 people here at santacruz west +919998887776",
+        "+919998887776",
+    ),
+    (
+        "HELP!!! 30blankets+100 food packets wanted immediately location:::: powai lake area.. "
+        "25families affected fire accident... no contact number available..",
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize("text", [getattr(m, "values", m)[0] for m in MESSY_MESSAGES])
+def test_messy_message_passes_validation(text: str) -> None:
+    assert validate_crisis_message(text) == (True, [])
+
+
+@pytest.mark.parametrize(("text", "phone"), MESSY_MESSAGES)
+def test_messy_message_extracts_without_crashing(text: str, phone: str | None) -> None:
+    extraction = extract_entities(text)
+    assert extraction.contact == phone
+
+
+@pytest.mark.xfail(strict=True, raises=ValidationError, reason=CRASH)
+def test_two_location_candidates_do_not_crash() -> None:
+    extraction = extract_entities(
+        "The weather in Mumbai is lovely today, going to the beach at Juhu."
+    )
+    assert extraction.location is not None
+
+
+def test_explicit_quantity_is_extracted() -> None:
+    assert extract_entities("Need 50 blankets near Andheri station").quantity == 50
+
+
+@pytest.mark.xfail(strict=True, reason="word-boundary keyword matching in Phase 4.4")
+def test_keywords_match_whole_words_only() -> None:
+    # "icu" is inside "difficult" and "ration" inside "operation": both used to count.
+    assert extract_entities("The rescue operation is difficult").need_type == "rescue"
