@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1 · 2026-12-08
+> Version 1.1 · 2026-12-08 (after the Phase 0 review)
 
 ---
 
@@ -27,7 +27,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 
 | ID | Decision | Why |
 |---|---|---|
-| D1 | **PostgreSQL only.** Native `UUID` and `JSONB`, with no SQLite-compatible types. Local dev uses Homebrew Postgres; CI uses a Postgres service container. | The "portable" types caused 3 of the 7 Postgres blockers, and the dispatch lock only works on Postgres. |
+| D1 | **PostgreSQL only.** Native `UUID` and `JSONB`, with no SQLite-compatible types. Local dev uses Homebrew Postgres; CI uses a Postgres service container. | The "portable" types directly caused 2 of the 5 Postgres-specific blockers (the FK type mismatch and the `GUID` multi-row insert failure), and storing urgency inside JSON pushed the queue sort into a SQLite-only function. The dispatch lock only works on Postgres. |
 | D2 | **Schema changes only through Alembic migrations.** No `create_all` at startup. | Makes the schema reproducible. The current `.gitignore` even hides migrations. |
 | D3 | **Anything we filter or sort on is a real indexed column** (`urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`), not a key inside JSON. JSON stays only for explanation payloads. | The queue sort currently depends on a SQLite-only function. |
 | D4 | **Dispatch concurrency: keep pessimistic row locks** (`SELECT … FOR UPDATE` with the quantity predicate). Revisit in Phase 6, when dispatch also updates the request. | Proven correct on Postgres: with stock 5 and 20 concurrent requests, exactly 5 succeeded. The alternative (atomic `UPDATE … RETURNING`) is recorded in the ADR. |
@@ -47,7 +47,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 |---|---|---|---|
 | O1 | Convert the frontend to TypeScript, with API types generated from FastAPI's OpenAPI schema? | **Yes, in Phase 3.** The contract bugs we found (the duplicate `submitDispatcherFeedback` key, comparing `'U1'` against `'U1 - Critical'`) are exactly what generated types catch. It adds about 4–6 h. | Start of Phase 3 |
 | O2 | How should live updates fan out: in-process pub/sub, or Postgres `LISTEN/NOTIFY`? | Decide in a Phase 7 ADR. `LISTEN/NOTIFY` needs a direct (non-pooled) Neon connection. | Phase 7 |
-| O3 | The existing commits are authored as `ethancodes-6969 <college email>`. | Add that email to the krishcodes-dev GitHub account and set `user.name` for this repo going forward. No history rewrite. | Before Phase 0 |
+| O3 | The 8 old commits are authored as `ethancodes-6969 <college email>`; from Phase 0 on, commits are `Krish Sanghavi <personal gmail>` (repo-local config). | Add **both** emails to the krishcodes-dev GitHub account. Add a `.mailmap` in Phase 1 so `git log` and `git shortlog` show one name. No history rewrite. | Before pushing Phase 0 |
 | O4 | What happens to the 33 hand-made Mumbai resources? | Keep them as demo data in an idempotent seed command, and add providers in Phase 6. | Phase 1 |
 
 ---
@@ -73,7 +73,8 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 ## 5. How we work
 
 - **One phase per session.** Claude Code does one phase per session, or one step of a large phase, from a prompt reviewed in chat.
-- **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. Krish reviews and merges.
+- **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. Krish reviews and merges with a **merge commit or rebase, never squash**, so the step-by-step history stays visible.
+- **Docs reference code by file and function name, not line numbers.** Line numbers go stale after every change.
 - **No AI attribution anywhere.** No `Co-Authored-By` lines and no "Generated with…" in commits, PRs or files. The repo goes on job applications.
 - **Reports:** at the end of each session, Claude Code writes `.reports/phase-N.md` covering what changed, the commits, verification output, deviations and questions. Krish pastes it into chat, we review it, and Krish updates the decision log here.
 - **Decisions:** Claude Code never edits this file. Any design decision it makes gets an ADR in `docs/decisions/`.
@@ -116,6 +117,7 @@ Estimates cover Claude Code time plus review.
 | 1.4 | Real columns on `crisis_requests`: `urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`, all indexed and written on submit. The queue sorts by column, and the `json_extract` block is deleted. Remove the duplicate status index. Add CHECK constraints (`quantity_available >= 0`, `dispatched_quantity > 0`). |
 | 1.5 | An Alembic baseline migration generated from the models. Remove `create_all` from startup. Make targets `db-create`, `db-migrate`, `db-seed`. The seed becomes idempotent (upsert on a stable key). |
 | 1.6 | A `docker-compose.yml` with Postgres, for anyone without a local Postgres and to match CI. |
+| 1.7 | Repo housekeeping from the Phase 0 review: `.nvmrc` (Node 24) and `"engines": {"node": ">=20.19"}` in `frontend/package.json`; a `.mailmap` mapping the old author to `Krish Sanghavi`; make sure no `.gitignore` under `.github/` can hide `.github/workflows/` (needed in Phase 2). |
 
 **Exit:** on a fresh database, migrate → seed → boot works, and preview, submit, queue, matches, dispatch and feedback all succeed on Postgres. `alembic check` is clean.
 
@@ -148,7 +150,7 @@ Estimates cover Claude Code time plus review.
 | 3.6 | Remove dead and debug code (the low-severity items in report §11): `direct-check`, the shadowed preview stub, the duplicate health router, and the unused validator, schemas and columns. |
 | 3.7 | Frontend contract: fix the dispatcher feedback route and the urgency-level comparisons, pass `suggestedQuantity`, refresh after a dispatch, and limit correction options to real resource types. Corrections sent on submit are applied and stored; they become labelled data for Phase 4. |
 | 3.8 | If O1 is yes: TypeScript migration plus generated API types. |
-| 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. |
+| 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. Baseline from Phase 0: 228 ruff findings (183 auto-fixable) and 9 eslint problems. Apply the safe auto-fixes in their own commit with tests green. **Add `UP042` to ruff's ignore list with a comment:** moving `str, Enum` to `StrEnum` changes what `str()` and f-strings return for enums that are stored in the database and sent to the frontend. |
 
 **Exit:** zero `xfail`s, and ruff and eslint are clean in CI.
 
@@ -281,6 +283,14 @@ flowchart LR
 | Date | Change | Notes |
 |---|---|---|
 | 2026-12-08 | Gameplan v1 created from the investigation report and the October audit | Full-product scope; Postgres only; test-set-first NLP; no fixed date |
+| 2026-12-08 | Phase 0 reviewed and approved (15 commits; smoke flow identical before and after; pre-commit green) | Gameplan v1.1 |
+| 2026-12-08 | D1 wording corrected: 2 of the 5 Postgres-specific blockers came from the portable types | From Phase 0's gameplan conflicts |
+| 2026-12-08 | Prettier keeps `tabWidth: 4` | Matches 19 of 23 existing files; avoids another reformat. Revisit only if O1 (TypeScript) brings a full rewrite. |
+| 2026-12-08 | The prettier pre-commit hook keeps using `frontend/node_modules` | Same pinned version as the scripts; CI checks formatting too from Phase 2. Requires `make setup-frontend` before committing frontend files (documented in CLAUDE.md). |
+| 2026-12-08 | Node pinned through `.nvmrc` (24) and `engines >=20.19` | Phase 1.7 |
+| 2026-12-08 | `UP042` ignored, safe ruff auto-fixes in their own commit | Phase 3.9 |
+| 2026-12-08 | OpenAPI description whitespace change from ruff format accepted | No functional effect |
+| 2026-12-08 | Merge strategy: merge commit or rebase, never squash; docs cite functions, not line numbers | Section 5 |
 
 ---
 
