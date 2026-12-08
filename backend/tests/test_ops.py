@@ -179,3 +179,37 @@ async def test_failed_dispatch_is_not_logged(client, db_session, caplog):
             f"{API}/requests/{request.id}/dispatch/{resource_id}", params={"quantity": 5}
         )
     assert not [r for r in caplog.records if r.getMessage() == "resource_dispatched"]
+
+
+# Bandra Station resolves locally; the number is in two spellings to catch partial leaks.
+PHONE_MESSAGE = (
+    "Medical emergency at Bandra Station, need ambulance, call 9876543210 or +91 98765 43210"
+)
+PHONE_FRAGMENTS = ("9876543210", "98765 43210", "98765")
+
+
+async def test_submitted_message_text_and_phone_never_reach_the_logs(client, caplog):
+    with caplog.at_level(logging.DEBUG):
+        response = await client.post(f"{API}/requests/submit", json={"raw_text": PHONE_MESSAGE})
+    assert response.status_code == 201
+    assert response.json()["extraction"]["contact"]  # the number was there to leak
+    formatted = [JsonFormatter().format(record) for record in caplog.records]
+    assert any("request_processed" in line for line in formatted)
+    for line in formatted:
+        assert not any(fragment in line for fragment in PHONE_FRAGMENTS), line
+        assert "Medical emergency" not in line
+
+
+async def test_request_processed_event_has_only_metadata(client, caplog):
+    with caplog.at_level(logging.INFO, logger="samarthansathi"):
+        response = await client.post(f"{API}/requests/submit", json={"raw_text": PHONE_MESSAGE})
+    events = [r.fields for r in caplog.records if r.getMessage() == "request_processed"]
+    assert events == [
+        {
+            "event": "request_processed",
+            "request_id": response.json()["id"],
+            "need_type": "medical",
+            "urgency_level": response.json()["urgency_analysis"]["level"],
+            "message_length": len(PHONE_MESSAGE),
+        }
+    ]

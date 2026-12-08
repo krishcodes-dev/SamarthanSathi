@@ -86,9 +86,9 @@ async def submit_crisis_request(
     # Audit Logging
     log_request_processing(
         request_id=str(crisis_request.id),
-        raw_message=raw_text,
-        extraction_result=extraction.model_dump(),
-        urgency_result=urgency.model_dump(),
+        need_type=extraction.need_type,
+        urgency_level=urgency.level,
+        message_length=len(raw_text),
     )
 
     return CrisisRequestResponse.model_validate(crisis_request)

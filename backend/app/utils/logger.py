@@ -10,8 +10,6 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger("samarthansathi")
 
-# Enough to recognise a message in the log without storing all of it.
-RAW_MESSAGE_PREVIEW_CHARS = 100
 # Uvicorn sets up its own handlers before importing the app; these are routed through ours instead.
 UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
@@ -45,28 +43,18 @@ def configure_logging(level: int = logging.INFO) -> None:
 
 
 def log_request_processing(
-    request_id: str,
-    raw_message: str,
-    extraction_result: dict,
-    urgency_result: dict | None = None,
+    request_id: str, need_type: str | None, urgency_level: str, message_length: int
 ) -> None:
-    """Audit event for a stored request."""
-    preview = raw_message[:RAW_MESSAGE_PREVIEW_CHARS]
-    if len(raw_message) > RAW_MESSAGE_PREVIEW_CHARS:
-        preview += "..."
-    urgency_result = urgency_result or {}
+    """Audit event for a stored request. Never the message text: it can contain phone numbers."""
     logger.info(
         "request_processed",
         extra={
             "fields": {
                 "event": "request_processed",
                 "request_id": str(request_id),
-                "raw_message": preview,
-                "extracted_need": extraction_result.get("need_type"),
-                "extracted_location": extraction_result.get("location"),
-                "urgency_level": urgency_result.get("level"),
-                "urgency_score": urgency_result.get("score"),
-                "confidence": extraction_result.get("overall_confidence"),
+                "need_type": need_type,
+                "urgency_level": urgency_level,
+                "message_length": message_length,
             }
         },
     )
