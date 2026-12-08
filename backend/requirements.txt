@@ -1,7 +1,6 @@
 # ===== CORE FRAMEWORK =====
-fastapi==0.109.2
+fastapi==0.165.2
 uvicorn[standard]==0.27.1
-python-multipart==0.0.9
 
 # ===== DATABASE =====
 sqlalchemy==2.0.25
@@ -21,12 +20,9 @@ fuzzywuzzy==0.18.0
 python-Levenshtein==0.25.0
 
 # ===== GEOLOCATION =====
-geopy==2.4.1
+geopy==2.5.0
 
 # ===== VALIDATION & CONFIG =====
-pydantic==2.6.1
+pydantic==2.14.4
 pydantic-settings==2.1.0
-python-dotenv==1.0.1
-
-# ===== DATE/TIME =====
-python-dateutil==2.8.2
+python-dotenv==1.2.4
