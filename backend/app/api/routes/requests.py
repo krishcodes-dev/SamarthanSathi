@@ -20,7 +20,7 @@ from app.schemas.crisis import (
     DispatchResponse,
     ResourceMatchResponse,
 )
-from app.services import match_crisis_request
+from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_message
 from app.utils.logger import log_request_processing
 
@@ -204,51 +204,36 @@ async def get_resource_matches(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
         )
 
-    # 2. Validate extraction has required fields
-    if not crisis_request.extraction:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Request has no entity extraction data"
-        )
-
-    extraction = crisis_request.extraction
-    if not all(k in extraction for k in ["latitude", "longitude", "need_type"]):
+    # 2. Need type and coordinates come from the indexed columns (ADR 0003), not the JSON.
+    if (
+        crisis_request.need_type is None
+        or crisis_request.latitude is None
+        or crisis_request.longitude is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Request missing required fields (latitude, longitude, need_type)",
+            detail="Request has no need type or no coordinates to match on",
         )
 
-    # 3. Get available resources
+    # 3. Resources of the requested type; a need type with no resource type has no matches.
     try:
-        resource_type_enum = ResourceType(extraction["need_type"])
+        resource_type = ResourceType(crisis_request.need_type)
     except ValueError:
-        # Try case-insensitive match if direct lookup fails
-        try:
-            resource_type_enum = ResourceType(extraction["need_type"].upper())
-        except ValueError:
-            return []
-
+        return []
     resource_result = await db.execute(
-        select(Resource).where(Resource.resource_type == resource_type_enum)
+        select(Resource).where(Resource.resource_type == resource_type)
     )
-    available_resources = resource_result.scalars().all()
+    available_resources = list(resource_result.scalars().all())
 
-    if not available_resources:
-        return []  # No resources of this type
-
-    # 4. Build matching request dict
-    urgency_analysis = crisis_request.urgency_analysis or {}
-    matching_request = {
-        "latitude": extraction["latitude"],
-        "longitude": extraction["longitude"],
-        "need_type": extraction["need_type"],
-        "quantity": extraction.get("quantity"),
-        "urgency_score": urgency_analysis.get("score", 0),
-        "urgency_level": urgency_analysis.get("level", "U4"),
-    }
-
-    # 5. Run matching algorithm
-    matches = match_crisis_request(
-        crisis_request=matching_request, available_resources=available_resources, top_n=top_n
+    # 4-5. Score and rank. The requested quantity only lives in the extraction JSON.
+    matches = match_resources(
+        request_lat=crisis_request.latitude,
+        request_lng=crisis_request.longitude,
+        need_type=crisis_request.need_type,
+        request_qty=(crisis_request.extraction or {}).get("quantity"),
+        urgency_level=crisis_request.urgency_level,
+        available_resources=available_resources,
+        top_n=top_n,
     )
 
     # 6. Convert to response model

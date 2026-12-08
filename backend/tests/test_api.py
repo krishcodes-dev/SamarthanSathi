@@ -237,8 +237,23 @@ async def test_malformed_request_id_is_422(client):
 
 
 async def test_matches_without_coordinates_is_400(client, db_session):
-    request = await create_request(db_session, extraction={"need_type": "medical"})
+    request = await create_request(
+        db_session, extraction={"need_type": "medical"}, latitude=None, longitude=None
+    )
     assert (await client.get(f"{API}/requests/{request.id}/matches")).status_code == 400
+
+
+async def test_matches_use_the_indexed_columns_not_the_json(client, db_session):
+    # The columns say medical at Bandra; the JSON says food somewhere else. Columns win (ADR 0003).
+    request = await create_request(
+        db_session,
+        extraction={"need_type": "food", "latitude": 19.2304, "longitude": 72.8577},
+    )
+    await create_resource(db_session, provider_name="Bandra Medical")
+    await create_resource(db_session, provider_name="Food", resource_type=ResourceType.FOOD)
+    response = await client.get(f"{API}/requests/{request.id}/matches")
+    assert [m["provider_name"] for m in response.json()] == ["Bandra Medical"]
+    assert response.json()[0]["distance_km"] == 0
 
 
 async def test_matches_with_no_resources_of_type_is_empty(client, db_session):

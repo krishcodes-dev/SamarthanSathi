@@ -58,71 +58,68 @@ def score_quantity(requested_qty: int | None, available_qty: int) -> tuple[float
     return score, f"Available: {available_qty} ({int(ratio * 100)}% of req)", True
 
 
-def score_availability(status: AvailabilityStatus) -> tuple[float, str]:
-    """
-    Helper for reasoning text.
-    """
-    status_map = {
-        AvailabilityStatus.AVAILABLE: "Available",
-        AvailabilityStatus.PARTIALLY_AVAILABLE: "Limited",
-        AvailabilityStatus.DISPATCHED: "Dispatched",
-        AvailabilityStatus.UNAVAILABLE: "Unavailable",
-    }
-    return 0.0, status_map.get(status, "Unknown")
+# Furthest a resource may be and still be offered, by urgency level (ADR 0015). Beyond 20 km the
+# distance score is already 0; these caps only stop far-away stock (another city) from ranking on
+# quantity alone. Unmeasured judgement calls for Mumbai, to revisit with dispatch data.
+MAX_RADIUS_KM = {
+    "U1": 30.0,  # Critical: any resource in the city (centre to either end), nothing beyond it
+    "U2": 40.0,  # High: the whole city plus the nearest suburbs (Thane, Navi Mumbai edge)
+    "U3": 50.0,  # Medium: the inner metropolitan region (Thane, Navi Mumbai)
+    "U4": 75.0,  # Low: the outer region (Kalyan, Vasai-Virar, Panvel); time matters less
+    "U5": 100.0,  # Minimal: anywhere in the region, never another city (Pune is ~120 km)
+}
+
+FALLBACK_LEVEL = "U4"  # an unknown or missing level is treated as Low, not as an emergency
+MIN_MATCH_SCORE = 0.2  # below this a match is noise (far and short of stock); hide it
+
+AVAILABILITY_LABELS = {
+    AvailabilityStatus.AVAILABLE: "Available",
+    AvailabilityStatus.PARTIALLY_AVAILABLE: "Limited",
+    AvailabilityStatus.DISPATCHED: "Dispatched",
+    AvailabilityStatus.UNAVAILABLE: "Unavailable",
+}
+
+
+def level_code(urgency_level: str | None) -> str:
+    """ "U1 - Critical" -> "U1". Unknown or missing levels fall back to FALLBACK_LEVEL."""
+    code = urgency_level.split(" ")[0] if urgency_level else ""
+    return code if code in URGENCY_PROFILES else FALLBACK_LEVEL
 
 
 def calculate_match_score(
-    request_lat: float,
-    request_lng: float,
+    distance_km: float,
     request_qty: int | None,
     urgency_level: str,
     resource: Resource,
 ) -> tuple[float, list[str], bool]:
     """
-    Calculate overall match score for a resource using urgency profiles.
-    Returns score normalized to 0-1 for API compatibility.
+    Weighted score for one resource, normalised to 0-1, with its reasoning lines.
+    Returns (score, reasoning, is_partial).
     """
-    reasoning = []
+    u_code = level_code(urgency_level)
+    w_dist = URGENCY_PROFILES[u_code]["distance"]
+    w_qty = URGENCY_PROFILES[u_code]["quantity"]
 
-    # 0. Determine Weights
-    # Extract "U1" from "U1 - Critical"
-    u_code = urgency_level.split(" ")[0] if urgency_level else "U4"
-    profile = URGENCY_PROFILES.get(u_code, URGENCY_PROFILES["U4"])
-
-    w_dist = profile["distance"]
-    w_qty = profile["quantity"]
-
-    # 1. Distance score (0-100)
-    distance_km = haversine_distance(
-        request_lat, request_lng, resource.latitude, resource.longitude
-    )
     dist_score, dist_text = score_distance(distance_km)
-
-    # Explain: "Distance: 5.0km (Score: 75, Weight: 80%)"
-    reasoning.append(
-        f"📍 Distance: {dist_text} (Score: {int(dist_score)}, Weight: {int(w_dist * 100)}%)"
-    )
-
-    # 2. Quantity score (0-100)
     qty_score, qty_text, is_partial = score_quantity(request_qty, resource.quantity_available)
-
-    reasoning.append(
-        f"📦 Capacity: {qty_text} (Score: {int(qty_score)}, Weight: {int(w_qty * 100)}%)"
-    )
-
-    # 3. Availability info (No score impact, just for info)
-    _, avail_text = score_availability(resource.availability_status)
-    reasoning.append(f"ℹ️ Status: {avail_text}")
-
-    # 4. Final Weighted Calculation (0-100)
     final_score_100 = (dist_score * w_dist) + (qty_score * w_qty)
 
-    # 5. Normalize to 0-1 for API contract
-    final_score_0_1 = round(final_score_100 / 100.0, 2)
+    reasoning = [
+        f"🎯 Match Score: {int(final_score_100)}/100 ({u_code} Profile)",
+        f"📍 Distance: {dist_text} (Score: {int(dist_score)}, Weight: {int(w_dist * 100)}%)",
+        f"📦 Capacity: {qty_text} (Score: {int(qty_score)}, Weight: {int(w_qty * 100)}%)",
+        f"ℹ️ Status: {AVAILABILITY_LABELS.get(resource.availability_status, 'Unknown')}",
+    ]
+    return round(final_score_100 / 100.0, 2), reasoning, is_partial
 
-    reasoning.insert(0, f"🎯 Match Score: {int(final_score_100)}/100 ({u_code} Profile)")
 
-    return final_score_0_1, reasoning, is_partial
+def is_matchable(resource: Resource, distance_km: float, urgency_level: str) -> bool:
+    """In stock, not marked unavailable, and inside the radius cap for this urgency level."""
+    return (
+        resource.quantity_available > 0
+        and resource.availability_status != AvailabilityStatus.UNAVAILABLE
+        and distance_km <= MAX_RADIUS_KM[level_code(urgency_level)]
+    )
 
 
 def match_resources(
@@ -130,103 +127,67 @@ def match_resources(
     request_lng: float,
     need_type: str,
     request_qty: int | None,
-    urgency_score: int,
     urgency_level: str,
     available_resources: list[Resource],
     top_n: int = 3,
 ) -> list[dict]:
     """
-    Find best matching resources for a crisis request.
+    Best resources for a request: same type, matchable, scored, top N.
 
-    Args:
-        request_lat, request_lng: Request location coordinates
-        need_type: Type of resource needed
-        request_qty: Quantity requested (None if unspecified)
-        urgency_score: Urgency score (0-100)
-        urgency_level: Urgency level string (e.g., "U1 - Critical")
-        available_resources: List of available resources
-        top_n: Number of top matches to return
-
-    Returns:
-        List of match dictionaries, sorted by score (descending)
+    Order: score descending, then distance ascending, then resource id, so ties come out the same
+    way whatever order the database returns rows in.
     """
     matches = []
-
-    # Filter by resource type first
-    type_filtered = [r for r in available_resources if r.resource_type.value == need_type]
-
-    if not type_filtered:
-        return []
-
-    # Score each resource
-    for resource in type_filtered:
-        # Calculate distance first (needed for scoring and response)
+    for resource in available_resources:
+        if resource.resource_type.value != need_type:
+            continue
         distance_km = haversine_distance(
             request_lat, request_lng, resource.latitude, resource.longitude
         )
-
-        match_score, reasoning, is_partial = calculate_match_score(
-            request_lat, request_lng, request_qty, urgency_level, resource
-        )
-
-        # Skip if score is too low (< 20%)
-        if match_score < 0.2:
+        if not is_matchable(resource, distance_km, urgency_level):
             continue
 
-        # Calculate fulfillment ratio
+        match_score, reasoning, is_partial = calculate_match_score(
+            distance_km, request_qty, urgency_level, resource
+        )
+        if match_score < MIN_MATCH_SCORE:
+            continue
+
         if request_qty and request_qty > 0:
             fulfillment_ratio = min(resource.quantity_available / request_qty, 1.0)
         else:
             fulfillment_ratio = 1.0
 
-        # Create match dict (not using ResourceMatch schema since it's for DB relationships)
-        match = {
-            "resource_id": resource.id,
-            "resource_type": resource.resource_type.value,
-            "provider_name": resource.provider_name,
-            "quantity_available": resource.quantity_available,
-            "distance_km": round(distance_km, 2),
-            "match_score": match_score,
-            "reasoning": reasoning,
-            "is_partial_fulfillment": is_partial,
-            "fulfillment_ratio": round(fulfillment_ratio, 2),
-            "location_name": resource.location_name,
-        }
+        matches.append(
+            {
+                "resource_id": resource.id,
+                "resource_type": resource.resource_type.value,
+                "provider_name": resource.provider_name,
+                "quantity_available": resource.quantity_available,
+                "distance_km": round(distance_km, 2),
+                "match_score": match_score,
+                "reasoning": reasoning,
+                "is_partial_fulfillment": is_partial,
+                "fulfillment_ratio": round(fulfillment_ratio, 2),
+                "location_name": resource.location_name,
+            }
+        )
 
-        matches.append(match)
-
-    # Sort by match score (descending)
-    matches.sort(key=lambda m: m["match_score"], reverse=True)
-
-    # Return top N
+    matches.sort(key=lambda m: (-m["match_score"], m["distance_km"], str(m["resource_id"])))
     return matches[:top_n]
 
 
 def match_crisis_request(
-    crisis_request: dict,  # Simplified request dict with extraction + urgency
+    crisis_request: dict,
     available_resources: list[Resource],
     top_n: int = 3,
 ) -> list[dict]:
     """
-    High-level matching function for crisis requests.
-
-    Args:
-        crisis_request: Dict with keys:
-            - latitude, longitude: Request location (required)
-            - need_type: Type of need (required)
-            - quantity: Requested quantity (optional)
-            - urgency_score: Urgency score 0-100 (required)
-            - urgency_level: Urgency level string (required)
-        available_resources: List of Resource objects
-        top_n: Number of matches to return
-
-    Returns:
-        List of top N match dictionaries
+    Match a request given as a dict with latitude, longitude, need_type and urgency_level
+    (required) and quantity (optional). Raises ValueError if a required key is missing.
     """
-    # Validate required fields
-    if not all(
-        k in crisis_request for k in ["latitude", "longitude", "need_type", "urgency_level"]
-    ):
+    required = ["latitude", "longitude", "need_type", "urgency_level"]
+    if not all(k in crisis_request for k in required):
         raise ValueError("Missing required fields in crisis_request")
 
     return match_resources(
@@ -234,7 +195,6 @@ def match_crisis_request(
         request_lng=crisis_request["longitude"],
         need_type=crisis_request["need_type"],
         request_qty=crisis_request.get("quantity"),
-        urgency_score=crisis_request.get("urgency_score", 50),
         urgency_level=crisis_request["urgency_level"],
         available_resources=available_resources,
         top_n=top_n,
