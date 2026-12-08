@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.2 · 2026-12-08 (after the Phase 1 review)
+> Version 1.3 · 2026-12-09 (after the Phase 2 review)
 
 ---
 
@@ -74,6 +74,7 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 
 - **One phase per session.** Claude Code does one phase per session, or one step of a large phase, from a prompt reviewed in chat.
 - **Git workflow:** one branch per phase (`phase-N/<slug>`), Conventional Commits, one PR per phase. Krish reviews and merges with a **merge commit or rebase, never squash**, so the step-by-step history stays visible.
+- **Pushing:** Claude Code pushes, opens PRs or merges only when the session prompt says so. Before a branch is first pushed, it may be tidied with fixup rebases so that every commit passes its tests. Once pushed, its history is never rewritten.
 - **Docs reference code by file and function name, not line numbers.** Line numbers go stale after every change.
 - **No AI attribution anywhere.** No `Co-Authored-By` lines and no "Generated with…" in commits, PRs or files. The repo goes on job applications.
 - **Reports:** at the end of each session, Claude Code writes `.reports/phase-N.md` covering what changed, the commits, verification output, deviations and questions. Krish pastes it into chat, we review it, and Krish updates the decision log here.
@@ -144,16 +145,16 @@ Estimates cover Claude Code time plus review.
 | Step | What |
 |---|---|
 | 3.1 | Dependency upgrades for the packages with advisories (fastapi/starlette, python-multipart, geopy, python-dotenv, pytest; `npm audit` fixes), now protected by tests. |
-| 3.2 | Input validation: `quantity > 0`, bounds on `top_n` and `limit`, 404 for feedback on an unknown request, real error codes (no more 201 on failure), and one consistent error shape. |
+| 3.2 | Input validation: `quantity > 0`, bounds on `top_n` and `limit`, 404 for feedback on an unknown request, 404 for dispatch to an unknown resource (409 stays for insufficient stock), real error codes (no more 201 on failure), and one consistent error shape. |
 | 3.3 | Fix the `location_alternatives` crash. Resolve location once per request. Move Nominatim off the event loop (threadpool) with a bounded cache, and add a setting that turns off external geocoding. |
 | 3.4 | Matching: skip resources with quantity ≤ 0 or status UNAVAILABLE, add a radius cap per urgency level, make tie-breaks deterministic, and compute haversine once. |
 | 3.5 | Load one spaCy model instance. Make the health checks real. No tracebacks leaking in errors. Log structured output to stdout only, and wire up `log_dispatch`. |
 | 3.6 | Remove dead and debug code (the low-severity items in report §11): `direct-check`, the shadowed preview stub, the duplicate health router, and the unused validator, schemas and columns. |
 | 3.7 | Frontend contract: fix the dispatcher feedback route and the urgency-level comparisons, pass `suggestedQuantity`, refresh after a dispatch, and limit correction options to real resource types. Corrections sent on submit are applied and stored; they become labelled data for Phase 4. |
 | 3.8 | If O1 is yes: TypeScript migration plus generated API types. |
-| 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. Baseline from Phase 0: 228 ruff findings (183 auto-fixable) and 9 eslint problems. Apply the safe auto-fixes in their own commit with tests green. **Add `UP042` to ruff's ignore list with a comment:** moving `str, Enum` to `StrEnum` changes what `str()` and f-strings return for enums that are stored in the database and sent to the frontend. |
+| 3.9 | Lint gates: ruff check and eslint clean, and both added to pre-commit and CI. The Phase 2 `xfail`s now pass. Baseline from Phase 0: 228 ruff findings (183 auto-fixable) and 9 eslint problems. Apply the safe auto-fixes in their own commit with tests green. The 9 NLP `xfail`s (marked Phase 4.4) stay until Phase 4. **Add `UP042` to ruff's ignore list with a comment:** moving `str, Enum` to `StrEnum` changes what `str()` and f-strings return for enums that are stored in the database and sent to the frontend. |
 
-**Exit:** zero `xfail`s, and ruff and eslint are clean in CI.
+**Exit:** the only `xfail`s left are the NLP ones marked Phase 4.4, and ruff and eslint are clean in CI.
 
 ### Phase 4 — NLP, measured (7–9 h)
 
@@ -167,13 +168,13 @@ Estimates cover Claude Code time plus review.
 | 4.4 | Fixes driven by dev-set errors: token or word-boundary matching (no substrings), a negation window, the semantic fallback when no keyword matches, gazetteer-first location with Hinglish postpositions ("mein", "ke paas"), Hinglish quantities ("20 logon"), multi-need extraction, and simpler urgency constants (remove anything the eval doesn't justify). |
 | 4.5 | Final score on the frozen test set. Results go in `docs/nlp.md` (before/after, known limitations). Then decide in a new ADR whether an ML/LLM tier is worth it. |
 
-**Exit:** before/after numbers on the test set, including the critical-miss rate.
+**Exit:** before/after numbers on the test set, including the critical-miss rate, and zero `xfail`s.
 
 ### Phase 5 — Ship v1 (4–5 h) → **resume-ready milestone**
 
 | Step | What |
 |---|---|
-| 5.1 | A slim Dockerfile with the model baked in and a single uvicorn worker. Check that memory stays under 512 MB. |
+| 5.1 | A slim Dockerfile with the model baked in and a single uvicorn worker. Check that memory stays under 512 MB. Run `docker compose up` once to verify `docker-compose.yml`, which CI doesn't use. |
 | 5.2 | Deploy: Neon (migrate and seed), Render (health check on `/health`), Vercel (`VITE_API_BASE_URL`, SPA rewrite), and the subdomain. |
 | 5.3 | Demo safety until auth exists: rate limiting on writes, a scheduled demo-data reset (GitHub Actions cron), and a "public demo, resets nightly" banner. |
 | 5.4 | README: the problem, live link, GIF, architecture diagram, how it works, the measured NLP numbers, the concurrency test, setup steps and honest limitations. |
@@ -185,7 +186,7 @@ Estimates cover Claude Code time plus review.
 
 | Step | What |
 |---|---|
-| 6.1 | Lifecycle state machine: NEW → IN_PROGRESS → FULFILLED → CLOSED, plus CANCELLED and DUPLICATE. The allowed transitions live in one function, with tests. |
+| 6.1 | Lifecycle state machine: NEW → IN_PROGRESS → FULFILLED → CLOSED, plus CANCELLED and DUPLICATE. The allowed transitions live in one function, with tests. If the queue's status filter changes, change the partial queue index's predicate in the same migration and re-run `EXPLAIN` to prove the index is still used. |
 | 6.2 | Several dispatches per request; requested vs fulfilled quantity; a request becomes FULFILLED automatically when its need is met; the remaining need is shown in matches. |
 | 6.3 | Dispatch locks the request row and the resource row in a fixed order, so it can't deadlock. Revisit D4 in an ADR and extend the concurrency tests. |
 | 6.4 | A providers table; resource CRUD API (create, update, archive); availability derived from stock. |
@@ -301,6 +302,17 @@ flowchart LR
 | 2026-12-08 | docker-compose and CI both use `postgres:18-alpine` (major version only) | Patch releases are bug fixes; CI is the first real container run |
 | 2026-12-08 | Phase 2: tests for known bugs assert the intended behaviour (e.g. 422) and are `xfail(strict=True)` | They start failing loudly once the fix lands, which forces removing the marker |
 | 2026-12-08 | Gameplan changes reach Claude Code as an exact patch plus a hash | Section 5 |
+| 2026-12-09 | Phase 2 reviewed and approved, with fixups before the PR | Gameplan v1.3 |
+| 2026-12-09 | CI runs `alembic upgrade head`, `alembic check` and a downgrade/upgrade round trip before pytest | Catches a model change without a migration |
+| 2026-12-09 | `conftest.py` aborts unless the database name is exactly `samarthansathi_test` | A test must never touch the dev database |
+| 2026-12-09 | Coverage traces greenlets (`[tool.coverage.run] concurrency`) | Without it, async route code is under-reported (dispatch route 52% vs 92%) |
+| 2026-12-09 | Concurrency tests stay in the default test run | About 0.5 s; they test the project's main claim |
+| 2026-12-09 | Unpushed branches may be tidied with fixup rebases; push only when the prompt says so | Section 5; CLAUDE.md reworded to match |
+| 2026-12-09 | Dispatch to an unknown resource returns 404, not 409 | Phase 3.2 |
+| 2026-12-09 | NLP `xfail`s point at Phase 4.4, so Phase 3 ends with only those left | Phase 3 and 4 exits |
+| 2026-12-09 | `backend/README.md` deleted in the Phase 2 fixups | The root README and CLAUDE.md cover it |
+| 2026-12-09 | CI uses a Postgres service container, not docker-compose | docker-compose gets verified in Phase 5.1 |
+| 2026-12-09 | The queue's partial index and its `WHERE` change together | Phase 6.1 |
 
 ---
 
