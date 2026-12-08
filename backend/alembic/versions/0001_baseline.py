@@ -107,8 +107,17 @@ def upgrade() -> None:
     op.create_index("ix_crisis_requests_created_at", "crisis_requests", ["created_at"])
     op.create_index("ix_crisis_requests_location", "crisis_requests", ["latitude", "longitude"])
     op.create_index(op.f("ix_crisis_requests_need_type"), "crisis_requests", ["need_type"])
+    # Sort directions match the queue's ORDER BY urgency_score DESC, created_at ASC.
     op.create_index(
-        "ix_crisis_requests_queue", "crisis_requests", ["status", "urgency_score", "created_at"]
+        "ix_crisis_requests_queue",
+        "crisis_requests",
+        ["status", sa.text("urgency_score DESC"), "created_at"],
+    )
+    op.create_index(
+        "ix_crisis_requests_queue_active",
+        "crisis_requests",
+        [sa.text("urgency_score DESC"), "created_at"],
+        postgresql_where=sa.text("status IN ('NEW', 'IN_PROGRESS')"),
     )
     op.create_index(op.f("ix_crisis_requests_urgency_level"), "crisis_requests", ["urgency_level"])
 

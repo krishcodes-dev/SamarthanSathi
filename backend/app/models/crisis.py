@@ -131,15 +131,33 @@ class CrisisRequest(Base):
     )
 
     __table_args__ = (
-        # Serves the queue: filter by status, order by urgency_score, then created_at.
-        # Its leading column also covers plain status filters, so status has no separate index.
-        Index("ix_crisis_requests_queue", "status", "urgency_score", "created_at"),
         Index("ix_crisis_requests_created_at", "created_at"),
         Index("ix_crisis_requests_location", "latitude", "longitude"),
     )
 
     def __repr__(self) -> str:
         return f"<CrisisRequest(id={self.id}, status={self.status.value})>"
+
+
+# Queue indexes (defined after the class so they can use column expressions). Their sort
+# directions match get_crisis_queue's ORDER BY urgency_score DESC, created_at ASC, so Postgres
+# reads rows in order and stops at LIMIT instead of sorting.
+# Filtered queue (?status_filter=...): equality on status, then the ORDER BY. Its leading column
+# also serves plain status filters, so status has no separate index.
+Index(
+    "ix_crisis_requests_queue",
+    CrisisRequest.status,
+    CrisisRequest.urgency_score.desc(),
+    CrisisRequest.created_at,
+)
+# Default queue (what the dashboard calls): status IN (NEW, IN_PROGRESS). A partial index over
+# just the active rows serves the ORDER BY directly, which an IN list on the composite can't.
+Index(
+    "ix_crisis_requests_queue_active",
+    CrisisRequest.urgency_score.desc(),
+    CrisisRequest.created_at,
+    postgresql_where=CrisisRequest.status.in_([RequestStatus.NEW, RequestStatus.IN_PROGRESS]),
+)
 
 
 class Resource(Base):
