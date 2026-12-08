@@ -26,8 +26,8 @@ backend/
   app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
   app/models/              SQLAlchemy models: crisis.py, feedback.py
   app/schemas/crisis.py    Pydantic request/response models
-  app/services/            pure logic: extraction, hybrid_extraction, semantic, location, geocoding,
-                           urgency, matching, validator (validation.py is unused)
+  app/services/            pure logic: pipeline (validate → extract → score), extraction,
+                           hybrid_extraction, semantic, location, geocoding, urgency, matching, validator
   app/utils/               geo.py (haversine), logger.py
   alembic/versions/        migrations (0001_baseline); every schema change is a new migration
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
@@ -53,7 +53,7 @@ make dev-frontend       # Vite on :5173, open /dashboard
 make db-migrate / db-seed / db-create / db-drop
 make test               # pytest with coverage, on samarthansathi_test
 make format             # ruff format + prettier
-make lint               # reports ruff/eslint problems, never fails (gates arrive in Phase 3)
+make lint               # ruff check (a gate, also in pre-commit and CI); eslint gate comes after Phase 3B
 ```
 
 Local PostgreSQL is Homebrew; `docker-compose.yml` is the alternative. Settings come from
