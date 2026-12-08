@@ -1,14 +1,27 @@
+"""
+Seed the 33 demo Mumbai resources. Idempotent: safe to run any number of times.
+
+Each resource gets a deterministic id, uuid5(SEED_NAMESPACE, provider_name), and is upserted on
+that id. Re-running resets the demo resources to the values below (including stock) and leaves
+any other rows alone. Requires the schema to exist: run `make db-migrate` first.
+"""
+
 import asyncio
-import sys
 import os
+import sys
 import uuid
-from sqlalchemy import select, text
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
 # Add backend directory to python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from app.core.database import get_sessionmaker
-from app.models.crisis import Resource, ResourceType, AvailabilityStatus
+from app.core.database import get_engine, get_sessionmaker
+from app.models.crisis import AvailabilityStatus, Resource, ResourceType
+
+# Fixed namespace for demo-resource ids. Never change it: existing ids would stop matching.
+SEED_NAMESPACE = uuid.UUID("5f0c3f4e-9a57-4d0e-8a43-3b0d6a9c2e11")
 
 # Demo Data - Mumbai Resources (Merged)
 RESOURCES = [
@@ -291,46 +304,46 @@ RESOURCES = [
 ]
 
 
-async def seed_resources():
-    print("🌱 Starting Resource Seeding...")
+def seed_id(provider_name: str) -> uuid.UUID:
+    """Stable id for a demo resource: the same provider name always maps to the same UUID."""
+    return uuid.uuid5(SEED_NAMESPACE, provider_name)
+
+
+async def seed_resources() -> None:
+    print("🌱 Seeding demo resources...")
+    rows = [
+        {
+            **r,
+            "id": seed_id(r["provider_name"]),
+            "availability_status": AvailabilityStatus.AVAILABLE,
+        }
+        for r in RESOURCES
+    ]
+    if len({row["id"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate provider_name in RESOURCES: seed ids must be unique")
+
+    stmt = insert(Resource).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[Resource.id],
+        set_={
+            "resource_type": stmt.excluded.resource_type,
+            "provider_name": stmt.excluded.provider_name,
+            "quantity_available": stmt.excluded.quantity_available,
+            "latitude": stmt.excluded.latitude,
+            "longitude": stmt.excluded.longitude,
+            "location_name": stmt.excluded.location_name,
+            "availability_status": stmt.excluded.availability_status,
+            "last_updated": func.now(),
+        },
+    )
+
     async with get_sessionmaker()() as session:
-        inserted = 0
-        skipped = 0
-
-        for r_data in RESOURCES:
-            # Check if exists by provider name
-            stmt = select(Resource).where(Resource.provider_name == r_data["provider_name"])
-            result = await session.execute(stmt)
-            existing = result.scalar_one_or_none()
-
-            if existing:
-                skipped += 1
-                continue
-
-            # Create new resource
-            resource = Resource(
-                id=uuid.uuid4(),
-                provider_name=r_data["provider_name"],
-                resource_type=r_data["resource_type"],
-                quantity_available=r_data["quantity_available"],
-                latitude=r_data["latitude"],
-                longitude=r_data["longitude"],
-                location_name=r_data["location_name"],
-                availability_status=AvailabilityStatus.AVAILABLE,
-            )
-            session.add(resource)
-            inserted += 1
-
+        await session.execute(stmt)
         await session.commit()
+        total = await session.scalar(select(func.count()).select_from(Resource))
 
-        print(f"✅ Seeding complete!")
-        print(f"   Injected: {inserted}")
-        print(f"   Skipped:  {skipped}")
-
-        # Verify total count
-        count_result = await session.execute(text("SELECT COUNT(*) FROM resources"))
-        count = count_result.scalar()
-        print(f"📊 Total resource count: {count}")
+    await get_engine().dispose()
+    print(f"✅ Upserted {len(rows)} demo resources. Total resources: {total}")
 
 
 if __name__ == "__main__":
