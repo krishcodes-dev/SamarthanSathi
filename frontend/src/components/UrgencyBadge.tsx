@@ -1,7 +1,9 @@
+import type { LucideIcon } from 'lucide-react';
 import { AlertTriangle, AlertCircle, AlertOctagon, Info, CheckCircle } from 'lucide-react';
 
-export default function UrgencyBadge({ level, score }) {
-    const urgencyConfig = {
+export default function UrgencyBadge({ level, score }: { level?: string; score?: number }) {
+    type Config = { bg: string; text: string; border: string; label: string; icon: LucideIcon };
+    const urgencyConfig: Record<string, Config> = {
         'U1 - Critical': {
             bg: 'bg-red-100',
             text: 'text-red-700',
@@ -40,7 +42,7 @@ export default function UrgencyBadge({ level, score }) {
     };
 
     // Default fallback
-    const config = urgencyConfig[level] || {
+    const config = urgencyConfig[level ?? ''] || {
         bg: 'bg-gray-100',
         text: 'text-gray-600',
         border: 'border-gray-200',

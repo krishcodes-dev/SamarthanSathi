@@ -2,10 +2,18 @@ import { useState } from 'react';
 import DispatchButton from './DispatchButton';
 import DispatchFeedback from './DispatchFeedback';
 import { CheckCircle, MapPin, Package } from 'lucide-react';
+import type { ResourceMatch } from '../api/client';
 
-export default function ResourceMatchCard({ match, requestId, onDispatch }) {
+export default function ResourceMatchCard({
+    match,
+    requestId,
+    onDispatch,
+}: {
+    match: ResourceMatch;
+    requestId: string;
+    onDispatch?: () => void;
+}) {
     const {
-        resource_id,
         provider_name,
         resource_type,
         quantity_available,
@@ -16,7 +24,7 @@ export default function ResourceMatchCard({ match, requestId, onDispatch }) {
 
     const [dispatchSuccess, setDispatchSuccess] = useState(false);
     const [showFeedback, setShowFeedback] = useState(false);
-    const [error, setError] = useState(null);
+    const [error] = useState<string | null>(null);
 
     return (
         <div className="p-4 bg-white border border-gray-100 rounded-lg shadow-sm hover:border-gray-200 transition-colors">

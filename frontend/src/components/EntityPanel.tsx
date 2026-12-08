@@ -12,8 +12,16 @@ import {
     Users,
     Package,
 } from 'lucide-react';
+import type { EntityExtraction } from '../api/client';
 
-export default function EntityPanel({ extraction }) {
+// Boundary: location_alternatives is list[dict[str, Any]] on the backend; this is the shape it renders.
+type LocationAlternative = { value?: string; lat?: number; lng?: number; confidence: number };
+
+export default function EntityPanel({
+    extraction,
+}: {
+    extraction?: Partial<EntityExtraction> | null;
+}) {
     if (!extraction) {
         return (
             <div className="p-3 bg-gray-50 rounded text-sm text-gray-600">
@@ -70,7 +78,7 @@ export default function EntityPanel({ extraction }) {
                             Multiple potential matches found. Please verify:
                         </div>
                         <div className="space-y-2">
-                            {location_alternatives.map((alt, idx) => (
+                            {(location_alternatives as LocationAlternative[]).map((alt, idx) => (
                                 <div
                                     key={idx}
                                     className="flex justify-between items-center p-2 bg-white rounded border border-amber-100 hover:bg-amber-50 cursor-pointer transition-colors"

@@ -1,8 +1,36 @@
 import { create } from 'zustand';
-import api from '../api/client';
+import api, { type QueueItem, type ResourceMatch } from '../api/client';
 import { playAlertSound } from '../utils/SoundManager';
 
-const useStore = create((set, get) => ({
+type NotificationType = 'success' | 'error' | 'info';
+type Notification = { id: number; type: NotificationType; message: string };
+type ByRequest<T> = Record<string, T>;
+
+type State = {
+    requests: QueueItem[];
+    selectedRequestId: string | null;
+    resourceMatches: ByRequest<ResourceMatch[]>;
+    loading: { queue: boolean; matches: ByRequest<boolean>; dispatch: ByRequest<boolean> };
+    error: {
+        queue: string | null;
+        matches: ByRequest<string | null>;
+        dispatch: ByRequest<string | null>;
+    };
+    notifications: Notification[];
+    backendConnected: boolean;
+    getSelectedRequest: () => QueueItem | undefined;
+    fetchQueue: (limit?: number) => Promise<void>;
+    selectRequest: (id: string | null) => void;
+    fetchMatches: (requestId: string) => Promise<void>;
+    dispatchResource: (requestId: string, resourceId: string, quantity: number) => Promise<void>;
+    addNotification: (type: NotificationType, message: string) => void;
+    removeNotification: (id: number) => void;
+    checkBackendHealth: () => Promise<boolean>;
+};
+
+const errorMessage = (err: unknown): string => (err as Error).message;
+
+const useStore = create<State>((set, get) => ({
     // ===== STATE =====
     requests: [],
     selectedRequestId: null,
@@ -72,7 +100,7 @@ const useStore = create((set, get) => ({
             set({ requests: data });
         } catch (err) {
             set((state) => ({
-                error: { ...state.error, queue: err.message },
+                error: { ...state.error, queue: errorMessage(err) },
             }));
         } finally {
             set((state) => ({
@@ -110,7 +138,7 @@ const useStore = create((set, get) => ({
             set((state) => ({
                 error: {
                     ...state.error,
-                    matches: { ...state.error.matches, [requestId]: err.message },
+                    matches: { ...state.error.matches, [requestId]: errorMessage(err) },
                 },
             }));
         } finally {
@@ -154,10 +182,10 @@ const useStore = create((set, get) => ({
             set((state) => ({
                 error: {
                     ...state.error,
-                    dispatch: { ...state.error.dispatch, [requestId]: err.message },
+                    dispatch: { ...state.error.dispatch, [requestId]: errorMessage(err) },
                 },
             }));
-            get().addNotification('error', `Dispatch failed: ${err.message}`);
+            get().addNotification('error', `Dispatch failed: ${errorMessage(err)}`);
         } finally {
             set((state) => ({
                 loading: {
@@ -192,7 +220,7 @@ const useStore = create((set, get) => ({
             await api.healthCheck();
             set({ backendConnected: true });
             return true;
-        } catch (err) {
+        } catch {
             set({ backendConnected: false });
             return false;
         }

@@ -1,6 +1,5 @@
 import useStore from '../store/useStore';
-import { CheckCircle, AlertCircle, Info, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { CheckCircle, AlertCircle, Info, X, type LucideIcon } from 'lucide-react';
 
 export default function NotificationToast() {
     const { notifications, removeNotification } = useStore();
@@ -20,10 +19,19 @@ export default function NotificationToast() {
     );
 }
 
-function ToastItem({ notif, onClose }) {
+function ToastItem({
+    notif,
+    onClose,
+}: {
+    notif: { type: string; message: string };
+    onClose: () => void;
+}) {
     // Auto-dismiss logic handled in store usually, but we can add exit animation logic if needed
 
-    const config = {
+    const config: Record<
+        string,
+        { icon: LucideIcon; bg: string; border: string; text: string; iconColor: string }
+    > = {
         success: {
             icon: CheckCircle,
             bg: 'bg-white',

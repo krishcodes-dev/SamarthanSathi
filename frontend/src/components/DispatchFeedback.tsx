@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import client from '../api/client';
 
-export default function DispatchFeedback({ requestId, onComplete }) {
+export default function DispatchFeedback({
+    requestId,
+    onComplete,
+}: {
+    requestId: string;
+    onComplete?: () => void;
+}) {
     const [extractionRating, setExtractionRating] = useState(0);
     const [matchingRating, setMatchingRating] = useState(0);
     const [comments, setComments] = useState('');
@@ -11,12 +17,13 @@ export default function DispatchFeedback({ requestId, onComplete }) {
     // If user dismisses or skips
     if (submitted) return null;
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setSubmitting(true);
 
         try {
             // Use the strict dispatcher feedback endpoint
+            // @ts-expect-error 3.7: the duplicate key's second definition wins; it takes (requestId, data), so this object becomes the request id
             await client.submitDispatcherFeedback({
                 request_id: requestId,
                 extraction_rating: extractionRating || null,
@@ -100,7 +107,7 @@ export default function DispatchFeedback({ requestId, onComplete }) {
                     onChange={(e) => setComments(e.target.value)}
                     placeholder="Optional comments on AI performance..."
                     className="w-full text-xs p-2 border border-gray-300 rounded mb-2 focus:ring-1 focus:ring-blue-500 outline-none resize-none"
-                    rows="2"
+                    rows={2}
                 />
 
                 {/* Actions */}

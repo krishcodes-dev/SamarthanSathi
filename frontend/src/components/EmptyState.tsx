@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Inbox } from 'lucide-react';
 
 export default function EmptyState({
@@ -5,6 +6,11 @@ export default function EmptyState({
     title = 'No requests found',
     message = 'The queue is empty.',
     action = null,
+}: {
+    icon?: ReactNode;
+    title?: string;
+    message?: string;
+    action?: ReactNode;
 }) {
     return (
         <div className="flex flex-col items-center justify-center p-12 bg-gray-50 rounded-lg">

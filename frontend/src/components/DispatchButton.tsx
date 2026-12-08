@@ -8,11 +8,17 @@ export default function DispatchButton({
     suggestedQuantity,
     maxQuantity,
     onSuccess,
+}: {
+    requestId: string;
+    resourceId: string;
+    suggestedQuantity?: number;
+    maxQuantity: number;
+    onSuccess?: () => void;
 }) {
     const [quantity, setQuantity] = useState(suggestedQuantity || 1);
     const [showConfirm, setShowConfirm] = useState(false);
     const [isDispatching, setIsDispatching] = useState(false);
-    const [dispatchError, setDispatchError] = useState(null);
+    const [dispatchError, setDispatchError] = useState<string | null>(null);
 
     const handleDispatch = async () => {
         // Guard against missing IDs (User instruction)
@@ -36,7 +42,7 @@ export default function DispatchButton({
             if (onSuccess) onSuccess();
         } catch (err) {
             console.error('Dispatch failed:', err);
-            setDispatchError(err.message || 'Dispatch failed');
+            setDispatchError((err as Error).message || 'Dispatch failed');
         } finally {
             setIsDispatching(false);
         }

@@ -4,17 +4,21 @@
  */
 
 // Singleton context
-let audioCtx = null;
+let audioCtx: AudioContext | null = null;
 
-const initAudio = () => {
+// Older Safari only has the prefixed constructor.
+type LegacyWindow = Window & { webkitAudioContext?: typeof AudioContext };
+
+const initAudio = (): AudioContext => {
     if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioCtx = new (window.AudioContext || (window as LegacyWindow).webkitAudioContext!)();
     }
+    return audioCtx;
 };
 
 export const playAlertSound = (type = 'default') => {
     try {
-        initAudio();
+        const audioCtx = initAudio();
 
         // Create oscillator
         const oscillator = audioCtx.createOscillator();

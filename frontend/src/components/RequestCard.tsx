@@ -6,6 +6,7 @@ import EntityPanel from './EntityPanel';
 import ResourceMatchCard from './ResourceMatchCard';
 import LoadingSpinner from './LoadingSpinner';
 import useStore from '../store/useStore';
+import type { EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
 import {
     ChevronDown,
     ChevronUp,
@@ -19,7 +20,7 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 
-export default function RequestCard({ request }) {
+export default function RequestCard({ request }: { request: QueueItem }) {
     const [showReasoning, setShowReasoning] = useState(false);
     const [showMatches, setShowMatches] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
@@ -29,8 +30,10 @@ export default function RequestCard({ request }) {
     const isLoadingMatches = loading.matches[request.id];
     const matchError = error.matches[request.id];
 
-    const extraction = request.extraction || {};
-    const urgency = request.urgency_analysis || {};
+    // Boundary until Phase 6: the queue item types these as dict; they hold the stored
+    // EntityExtraction and UrgencyAnalysis payloads.
+    const extraction = (request.extraction || {}) as Partial<EntityExtraction>;
+    const urgency = (request.urgency_analysis || {}) as Partial<UrgencyAnalysis>;
 
     const handleFindResources = () => {
         if (!showMatches) {

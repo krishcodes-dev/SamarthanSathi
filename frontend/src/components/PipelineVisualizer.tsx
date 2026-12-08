@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
     MessageSquare,
-    Zap,
     BrainCircuit,
     MapPin,
     Ambulance,
@@ -30,7 +29,7 @@ export default function PipelineVisualizer() {
             icon: MessageSquare,
             description: 'Raw unstructured text from WhatsApp/SMS',
             color: 'blue',
-            visual: (isActive) => (
+            visual: (isActive: boolean) => (
                 <div
                     className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-blue-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
                 >
@@ -52,7 +51,7 @@ export default function PipelineVisualizer() {
             icon: BrainCircuit,
             description: 'NER extraction & Urgency classification',
             color: 'purple',
-            visual: (isActive) => (
+            visual: (isActive: boolean) => (
                 <div
                     className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-purple-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
                 >
@@ -78,7 +77,7 @@ export default function PipelineVisualizer() {
             icon: MapPin,
             description: 'Nearest resource query (PostGIS/Haversine)',
             color: 'orange',
-            visual: (isActive) => (
+            visual: (isActive: boolean) => (
                 <div
                     className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-orange-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
                 >
@@ -98,7 +97,7 @@ export default function PipelineVisualizer() {
             icon: Ambulance,
             description: 'Resource allocated & notified',
             color: 'green',
-            visual: (isActive) => (
+            visual: (isActive: boolean) => (
                 <div
                     className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-green-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
                 >
@@ -142,10 +141,6 @@ export default function PipelineVisualizer() {
                     {steps.map((step, idx) => {
                         const isActive = idx === activeStep; // current step active
                         const isPast = idx < activeStep; // past steps remain highlighted? Optional visual choice.
-                        const isFuture = idx > activeStep;
-
-                        // We highlight the current step specifically
-                        const isHighlighted = idx <= activeStep && activeStep !== 4;
 
                         return (
                             <div

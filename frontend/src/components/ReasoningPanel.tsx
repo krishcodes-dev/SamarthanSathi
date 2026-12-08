@@ -1,6 +1,11 @@
 import { AlertTriangle } from 'lucide-react';
+import type { UrgencyAnalysis } from '../api/client';
 
-export default function ReasoningPanel({ urgencyAnalysis }) {
+export default function ReasoningPanel({
+    urgencyAnalysis,
+}: {
+    urgencyAnalysis?: Partial<UrgencyAnalysis> | null;
+}) {
     if (!urgencyAnalysis) {
         return (
             <div className="p-4  bg-gray-50 rounded text-gray-600">
@@ -9,7 +14,7 @@ export default function ReasoningPanel({ urgencyAnalysis }) {
         );
     }
 
-    const { score, level, reasoning, confidence, flags } = urgencyAnalysis;
+    const { score, reasoning, confidence, flags } = urgencyAnalysis;
 
     // Safely parse confidence and score
     const displayConfidence = confidence != null ? (confidence * 100).toFixed(0) : '—';

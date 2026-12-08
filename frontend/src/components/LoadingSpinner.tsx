@@ -1,4 +1,12 @@
-export default function LoadingSpinner({ size = 'md', text = 'Loading...' }) {
+type Size = 'sm' | 'md' | 'lg';
+
+export default function LoadingSpinner({
+    size = 'md',
+    text = 'Loading...',
+}: {
+    size?: Size;
+    text?: string;
+}) {
     const sizeClasses = {
         sm: 'w-4 h-4',
         md: 'w-8 h-8',

@@ -1,17 +1,17 @@
-import { useState } from 'react';
-import api from '../api/client';
+import { useState, type FormEvent } from 'react';
+import api, { type PreviewResponse } from '../api/client';
 import LoadingSpinner from './LoadingSpinner';
-import ConfirmationDialog from './ConfirmationDialog';
+import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
 import { Megaphone, CheckCircle, XCircle, Send } from 'lucide-react';
 
-export default function CreateRequestForm({ onSuccess }) {
+export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => void }) {
     const [message, setMessage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [previewData, setPreviewData] = useState(null); // Stores preview response
-    const [error, setError] = useState(null);
+    const [previewData, setPreviewData] = useState<PreviewResponse | null>(null); // Stores preview response
+    const [error, setError] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState('');
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
         setError(null);
@@ -25,7 +25,7 @@ export default function CreateRequestForm({ onSuccess }) {
             // Dialog will now appear due to previewData presence
         } catch (err) {
             console.error(err);
-            setError(err.message || 'Failed to process request');
+            setError((err as Error).message || 'Failed to process request');
             // If preview fails, we just show error, no dialog
         } finally {
             setIsSubmitting(false);
@@ -36,7 +36,7 @@ export default function CreateRequestForm({ onSuccess }) {
     const handleConfirm = async () => {
         try {
             // STEP 2: Submit Real Request
-            const request = await api.submitRequest(message, true, previewData.preview_id);
+            const request = await api.submitRequest(message, true, previewData!.preview_id);
 
             // STEP 3: Submit Positive Feedback (Audit)
             await api.submitUserFeedback({
@@ -59,10 +59,10 @@ export default function CreateRequestForm({ onSuccess }) {
     };
 
     // Callback for "No, Incorrect" (with corrections)
-    const handleCorrect = async (corrections) => {
+    const handleCorrect = async (corrections: Corrections) => {
         try {
             // STEP 2: Submit Real Request (Flagged as unconfirmed)
-            const request = await api.submitRequest(message, false, previewData.preview_id);
+            const request = await api.submitRequest(message, false, previewData!.preview_id);
 
             // STEP 3: Submit Negative Feedback (Training Data)
             await api.submitUserFeedback({
@@ -110,12 +110,17 @@ export default function CreateRequestForm({ onSuccess }) {
                     <h4 className="font-bold text-red-800 text-sm mb-2 flex items-center gap-2">
                         <XCircle size={16} /> Submission Failed
                     </h4>
-                    <p className="text-sm text-red-700 mb-2 font-medium">{error.message}</p>
+                    <p className="text-sm text-red-700 mb-2 font-medium">
+                        {/* @ts-expect-error 3.7: error is the message string, so error.message is undefined and the reason is never shown */}
+                        {error.message}
+                    </p>
 
                     {/* Structured errors */}
+                    {/* @ts-expect-error 3.7: error is a string; it has no details (and the 400 detail is now a string) */}
                     {error.details && error.details.reasons && (
                         <ul className="list-disc ml-5 text-xs text-red-600 space-y-1">
-                            {error.details.reasons.map((reason, idx) => (
+                            {/* @ts-expect-error 3.7: same, error is a string */}
+                            {error.details.reasons.map((reason: string, idx: number) => (
                                 <li key={idx}>{reason}</li>
                             ))}
                         </ul>
@@ -156,6 +161,7 @@ export default function CreateRequestForm({ onSuccess }) {
                     >
                         {isSubmitting ? (
                             <>
+                                {/* @ts-expect-error 3.7: LoadingSpinner has no color prop, so the spinner is never white */}
                                 <LoadingSpinner size="sm" color="text-white" />
                                 Analyzing...
                             </>

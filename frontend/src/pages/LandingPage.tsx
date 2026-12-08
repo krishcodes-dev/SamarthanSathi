@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Activity, MapPin, Radio, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowRight, Activity, Radio, ShieldCheck, Zap } from 'lucide-react';
 import PipelineVisualizer from '../components/PipelineVisualizer';
 
 export default function LandingPage() {

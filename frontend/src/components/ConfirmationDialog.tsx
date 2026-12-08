@@ -1,10 +1,21 @@
 import { useState } from 'react';
 import LoadingSpinner from './LoadingSpinner';
+import type { PreviewResponse } from '../api/client';
 import { Bot, Flame, MapPin, Zap, Check, X } from 'lucide-react';
 
-export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }) {
+export type Corrections = { need_type?: string; location?: string };
+
+export default function ConfirmationDialog({
+    requestData,
+    onConfirm,
+    onCorrect,
+}: {
+    requestData: PreviewResponse | null;
+    onConfirm: () => Promise<void>;
+    onCorrect: (corrections: Corrections) => Promise<void>;
+}) {
     const [showCorrection, setShowCorrection] = useState(false);
-    const [corrections, setCorrections] = useState({});
+    const [corrections, setCorrections] = useState<Corrections>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Defensive check
@@ -117,6 +128,7 @@ export default function ConfirmationDialog({ requestData, onConfirm, onCorrect }
                             className="flex-1 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition shadow-sm hover:shadow-md flex justify-center items-center gap-2"
                         >
                             {isSubmitting ? (
+                                // @ts-expect-error 3.7: LoadingSpinner has no color prop, so the spinner is never white
                                 <LoadingSpinner size="sm" color="text-white" />
                             ) : (
                                 <>
