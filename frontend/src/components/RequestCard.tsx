@@ -25,7 +25,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
     const [showMatches, setShowMatches] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
 
-    const { fetchMatches, resourceMatches, loading, error } = useStore();
+    const { fetchMatches, fetchQueue, resourceMatches, loading, error } = useStore();
     const matches = resourceMatches[request.id] || [];
     const isLoadingMatches = loading.matches[request.id];
     const matchError = error.matches[request.id];
@@ -227,6 +227,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                                     match={match}
                                     requestId={request.id}
                                     requestedQuantity={extraction.quantity}
+                                    onDispatch={() => fetchQueue()}
                                 />
                             ))}
                         </div>
