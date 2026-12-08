@@ -1,4 +1,5 @@
 """API v1 router."""
+
 from fastapi import APIRouter
 from app.api.routes.requests import router as requests_router
 from app.api.routes.health import router as health_router
@@ -10,6 +11,7 @@ api_router.include_router(preview_router)
 api_router.include_router(requests_router)
 api_router.include_router(feedback_router)
 api_router.include_router(health_router)
+
 
 @api_router.post("/requests/direct-check")
 def direct_check():

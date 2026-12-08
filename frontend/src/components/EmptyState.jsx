@@ -4,7 +4,7 @@ export default function EmptyState({
     icon = <Inbox size={48} className="text-gray-300" />,
     title = 'No requests found',
     message = 'The queue is empty.',
-    action = null
+    action = null,
 }) {
     return (
         <div className="flex flex-col items-center justify-center p-12 bg-gray-50 rounded-lg">

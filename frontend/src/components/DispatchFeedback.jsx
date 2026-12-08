@@ -21,7 +21,7 @@ export default function DispatchFeedback({ requestId, onComplete }) {
                 request_id: requestId,
                 extraction_rating: extractionRating || null,
                 matching_rating: matchingRating || null,
-                comment: comments
+                comment: comments,
             });
             // Silent success - don't block user
             console.log('Feedback submitted successfully');
@@ -43,13 +43,8 @@ export default function DispatchFeedback({ requestId, onComplete }) {
     return (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-4 animate-fade-in">
             <div className="flex justify-between items-start mb-2">
-                <h4 className="text-sm font-semibold text-blue-800">
-                    How was this match?
-                </h4>
-                <button
-                    onClick={handleSkip}
-                    className="text-gray-400 hover:text-gray-600 text-xs"
-                >
+                <h4 className="text-sm font-semibold text-blue-800">How was this match?</h4>
+                <button onClick={handleSkip} className="text-gray-400 hover:text-gray-600 text-xs">
                     ✕
                 </button>
             </div>

@@ -1,5 +1,6 @@
 import math
 
+
 def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """
     Calculate the great-circle distance between two points on Earth (in km).
@@ -23,8 +24,7 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
 
     a = (
         math.sin(delta_phi / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2)
-        * math.sin(delta_lambda / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
     )
 
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))

@@ -41,7 +41,7 @@ export default function CreateRequestForm({ onSuccess }) {
             // STEP 3: Submit Positive Feedback (Audit)
             await api.submitUserFeedback({
                 request_id: request.id,
-                is_correct: true
+                is_correct: true,
             });
 
             // Success State
@@ -68,7 +68,7 @@ export default function CreateRequestForm({ onSuccess }) {
             await api.submitUserFeedback({
                 request_id: request.id,
                 is_correct: false,
-                corrected_text: JSON.stringify(corrections)
+                corrected_text: JSON.stringify(corrections),
             });
 
             // Success State
@@ -133,8 +133,15 @@ export default function CreateRequestForm({ onSuccess }) {
                         disabled={isSubmitting}
                     />
                     <div className="flex justify-between mt-2 px-1">
-                        <span className={`text-xs font-medium ${message.length > 500 ? 'text-red-500' :
-                            message.length > 0 && message.length < 10 ? 'text-orange-500' : 'text-gray-400'}`}>
+                        <span
+                            className={`text-xs font-medium ${
+                                message.length > 500
+                                    ? 'text-red-500'
+                                    : message.length > 0 && message.length < 10
+                                      ? 'text-orange-500'
+                                      : 'text-gray-400'
+                            }`}
+                        >
                             {message.length} chars
                         </span>
                         <span className="text-xs text-gray-400">Min 10 chars</span>

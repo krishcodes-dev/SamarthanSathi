@@ -16,15 +16,15 @@ from app.utils.db_types import generate_uuid
 
 router = APIRouter(prefix="/feedback", tags=["Feedback"])
 
+
 @router.post(
     "/user",
     status_code=status.HTTP_201_CREATED,
     summary="Submit user confirmation/correction",
-    description="Captures feedback on extraction accuracy from the reporter."
+    description="Captures feedback on extraction accuracy from the reporter.",
 )
 async def submit_user_feedback(
-    feedback_data: UserFeedbackSubmit,
-    db: AsyncSession = Depends(get_db)
+    feedback_data: UserFeedbackSubmit, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, bool]:
     """
     Submit user feedback.
@@ -35,27 +35,27 @@ async def submit_user_feedback(
             id=generate_uuid(),
             request_id=str(feedback_data.request_id),
             is_correct=feedback_data.is_correct,
-            corrected_text=feedback_data.corrected_text
+            corrected_text=feedback_data.corrected_text,
         )
         db.add(entry)
         await db.commit()
         return {"success": True}
-        
+
     except Exception as e:
         await db.rollback()
         logger.error(f"Failed to save user feedback: {str(e)}")
         # Fail silent to frontend
         return {"success": False}
 
+
 @router.post(
     "/dispatcher",
     status_code=status.HTTP_201_CREATED,
     summary="Submit dispatcher performance ratings",
-    description="Captures detailed ratings on extraction and matching quality."
+    description="Captures detailed ratings on extraction and matching quality.",
 )
 async def submit_dispatcher_feedback(
-    feedback_data: DispatcherFeedbackSubmit,
-    db: AsyncSession = Depends(get_db)
+    feedback_data: DispatcherFeedbackSubmit, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, bool]:
     """
     Submit dispatcher feedback.
@@ -67,12 +67,12 @@ async def submit_dispatcher_feedback(
             request_id=str(feedback_data.request_id),
             extraction_rating=feedback_data.extraction_rating,
             matching_rating=feedback_data.matching_rating,
-            comment=feedback_data.comment
+            comment=feedback_data.comment,
         )
         db.add(entry)
         await db.commit()
         return {"success": True}
-        
+
     except Exception as e:
         await db.rollback()
         logger.error(f"Failed to save dispatcher feedback: {str(e)}")

@@ -1,6 +1,7 @@
 """
 FastAPI application entry point.
 """
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,32 +21,34 @@ async def lifespan(app: FastAPI):
     """
     # Startup
     print(f"🚀 Starting {settings.APP_NAME} in {settings.ENV} mode...")
-    
+
     # Validate SpaCy model loaded (fail fast if missing)
     from app.services.extraction import nlp
+
     if nlp is None:
         raise RuntimeError(
             "❌ SpaCy model 'en_core_web_md' not loaded!\n"
             "   Run: python -m spacy download en_core_web_md"
         )
     print("✅ SpaCy NLP model loaded")
-    
+
     # Initialize database
     await init_db()
     print("✅ Database initialized")
-    
+
     # Validate database connection
     from sqlalchemy import text
     from app.core.database import engine
+
     try:
         async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
         print("✅ Database connection verified")
     except Exception as e:
         raise RuntimeError(f"❌ Database connection failed: {e}")
-    
+
     yield
-    
+
     # Shutdown
     print("👋 Shutting down...")
     await engine.dispose()
@@ -77,8 +80,4 @@ app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 @app.get("/")
 async def root():
     """Root endpoint."""
-    return {
-        "message": f"Welcome to {settings.APP_NAME} API",
-        "docs": "/docs",
-        "health": "/health"
-    }
+    return {"message": f"Welcome to {settings.APP_NAME} API", "docs": "/docs", "health": "/health"}

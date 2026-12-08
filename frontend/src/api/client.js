@@ -5,8 +5,8 @@ const apiClient = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
     timeout: 10000,
     headers: {
-        'Content-Type': 'application/json'
-    }
+        'Content-Type': 'application/json',
+    },
 });
 
 // ===== REQUEST INTERCEPTOR =====
@@ -18,14 +18,16 @@ apiClient.interceptors.request.use(
     (error) => {
         console.error('[ERROR] Request error:', error);
         return Promise.reject(error);
-    }
+    },
 );
 
 // ===== RESPONSE INTERCEPTOR =====
 apiClient.interceptors.response.use(
     (response) => {
-        console.log(`[SUCCESS] ${response.config.method.toUpperCase()} ${response.config.url} → ${response.status}`);
-        return response.data;  // Return only data, not full response
+        console.log(
+            `[SUCCESS] ${response.config.method.toUpperCase()} ${response.config.url} → ${response.status}`,
+        );
+        return response.data; // Return only data, not full response
     },
     (error) => {
         // ===== UNIFIED ERROR HANDLING =====
@@ -34,7 +36,9 @@ apiClient.interceptors.response.use(
             // Server responded with error status
             const { status, data } = error.response;
 
-            console.error(`[ERROR] ${status} ${error.config.method.toUpperCase()} ${error.config.url}`);
+            console.error(
+                `[ERROR] ${status} ${error.config.method.toUpperCase()} ${error.config.url}`,
+            );
             console.error('Error data:', data);
 
             // Format error message
@@ -44,13 +48,12 @@ apiClient.interceptors.response.use(
             // Handle structured error responses (e.g. validation errors)
             if (typeof message === 'object') {
                 details = message;
-                message = message.error || "Validation Error";
+                message = message.error || 'Validation Error';
             }
 
             const err = new Error(message);
             err.details = details; // Attach structured details
             return Promise.reject(err);
-
         } else if (error.request) {
             // Request made but no response (network error, CORS, timeout)
             console.error('[ERROR] Network error:', error.message);
@@ -60,13 +63,12 @@ apiClient.interceptors.response.use(
             }
 
             return Promise.reject(new Error('Cannot reach server. Is the backend running?'));
-
         } else {
             // Something else went wrong
             console.error('[ERROR] Unknown error:', error.message);
             return Promise.reject(new Error(error.message));
         }
-    }
+    },
 );
 
 // ===== API METHODS =====
@@ -100,7 +102,7 @@ const api = {
     // Dispatch resource
     dispatchResource: async (requestId, resourceId, quantity) => {
         return apiClient.post(`/requests/${requestId}/dispatch/${resourceId}`, null, {
-            params: { quantity }
+            params: { quantity },
         });
     },
 
@@ -122,7 +124,7 @@ const api = {
     // Health check
     healthCheck: async () => {
         return apiClient.get('/health'); // Assuming health endpoint exists or we use root
-    }
+    },
 };
 
 export default api;

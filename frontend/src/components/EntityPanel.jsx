@@ -10,7 +10,7 @@ import {
     LifeBuoy,
     Phone,
     Users,
-    Package
+    Package,
 } from 'lucide-react';
 
 export default function EntityPanel({ extraction }) {
@@ -33,7 +33,7 @@ export default function EntityPanel({ extraction }) {
         quantity_confidence,
         contact,
         affected_count,
-        location_alternatives
+        location_alternatives,
     } = extraction;
 
     return (
@@ -71,11 +71,15 @@ export default function EntityPanel({ extraction }) {
                         </div>
                         <div className="space-y-2">
                             {location_alternatives.map((alt, idx) => (
-                                <div key={idx} className="flex justify-between items-center p-2 bg-white rounded border border-amber-100 hover:bg-amber-50 cursor-pointer transition-colors">
+                                <div
+                                    key={idx}
+                                    className="flex justify-between items-center p-2 bg-white rounded border border-amber-100 hover:bg-amber-50 cursor-pointer transition-colors"
+                                >
                                     <div>
                                         <div className="font-medium text-gray-800">{alt.value}</div>
                                         <div className="text-[10px] text-gray-500 font-mono">
-                                            {alt.lat?.toFixed(4)}°N, {alt.lng?.toFixed(4)}°E • {(alt.confidence * 100).toFixed(0)}%
+                                            {alt.lat?.toFixed(4)}°N, {alt.lng?.toFixed(4)}°E •{' '}
+                                            {(alt.confidence * 100).toFixed(0)}%
                                         </div>
                                     </div>
                                     <button
@@ -92,7 +96,7 @@ export default function EntityPanel({ extraction }) {
                         <div className="mt-2 pt-2 border-t border-amber-200">
                             <button
                                 onClick={() => {
-                                    const val = prompt("Enter manual location name:");
+                                    const val = prompt('Enter manual location name:');
                                     if (val) alert(`Location manually set to: ${val}`);
                                 }}
                                 className="w-full text-xs text-amber-800 hover:text-amber-900 font-medium py-1.5 dashed border border-amber-300 rounded hover:bg-amber-100 flex items-center justify-center gap-2"
@@ -160,9 +164,7 @@ export default function EntityPanel({ extraction }) {
                         <div className="text-xs font-bold text-indigo-400 mb-1 flex items-center gap-1">
                             <Package size={12} /> QUANTITY NEEDED
                         </div>
-                        <div className="text-gray-900 font-medium">
-                            {quantity}
-                        </div>
+                        <div className="text-gray-900 font-medium">{quantity}</div>
                         {quantity_confidence && (
                             <div className="text-xs text-gray-500 mt-1">
                                 Confidence: {(quantity_confidence * 100).toFixed(0)}%

@@ -9,7 +9,7 @@ export default function NotificationToast() {
 
     return (
         <div className="fixed top-24 right-6 z-50 flex flex-col gap-3 pointer-events-none">
-            {notifications.map(notif => (
+            {notifications.map((notif) => (
                 <ToastItem
                     key={notif.id}
                     notif={notif}
@@ -29,36 +29,36 @@ function ToastItem({ notif, onClose }) {
             bg: 'bg-white',
             border: 'border-l-4 border-l-green-500',
             text: 'text-gray-800',
-            iconColor: 'text-green-500'
+            iconColor: 'text-green-500',
         },
         error: {
             icon: AlertCircle,
             bg: 'bg-white',
             border: 'border-l-4 border-l-red-500',
             text: 'text-gray-800',
-            iconColor: 'text-red-500'
+            iconColor: 'text-red-500',
         },
         info: {
             icon: Info,
             bg: 'bg-white',
             border: 'border-l-4 border-l-blue-500',
             text: 'text-gray-800',
-            iconColor: 'text-blue-500'
-        }
+            iconColor: 'text-blue-500',
+        },
     };
 
     const style = config[notif.type] || config.info;
     const Icon = style.icon;
 
     return (
-        <div className={`pointer-events-auto min-w-[320px] max-w-sm p-4 rounded-lg shadow-lg border border-gray-100 ${style.bg} ${style.border} flex items-start gap-3 animate-slide-in-right`}>
+        <div
+            className={`pointer-events-auto min-w-[320px] max-w-sm p-4 rounded-lg shadow-lg border border-gray-100 ${style.bg} ${style.border} flex items-start gap-3 animate-slide-in-right`}
+        >
             <div className={`mt-0.5 ${style.iconColor}`}>
                 <Icon size={20} />
             </div>
             <div className="flex-1">
-                <p className={`text-sm font-medium ${style.text}`}>
-                    {notif.message}
-                </p>
+                <p className={`text-sm font-medium ${style.text}`}>{notif.message}</p>
             </div>
             <button
                 onClick={onClose}

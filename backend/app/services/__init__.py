@@ -1,4 +1,5 @@
 """Business logic services package."""
+
 from app.services.validation import is_valid_crisis_request
 from app.services.extraction import extract_entities
 from app.services.location import resolve_location, LocationMatch
