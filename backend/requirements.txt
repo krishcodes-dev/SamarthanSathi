@@ -8,10 +8,12 @@ sqlalchemy==2.0.25
 psycopg2-binary==2.9.9
 alembic==1.13.1
 greenlet==3.0.3
-aiosqlite==0.19.0
+asyncpg==0.32.0
 
 # ===== NLP & TEXT PROCESSING =====
 spacy==3.7.4
+# Installed from a pinned wheel: `python -m spacy download` returns 404 for spaCy 3.7.4.
+en_core_web_md @ https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.7.1/en_core_web_md-3.7.1-py3-none-any.whl
 
 # ===== PHONE & TEXT UTILITIES =====
 phonenumbers==8.13.29
@@ -28,8 +30,3 @@ python-dotenv==1.0.1
 
 # ===== DATE/TIME =====
 python-dateutil==2.8.2
-
-# ===== TESTING =====
-pytest==7.4.4
-httpx==0.26.0
-pytest-asyncio==0.23.4

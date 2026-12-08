@@ -6,9 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Force reload for router fix
-from app.core.config import settings
-from app.core.database import init_db
+from app.core.config import get_settings
+from app.core.database import get_engine
 from app.api.health import router as health_router
 from app.api import api_router
 
@@ -28,20 +27,16 @@ async def lifespan(app: FastAPI):
     if nlp is None:
         raise RuntimeError(
             "❌ SpaCy model 'en_core_web_md' not loaded!\n"
-            "   Run: python -m spacy download en_core_web_md"
+            "   Run: pip install -r requirements.txt (it installs the model from a pinned wheel)"
         )
     print("✅ SpaCy NLP model loaded")
 
-    # Initialize database
-    await init_db()
-    print("✅ Database initialized")
-
+    # The schema is managed by Alembic (`make db-migrate`); nothing is created here.
     # Validate database connection
     from sqlalchemy import text
-    from app.core.database import engine
 
     try:
-        async with engine.begin() as conn:
+        async with get_engine().begin() as conn:
             await conn.execute(text("SELECT 1"))
         print("✅ Database connection verified")
     except Exception as e:
@@ -51,8 +46,11 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     print("👋 Shutting down...")
-    await engine.dispose()
+    await get_engine().dispose()
 
+
+# The ASGI entrypoint is the one module that reads settings at import: uvicorn needs a built app.
+settings = get_settings()
 
 # Create FastAPI application
 app = FastAPI(

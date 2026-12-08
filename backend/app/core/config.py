@@ -1,24 +1,33 @@
 """
 Application configuration using Pydantic Settings.
-Loads configuration from environment variables.
+
+Settings are built on first use through `get_settings()`, not at import time, so modules that
+import this one (models, services, tests) don't need DATABASE_URL until they touch the database.
 """
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/.env, resolved from this file so it doesn't depend on the working directory.
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    """Application settings loaded from environment variables and backend/.env."""
 
     # Application
     APP_NAME: str = "SamarthanSathi"
     ENV: Literal["development", "staging", "production"] = "development"
-    DEBUG: bool = True
+    # Off by default: debug mode returns tracebacks and echoes every SQL statement.
+    DEBUG: bool = False
 
-    # Database
+    # Database: postgresql+asyncpg://user[:password]@host:port/dbname
     DATABASE_URL: str
 
-    # CORS - Allow all common Vite dev server ports
+    # CORS - Allow all common Vite dev server ports. Set as a JSON list in the environment.
     CORS_ORIGINS: list[str] = [
         "http://localhost:5173",
         "http://localhost:5174",
@@ -32,9 +41,11 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", case_sensitive=True, extra="ignore"
+        env_file=ENV_FILE, env_file_encoding="utf-8", case_sensitive=True, extra="ignore"
     )
 
 
-# Global settings instance
-settings = Settings()
+@lru_cache
+def get_settings() -> Settings:
+    """Build settings once and reuse them. Tests can call `get_settings.cache_clear()`."""
+    return Settings()

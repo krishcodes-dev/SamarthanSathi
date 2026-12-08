@@ -95,12 +95,17 @@ async def submit_crisis_request(
     # 4. Calculate urgency
     urgency = calculate_urgency(raw_text, extraction)
 
-    # 5. Store in database
+    # 5. Store in database. The indexed columns copy values from the same objects as the JSON.
     crisis_request = CrisisRequest(
         id=uuid.uuid4(),
         raw_text=raw_text,
         extraction=extraction.model_dump(exclude_none=True),
         urgency_analysis=urgency.model_dump(exclude_none=True),
+        urgency_score=urgency.score,
+        urgency_level=urgency.level,
+        need_type=extraction.need_type,
+        latitude=extraction.latitude,
+        longitude=extraction.longitude,
         status=RequestStatus.NEW,
     )
 
@@ -148,34 +153,13 @@ async def get_crisis_queue(
             CrisisRequest.status.in_([RequestStatus.NEW, RequestStatus.IN_PROGRESS])
         )
 
-    # Sort by urgency score (database-agnostic approach)
-    # For production PostgreSQL: Use (urgency_analysis->>'score')::int
-    # For SQLite: Use json_extract(urgency_analysis, '$.score')
-    from sqlalchemy import func, cast, Integer
-
-    # Use JSON extraction that works across databases
-    try:
-        # Try PostgreSQL JSONB syntax first (production)
-        from sqlalchemy import text, desc
-
-        query = query.order_by(
-            desc(text("CAST(json_extract(urgency_analysis, '$.score') AS INTEGER)")),
-            CrisisRequest.created_at.asc(),
-        ).limit(limit)
-    except Exception:
-        # Fallback to Python sorting if database doesn't support JSON functions
-        query = query.limit(limit)
+    # Most urgent first; oldest first within the same score.
+    query = query.order_by(
+        CrisisRequest.urgency_score.desc(), CrisisRequest.created_at.asc()
+    ).limit(limit)
 
     result = await db.execute(query)
     requests = result.scalars().all()
-
-    # If we couldn't sort in SQL, sort in Python as fallback
-    if "json_extract" not in str(query):
-        requests = sorted(
-            requests,
-            key=lambda r: r.urgency_analysis.get("score", 0) if r.urgency_analysis else 0,
-            reverse=True,
-        )
 
     return [CrisisRequestQueueItem.model_validate(r) for r in requests]
 

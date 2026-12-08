@@ -12,7 +12,7 @@ PostgreSQL.
 **Mid-rebuild.** This started as a February 2026 hackathon prototype and is being rebuilt in phases
 (see [docs/gameplan.md](docs/gameplan.md)). Today:
 
-- It runs locally on SQLite. PostgreSQL support is the next phase.
+- It runs locally on PostgreSQL, with the schema managed by Alembic migrations.
 - Extraction and urgency scoring are rule-based (keywords, regex, spaCy NER and word vectors). Their
   accuracy hasn't been measured yet.
 - There is no authentication, no deployment and no automated test suite yet.
@@ -26,31 +26,24 @@ React 18, Vite, Zustand, Tailwind CSS.
 
 ## Run it locally
 
-Requires Python 3.11, Node 20+ and `make`.
+Requires Python 3.11, Node 20.19+ (`frontend/.nvmrc` pins 24), PostgreSQL and `make`.
+Without a local PostgreSQL, `docker compose up -d` starts one (see `docker-compose.yml`).
 
 ```bash
-make setup-backend     # creates backend/.venv, installs requirements and the spaCy model
+make setup-backend     # creates backend/.venv, installs requirements (incl. the spaCy model)
 make setup-frontend    # npm ci
-make dev-backend       # API on http://localhost:8000 (SQLite at backend/local.db)
-```
-
-The first boot creates the tables. In a second terminal, load the demo resources once:
-
-```bash
-cd backend && DATABASE_URL=sqlite+aiosqlite:///./local.db .venv/bin/python seed_resources.py
-```
-
-Then start the dashboard and open http://localhost:5173/dashboard:
-
-```bash
-make dev-frontend
+cp backend/.env.example backend/.env   # then set DATABASE_URL for your PostgreSQL
+make db-reset          # drop + create samarthansathi_dev/_test, migrate, seed 33 demo resources
+make dev-backend       # API on http://localhost:8000
+make dev-frontend      # dashboard on http://localhost:5173/dashboard
 ```
 
 Use "Simulate Request" to submit a message, then "Find Resources" and "Dispatch Resource" on a
 queue item. Locations outside the built-in landmark list are looked up on OpenStreetMap Nominatim,
 which needs network access.
 
-Other commands: `make format`, `make lint`, `make build-frontend`.
+Other commands: `make db-migrate`, `make db-seed` (safe to re-run), `make format`, `make lint`,
+`make build-frontend`.
 
 ## Docs
 

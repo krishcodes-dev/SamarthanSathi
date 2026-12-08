@@ -1,13 +1,23 @@
 """
 Database configuration and session management.
-Uses SQLAlchemy 2.0 async engine with PostgreSQL.
+Uses SQLAlchemy 2.0 async engine with PostgreSQL (asyncpg).
+
+The engine and session factory are created on first use, so importing models doesn't require a
+database URL. The schema is managed by Alembic migrations, not created at startup.
 """
 
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import DeclarativeBase
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
+from functools import lru_cache
 
-from app.core.config import settings
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase
+
+from app.core.config import get_settings
 
 
 # SQLAlchemy 2.0 declarative base
@@ -17,22 +27,26 @@ class Base(DeclarativeBase):
     pass
 
 
-# Create async engine
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DEBUG,  # Log SQL queries in debug mode
-    future=True,
-    pool_pre_ping=True,  # Verify connections before using them
-)
+@lru_cache
+def get_engine() -> AsyncEngine:
+    """Create the async engine once per process."""
+    settings = get_settings()
+    return create_async_engine(
+        settings.DATABASE_URL,
+        echo=settings.DEBUG,  # Log SQL queries in debug mode
+        pool_pre_ping=True,  # Verify connections before using them
+    )
 
-# Async session factory
-AsyncSessionLocal = async_sessionmaker(
-    engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-    autocommit=False,
-    autoflush=False,
-)
+
+@lru_cache
+def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
+    """Session factory bound to the shared engine."""
+    return async_sessionmaker(
+        get_engine(),
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autoflush=False,
+    )
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -44,7 +58,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         async def read_items(db: AsyncSession = Depends(get_db)):
             ...
     """
-    async with AsyncSessionLocal() as session:
+    async with get_sessionmaker()() as session:
         try:
             yield session
             # Only commit if no exception occurred
@@ -55,21 +69,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
-
-
-async def init_db() -> None:
-    """
-    Initialize database tables.
-    To be called on application startup.
-    """
-    async with engine.begin() as conn:
-        # Import all models here so they are registered with Base.metadata
-        from app.models import (
-            CrisisRequest,
-            Resource,
-            DispatchLog,
-            UserFeedback,
-            DispatcherFeedback,
-        )
-
-        await conn.run_sync(Base.metadata.create_all)

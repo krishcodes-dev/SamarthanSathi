@@ -8,8 +8,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    CHAR,
-    TypeDecorator,
+    CheckConstraint,
     DateTime,
     String,
     Integer,
@@ -18,52 +17,20 @@ from sqlalchemy import (
     Text,
     ForeignKey,
     Index,
-    UUID,
-    JSON,
 )
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
 
 
-# UUID type compatibility for SQLite and PostgreSQL
-class GUID(TypeDecorator):
-    """Platform-independent GUID type.
-
-    Uses PostgreSQL's UUID type, otherwise uses CHAR(36) for SQLite.
-    """
-
-    impl = CHAR
-    cache_ok = True
-
-    def load_dialect_impl(self, dialect):
-        if dialect.name == "postgresql":
-            return dialect.type_descriptor(UUID(as_uuid=True))
-        else:
-            return dialect.type_descriptor(CHAR(36))
-
-    def process_bind_param(self, value, dialect):
-        if value is None:
-            return value
-        elif dialect.name == "postgresql":
-            return str(value)
-        else:
-            if not isinstance(value, uuid.UUID):
-                return str(uuid.UUID(value))
-            else:
-                return str(value)
-
-    def process_result_value(self, value, dialect):
-        if value is None:
-            return value
-        else:
-            if not isinstance(value, uuid.UUID):
-                value = uuid.UUID(value)
-            return value
-
-
 # ===== ENUMS =====
+
+
+def enum_values(enum_cls: type[enum.Enum]) -> list[str]:
+    """Store enum values ("in_progress") in Postgres, not member names ("IN_PROGRESS")."""
+    return [member.value for member in enum_cls]
 
 
 class RequestStatus(str, enum.Enum):
@@ -111,7 +78,7 @@ class CrisisRequest(Base):
     __tablename__ = "crisis_requests"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Raw input
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -126,30 +93,41 @@ class CrisisRequest(Base):
 
     # AI-generated analysis (stored as JSONB)
     extraction: Mapped[Optional[dict]] = mapped_column(
-        JSON,
+        JSONB,
         nullable=True,
         comment="Entity extraction output: {need_type, location, quantity, contact, etc.}",
     )
 
     urgency_analysis: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Urgency scoring output: {score, level, reasoning, confidence}"
+        JSONB,
+        nullable=True,
+        comment="Urgency scoring output: {score, level, reasoning, confidence}",
     )
+
+    # Real columns for filtering and sorting (ADR 0003). They copy values that also appear in
+    # the JSON payloads above; submit writes both from the same objects.
+    urgency_score: Mapped[int] = mapped_column(Integer, nullable=False, comment="0-100")
+    urgency_level: Mapped[str] = mapped_column(
+        String(32), nullable=False, index=True, comment="e.g. 'U1 - Critical'"
+    )
+    need_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
+    latitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    longitude: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     # Feedback for training (User-in-the-loop)
     user_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
+        JSONB, nullable=True, comment="Requester feedback: {is_correct, corrections, comment}"
     )
 
     dispatcher_feedback: Mapped[Optional[dict]] = mapped_column(
-        JSON, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
+        JSONB, nullable=True, comment="Dispatcher ratings: {ratings, comment}"
     )
 
     # Status tracking
     status: Mapped[RequestStatus] = mapped_column(
-        Enum(RequestStatus, name="request_status_enum"),
+        Enum(RequestStatus, name="request_status_enum", values_callable=enum_values),
         default=RequestStatus.NEW,
         nullable=False,
-        index=True,  # Index for filtering by status
     )
 
     # Relationships
@@ -157,20 +135,34 @@ class CrisisRequest(Base):
         "DispatchLog", back_populates="request", cascade="all, delete-orphan"
     )
 
-    # Indexes for performance
     __table_args__ = (
-        # Composite index for urgency-based queries
-        Index(
-            "ix_crisis_requests_urgency_status",
-            "status",
-            # urgency_analysis->>'level' would be ideal but we'll query in Python
-        ),
-        # Index on created_at for time-based queries
         Index("ix_crisis_requests_created_at", "created_at"),
+        Index("ix_crisis_requests_location", "latitude", "longitude"),
     )
 
     def __repr__(self) -> str:
         return f"<CrisisRequest(id={self.id}, status={self.status.value})>"
+
+
+# Queue indexes (defined after the class so they can use column expressions). Their sort
+# directions match get_crisis_queue's ORDER BY urgency_score DESC, created_at ASC, so Postgres
+# reads rows in order and stops at LIMIT instead of sorting.
+# Filtered queue (?status_filter=...): equality on status, then the ORDER BY. Its leading column
+# also serves plain status filters, so status has no separate index.
+Index(
+    "ix_crisis_requests_queue",
+    CrisisRequest.status,
+    CrisisRequest.urgency_score.desc(),
+    CrisisRequest.created_at,
+)
+# Default queue (what the dashboard calls): status IN (NEW, IN_PROGRESS). A partial index over
+# just the active rows serves the ORDER BY directly, which an IN list on the composite can't.
+Index(
+    "ix_crisis_requests_queue_active",
+    CrisisRequest.urgency_score.desc(),
+    CrisisRequest.created_at,
+    postgresql_where=CrisisRequest.status.in_([RequestStatus.NEW, RequestStatus.IN_PROGRESS]),
+)
 
 
 class Resource(Base):
@@ -184,11 +176,11 @@ class Resource(Base):
     __tablename__ = "resources"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Resource metadata
     resource_type: Mapped[ResourceType] = mapped_column(
-        Enum(ResourceType, name="resource_type_enum"),
+        Enum(ResourceType, name="resource_type_enum", values_callable=enum_values),
         nullable=False,
         index=True,  # Index for filtering by type
     )
@@ -219,7 +211,7 @@ class Resource(Base):
 
     # Status
     availability_status: Mapped[AvailabilityStatus] = mapped_column(
-        Enum(AvailabilityStatus, name="availability_status_enum"),
+        Enum(AvailabilityStatus, name="availability_status_enum", values_callable=enum_values),
         default=AvailabilityStatus.AVAILABLE,
         nullable=False,
         index=True,  # Index for filtering by availability
@@ -245,6 +237,9 @@ class Resource(Base):
         Index("ix_resources_type_availability", "resource_type", "availability_status"),
         # Index for geospatial bounding box queries
         Index("ix_resources_location", "latitude", "longitude"),
+        CheckConstraint(
+            "quantity_available >= 0", name="ck_resources_quantity_available_non_negative"
+        ),
     )
 
     def __repr__(self) -> str:
@@ -262,18 +257,18 @@ class DispatchLog(Base):
     __tablename__ = "dispatch_logs"
 
     # Primary key
-    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
     # Foreign keys
     request_id: Mapped[uuid.UUID] = mapped_column(
-        GUID,
+        UUID(as_uuid=True),
         ForeignKey("crisis_requests.id", ondelete="CASCADE"),
         nullable=False,
         index=True,  # Index for request-based queries
     )
 
     resource_id: Mapped[uuid.UUID] = mapped_column(
-        GUID,
+        UUID(as_uuid=True),
         ForeignKey("resources.id", ondelete="CASCADE"),
         nullable=False,
         index=True,  # Index for resource-based queries
@@ -299,7 +294,12 @@ class DispatchLog(Base):
     resource: Mapped["Resource"] = relationship("Resource", back_populates="dispatch_logs")
 
     # Index for time-based audit queries
-    __table_args__ = (Index("ix_dispatch_logs_dispatched_at", "dispatched_at"),)
+    __table_args__ = (
+        Index("ix_dispatch_logs_dispatched_at", "dispatched_at"),
+        CheckConstraint(
+            "dispatched_quantity > 0", name="ck_dispatch_logs_dispatched_quantity_positive"
+        ),
+    )
 
     def __repr__(self) -> str:
         return f"<DispatchLog(id={self.id}, qty={self.dispatched_quantity})>"

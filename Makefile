@@ -1,14 +1,16 @@
-# Developer commands. Run from the repo root. Database targets arrive in Phase 1.
+# Developer commands. Run from the repo root.
 
 PYTHON ?= python3.11
 VENV := backend/.venv
 BIN := $(VENV)/bin
-# `spacy download en_core_web_md` returns 404 with spaCy 3.7.4, so install the pinned wheel.
-SPACY_MODEL_URL := https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.7.1/en_core_web_md-3.7.1-py3-none-any.whl
-# SQLite until Phase 1 moves the app to PostgreSQL. Path is relative to backend/.
-DATABASE_URL ?= sqlite+aiosqlite:///./local.db
+# PostgreSQL databases. createdb/dropdb use the usual libpq settings (PGHOST, PGUSER, PGPASSWORD...),
+# so they work with Homebrew Postgres as-is and with docker-compose via PGHOST=localhost PGUSER=postgres.
+# The app itself reads DATABASE_URL from backend/.env.
+DB_NAME ?= samarthansathi_dev
+TEST_DB_NAME ?= samarthansathi_test
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend \
+	db-create db-drop db-migrate db-seed db-reset
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -16,14 +18,13 @@ help:
 setup-backend:
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --upgrade pip
-	$(BIN)/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-	$(BIN)/pip install $(SPACY_MODEL_URL)
+	$(BIN)/pip install -r backend/requirements-dev.txt  # includes requirements.txt and the spaCy model
 
 setup-frontend:
 	cd frontend && npm ci
 
 dev-backend:
-	cd backend && DATABASE_URL='$(DATABASE_URL)' .venv/bin/uvicorn app.main:app --reload --port 8000
+	cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
 
 dev-frontend:
 	cd frontend && npm run dev
@@ -39,3 +40,23 @@ lint:
 
 build-frontend:
 	cd frontend && npm run build
+
+# Creates the dev and test databases if they don't exist yet.
+db-create:
+	@for db in $(DB_NAME) $(TEST_DB_NAME); do \
+		if psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = '$$db'" | grep -q 1; then \
+			echo "$$db already exists"; else createdb $$db && echo "created $$db"; fi; \
+	done
+
+# Drops the dev and test databases. Destroys their data.
+db-drop:
+	dropdb --if-exists $(DB_NAME)
+	dropdb --if-exists $(TEST_DB_NAME)
+
+db-migrate:
+	cd backend && .venv/bin/alembic upgrade head
+
+db-seed:
+	cd backend && .venv/bin/python seed_resources.py
+
+db-reset: db-drop db-create db-migrate db-seed
