@@ -10,8 +10,10 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
+/backend/lib/
+/backend/lib64/
 parts/
 sdist/
 var/
@@ -44,8 +46,6 @@ ENV/
 *.sqlite
 *.sqlite3
 test.db
-alembic/versions/*.py
-!alembic/versions/__init__.py
 
 # Logs
 *.log
@@ -61,7 +61,8 @@ htmlcov/
 # Jupyter Notebook
 .ipynb_checkpoints
 
-# mypy
+# Tool caches
+.ruff_cache/
 .mypy_cache/
 .dmypy.json
 dmypy.json
@@ -94,3 +95,6 @@ dist/
 
 # Brain artifacts (development docs)
 .gemini/
+
+# Local-only reports (audits, phase reports)
+.reports/
