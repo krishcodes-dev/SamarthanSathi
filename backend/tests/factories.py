@@ -58,12 +58,14 @@ def build_request(**overrides: Any) -> CrisisRequest:
 async def create_resource(session: AsyncSession, **overrides: Any) -> Resource:
     resource = build_resource(**overrides)
     session.add(resource)
-    await session.flush()
+    # Commit releases the SAVEPOINT only, so a route's rollback can't discard this row.
+    await session.commit()
     return resource
 
 
 async def create_request(session: AsyncSession, **overrides: Any) -> CrisisRequest:
     request = build_request(**overrides)
     session.add(request)
-    await session.flush()
+    # Commit releases the SAVEPOINT only, so a route's rollback can't discard this row.
+    await session.commit()
     return request
