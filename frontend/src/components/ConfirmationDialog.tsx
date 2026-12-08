@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import LoadingSpinner from './LoadingSpinner';
 import { levelCode, urgencyStyle } from '../utils/urgency';
 import type { PreviewResponse, ResourceType } from '../api/client';
 import { resourceTypeValues } from '../api/schema';
-import { Bot, Flame, MapPin, Zap, Check, X } from 'lucide-react';
+import { Bot, Flame, MapPin, Zap, Check, X, Loader2 } from 'lucide-react';
 
 export type Corrections = { need_type?: ResourceType; location?: string };
 
@@ -118,8 +117,7 @@ export default function ConfirmationDialog({
                             className="flex-1 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition shadow-sm hover:shadow-md flex justify-center items-center gap-2"
                         >
                             {isSubmitting ? (
-                                // @ts-expect-error 3.7: LoadingSpinner has no color prop, so the spinner is never white
-                                <LoadingSpinner size="sm" color="text-white" />
+                                <Loader2 size={18} className="animate-spin" />
                             ) : (
                                 <>
                                     <Check size={18} /> Correct

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { PreviewResponse } from '../api/client';
+import { apiClient, type PreviewResponse } from '../api/client';
 import { resourceTypeValues } from '../api/schema';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { REQUEST_ID } from '../test/data';
@@ -111,4 +111,14 @@ test('a failed submit closes the dialog and shows the backend detail', async () 
     ).toBeInTheDocument();
     expect(screen.queryByText('Needs Confirmation')).not.toBeInTheDocument();
     expect(alert).not.toHaveBeenCalled();
+});
+
+test('the button spinner is a small icon in the button colour, with no "Loading..." text', async () => {
+    apiClient.defaults.adapter = () => new Promise(() => {}); // the preview never answers
+    render(<CreateRequestForm />);
+    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await userEvent.click(screen.getByRole('button', { name: /Submit Report/ }));
+    const button = screen.getByRole('button', { name: /Analyzing/ });
+    expect(button.querySelector('svg.animate-spin')).not.toBeNull();
+    expect(button).not.toHaveTextContent('Loading...');
 });

@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import api, { type PreviewResponse, type SubmitCorrections } from '../api/client';
-import LoadingSpinner from './LoadingSpinner';
 import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
-import { Megaphone, CheckCircle, XCircle, Send } from 'lucide-react';
+import { Megaphone, CheckCircle, XCircle, Send, Loader2 } from 'lucide-react';
 
 // Only the fields the reporter filled in; nothing filled in means there's nothing to correct.
 function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrections | undefined {
@@ -147,8 +146,7 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
                     >
                         {isSubmitting ? (
                             <>
-                                {/* @ts-expect-error 3.7: LoadingSpinner has no color prop, so the spinner is never white */}
-                                <LoadingSpinner size="sm" color="text-white" />
+                                <Loader2 size={14} className="animate-spin" />
                                 Analyzing...
                             </>
                         ) : (
