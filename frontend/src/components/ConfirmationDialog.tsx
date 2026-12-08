@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import LoadingSpinner from './LoadingSpinner';
+import { levelCode, urgencyStyle } from '../utils/urgency';
 import type { PreviewResponse } from '../api/client';
 import { Bot, Flame, MapPin, Zap, Check, X } from 'lucide-react';
 
@@ -22,6 +23,7 @@ export default function ConfirmationDialog({
     if (!requestData || !requestData.extraction) return null;
 
     const { extraction, urgency_analysis } = requestData;
+    const urgency = urgencyStyle(urgency_analysis?.level);
 
     const handleConfirm = async () => {
         setIsSubmitting(true);
@@ -95,25 +97,12 @@ export default function ConfirmationDialog({
                             </div>
                             <div className="flex items-center gap-2">
                                 <span
-                                    className={`px-2 py-0.5 rounded text-sm font-bold
-                                    ${
-                                        urgency_analysis?.level === 'U1'
-                                            ? 'bg-red-100 text-red-800'
-                                            : urgency_analysis?.level === 'U2'
-                                              ? 'bg-orange-100 text-orange-800'
-                                              : 'bg-blue-100 text-blue-800'
-                                    }`}
+                                    className={`px-2 py-0.5 rounded text-sm font-bold ${urgency.bg} ${urgency.text}`}
                                 >
-                                    {urgency_analysis?.level || 'N/A'}
+                                    {levelCode(urgency_analysis?.level) || 'N/A'}
                                 </span>
                                 <span className="text-sm text-gray-600 uppercase font-medium">
-                                    (
-                                    {urgency_analysis?.level === 'U1'
-                                        ? 'Critical'
-                                        : urgency_analysis?.level === 'U2'
-                                          ? 'High'
-                                          : 'Medium'}
-                                    )
+                                    ({urgency.name})
                                 </span>
                             </div>
                         </div>
