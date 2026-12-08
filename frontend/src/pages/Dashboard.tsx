@@ -24,7 +24,7 @@ export default function Dashboard() {
             }
         };
         init();
-    }, []);
+    }, [checkBackendHealth, fetchQueue]); // store actions: stable, so this runs once
 
     return (
         <ErrorBoundary>

@@ -33,10 +33,10 @@ format:
 	$(BIN)/ruff format --config backend/pyproject.toml backend
 	cd frontend && npm run format
 
-# ruff check is a gate (also in pre-commit and CI); eslint only reports until its own gate lands.
+# Gates, also in pre-commit and CI: ruff check, eslint and the TypeScript check.
 lint:
 	$(BIN)/ruff check --config backend/pyproject.toml backend
-	-cd frontend && npm run lint
+	cd frontend && npm run lint && npm run typecheck
 
 # Runs against samarthansathi_test (create it with `make db-create`); the schema is migrated by the tests.
 test:
