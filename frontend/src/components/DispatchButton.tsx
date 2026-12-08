@@ -15,7 +15,8 @@ export default function DispatchButton({
     maxQuantity: number;
     onSuccess?: () => void;
 }) {
-    const [quantity, setQuantity] = useState(suggestedQuantity || 1);
+    // The request's quantity, or 1 if it has none, but never more than the resource has.
+    const [quantity, setQuantity] = useState(Math.min(suggestedQuantity || 1, maxQuantity));
     const [showConfirm, setShowConfirm] = useState(false);
     const [isDispatching, setIsDispatching] = useState(false);
     const [dispatchError, setDispatchError] = useState<string | null>(null);

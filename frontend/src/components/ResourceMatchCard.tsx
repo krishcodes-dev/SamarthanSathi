@@ -7,10 +7,12 @@ import type { ResourceMatch } from '../api/client';
 export default function ResourceMatchCard({
     match,
     requestId,
+    requestedQuantity,
     onDispatch,
 }: {
     match: ResourceMatch;
     requestId: string;
+    requestedQuantity?: number | null;
     onDispatch?: () => void;
 }) {
     const {
@@ -72,6 +74,7 @@ export default function ResourceMatchCard({
                     <DispatchButton
                         requestId={requestId}
                         resourceId={match.resource_id}
+                        suggestedQuantity={requestedQuantity ?? undefined}
                         maxQuantity={match.quantity_available}
                         onSuccess={() => {
                             setDispatchSuccess(true);

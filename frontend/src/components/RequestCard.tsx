@@ -222,7 +222,12 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     {matches.length > 0 && (
                         <div className="space-y-3">
                             {matches.map((match, idx) => (
-                                <ResourceMatchCard key={idx} match={match} requestId={request.id} />
+                                <ResourceMatchCard
+                                    key={idx}
+                                    match={match}
+                                    requestId={request.id}
+                                    requestedQuantity={extraction.quantity}
+                                />
                             ))}
                         </div>
                     )}
