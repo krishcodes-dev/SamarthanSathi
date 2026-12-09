@@ -1,0 +1,101 @@
+id,text,source,tags,is_request,need_type,other_needs,quantity,affected_count,location,urgency,notes
+dev-001,"Need 2 ambulances at Andheri Station, a bus hit three people near platform 1. Call 9876543210",claude-draft,english,yes,medical,,2,3,Andheri Station,U1,
+dev-002,"Building collapsed near Dharavi, at least 6 people trapped under the debris, need rescue team now",claude-draft,english,yes,rescue,,,6,Dharavi,U1,
+dev-003,We need 50 food packets for families staying at the school near Kurla West,claude-draft,english,yes,food,,50,,Kurla West,U3,
+dev-004,"Water tanker needed at Ghatkopar East, 200 people without drinking water since yesterday",claude-draft,english,yes,water,,1,200,Ghatkopar East,U3,a/an counts as 1
+dev-005,"Fire on the 3rd floor of a building in Colaba, smoke everywhere, an old couple is stuck inside",claude-draft,english,yes,rescue,,,2,Colaba,U1,
+dev-006,"Need 30 blankets for the night shelter at Dadar East, it is very cold and people are sleeping on the floor",claude-draft,english,yes,blankets,,30,,Dadar East,U3,
+dev-007,"Flood water entered our chawl in Sion, 15 families need a place to stay tonight",claude-draft,english,yes,shelter,,,,Sion,U3,"15 families, no head count; Sion area is not in the gazetteer (only Sion Hospital)"
+dev-008,Need a tempo to shift 25 people from Malad West to the relief camp,claude-draft,english,yes,transport,,1,25,Malad West,U3,
+dev-009,"My mother is diabetic and her insulin is finished, need insulin urgently in Powai",claude-draft,english,yes,medical,,,1,Powai,U2,
+dev-010,"Pregnant woman in labour at Versova, need ambulance to Cooper Hospital fast",claude-draft,english,yes,medical,,1,1,Versova,U1,"location is where she is, not the hospital she is going to"
+dev-011,"Road accident near Haji Ali, one man badly hurt and bleeding from the head",claude-draft,english,yes,medical,,,1,Haji Ali,U1,
+dev-012,Need drinking water for the people stranded at Mumbai Central,claude-draft,"english, vague-quantity",yes,water,,,,Mumbai Central,U3,
+dev-013,"Lots of people stuck on the Vikhroli Station foot bridge, water rising below, please send boats",claude-draft,"english, vague-quantity",yes,rescue,,,,Vikhroli Station,U1,
+dev-014,Some food and water needed near Juhu Beach for the fishermen whose boats were damaged,claude-draft,"english, multi-need, vague-quantity",yes,water,food,,,Juhu Beach,U3,
+dev-015,"Need 10 tents and 40 blankets near Mankhurd station, huts were washed away",claude-draft,"english, multi-need",yes,shelter,blankets,10,,Mankhurd station,U3,quantity is for the primary need (tents)
+dev-016,"Wall collapsed on a house in Kurla East, two kids injured, need ambulance and rescue team",claude-draft,"english, multi-need",yes,rescue,medical,,2,Kurla East,U1,asks for both; rescue comes first in the order
+dev-017,"Grandpa has been asleep since lunch and we can't wake him properly, his lips look a bit blue. Bandra West near the church",claude-draft,"english, understatement",yes,medical,,,1,Bandra West,U1,
+dev-018,Dadi has been feeling a little dizzy since the morning and now she cannot speak properly. Ghatkopar West,claude-draft,"english, understatement",yes,medical,,,1,Ghatkopar West,U1,stroke signs described mildly
+dev-019,"Small issue, water is at our waist inside the house in Kurla, my old father cannot walk. We'll manage I think",claude-draft,"english, understatement",yes,rescue,,,1,Kurla,U1,Kurla without East/West: free text
+dev-020,"Baby is very quiet since morning and feels very hot, not drinking milk. Malad East",claude-draft,"english, understatement",yes,medical,,,1,Malad East,U2,
+dev-021,"Not bleeding, but my ankle is swollen after a fall near Churchgate Station, need someone to look at it",claude-draft,"english, negation",yes,medical,,,1,Churchgate Station,U3,
+dev-022,"No one is injured, but we have had no food since last night. 12 people at the Byculla municipal school",claude-draft,"english, negation",yes,food,,12,12,Byculla,U3,per-person need: quantity = head-count
+dev-023,Fire is out now and nobody is trapped. Need 20 blankets for the families who lost their things in Govandi,claude-draft,"english, negation",yes,blankets,,20,,Govandi,U3,
+dev-024,Not urgent: our area near Mulund Station needs a water tanker by tomorrow,claude-draft,"english, negation",yes,water,,1,,Mulund Station,U4,
+dev-025,"Please help, not able to reach my brother, he was at Thane Station when the flood came",claude-draft,english,yes,rescue,,,1,Thane Station,U1,missing person counts as rescue
+dev-026,"Need help please, anyone?",claude-draft,"english, no-location, vague-quantity",yes,other,,,,none,U3,need not stated
+dev-027,Need 5 wheelchairs for the elderly at the relief camp,claude-draft,"english, no-location",yes,medical,,5,,none,U3,medical equipment
+dev-028,"We are 8 people stuck on the roof, water everywhere, please send a boat",claude-draft,"english, no-location",yes,rescue,,1,8,none,U1,
+dev-029,"Oxygen cylinder needed urgently, patient's level is dropping. Contact 98765 43210",claude-draft,"english, no-location",yes,medical,,1,1,none,U1,
+dev-030,Need sanitary pads and soap for 40 women in the camp,claude-draft,"english, no-location",yes,other,,,40,none,U3,
+dev-031,"Bhai jaldi ambulance bhejo, Dadar station ke paas accident hua hai, ek aadmi behosh hai",claude-draft,hinglish,yes,medical,,1,1,Dadar Station,U1,
+dev-032,"Kurla West mein pani bhar gaya hai, 20 logon ko khana chahiye",claude-draft,hinglish,yes,food,,20,20,Kurla West,U3,per-person need: quantity = head-count
+dev-033,"Ghar mein paani ghus gaya, hum log chhat pe phase hue hain, Malad West, 5 log hain",claude-draft,hinglish,yes,rescue,,,5,Malad West,U1,
+dev-034,"Peene ka paani khatam ho gaya hai, Dharavi mein 100 log hain, tanker bhejo please",claude-draft,hinglish,yes,water,,1,100,Dharavi,U3,
+dev-035,"Mere papa ko saans lene mein thodi takleef ho rahi hai, Ghatkopar East",claude-draft,"hinglish, understatement",yes,medical,,,1,Ghatkopar East,U1,"breathing trouble, said mildly"
+dev-036,"Bachao! Sakinaka mein building gir gayi, log andar phase hain",claude-draft,"hinglish, vague-quantity",yes,rescue,,,,Sakinaka,U1,
+dev-037,"Andheri East mein 30 kambal chahiye, bahut thand hai raat ko",claude-draft,hinglish,yes,blankets,,30,,Andheri East,U3,
+dev-038,"Hamare yahan khana aur dawai dono chahiye, Govandi station ke paas, bachche bimar hain",claude-draft,"hinglish, multi-need, vague-quantity",yes,medical,food,,,Govandi station,U2,medical first: the children are ill
+dev-039,"Koi zakhmi nahi hai, bas rehne ki jagah chahiye, 4 parivaar hain, Chembur",claude-draft,"hinglish, negation",yes,shelter,,,,Chembur,U3,"4 families, no head count"
+dev-040,"Aag lagi hai Bandra East ke slum mein, jaldi fire brigade bhejo",claude-draft,"hinglish, vague-quantity",yes,rescue,,,,Bandra East,U1,fire counts as rescue
+dev-041,Mausam kaisa rahega kal Mumbai mein? Baarish hogi kya?,claude-draft,"hinglish, non-request, no-location",no,,,,,none,U5,weather question; the whole city counts as no place
+dev-042,Thoda sa khana mil jayega kya? Hum Kandivali station pe hain,claude-draft,"hinglish, vague-quantity",yes,food,,,,Kandivali station,U3,
+dev-043,"Ek tempo chahiye saamaan aur 10 log shift karne ke liye, Vile Parle station se relief camp tak",claude-draft,hinglish,yes,transport,,1,10,Vile Parle Station,U3,pickup point
+dev-044,"Dadi so rahi hai subah se, uth nahi rahi, Santacruz East",claude-draft,"hinglish, understatement",yes,medical,,,1,Santacruz East,U1,"not waking up, said mildly"
+dev-045,"Khoon nahi beh raha, par haath mein bahut dard hai, shayad toot gaya. Goregaon station",claude-draft,"hinglish, negation",yes,medical,,,1,Goregaon Station,U2,
+dev-046,"Paani ki 50 bottle chahiye, Borivali Station ke bahar log khade hain",claude-draft,"hinglish, vague-quantity",yes,water,,50,,Borivali Station,U3,50 bottles; the people are not counted
+dev-047,Kya local train chal rahi hai aaj? Office jaana hai,claude-draft,"hinglish, non-request, no-location",no,,,,,none,U5,
+dev-048,"Bhai koi madad karo, sab kuch beh gaya, khana kapde kuch nahi hai, Mankhurd",claude-draft,"hinglish, multi-need, vague-quantity",yes,food,blankets,,,Mankhurd,U3,clothes go under blankets
+dev-049,"Lilavati Hospital ke paas ek ladka bijli ke taar se chipak gaya hai, jaldi aao",claude-draft,"hinglish, multi-need",yes,rescue,medical,,1,Lilavati Hospital,U1,boy stuck to a live wire
+dev-050,"Hum theek hain, bas pani thoda badh raha hai, Powai Lake ke paas, bachche ghabra rahe hain",claude-draft,"hinglish, understatement, vague-quantity",yes,rescue,,,,Powai Lake,U2,implied request to evacuate
+dev-051,"need ambulence urgnt at sion hospital gate, man colapsed on road",claude-draft,"english, typos",yes,medical,,1,1,Sion Hospital,U1,
+dev-052,pls hlp 3 ppl trappd in lift bldg near ghatkoper station power gone,claude-draft,"english, typos",yes,rescue,,,3,Ghatkopar Station,U1,
+dev-053,"watr needed for 40 famlies at wadala, no suply since 2 dys",claude-draft,"english, typos",yes,water,,,,Wadala,U3,"40 families, no head count"
+dev-054,fod pakets 100 requred at kurla stn relief camp,claude-draft,"english, typos",yes,food,,100,,Kurla Station,U3,
+dev-055,"bleding badly from leg, cut by glass, juhu tara road",claude-draft,"english, typos",yes,medical,,,1,Juhu,U1,Juhu Tara Road is in Juhu
+dev-056,"blankts nd dry clothes for kids, chembur camp, around 25 kids",claude-draft,"english, typos",yes,blankets,,25,25,Chembur,U3,per-person need: quantity = head-count
+dev-057,my dad isnt wakng up pls send docter mahim,claude-draft,"english, typos, understatement",yes,medical,,,1,Mahim,U1,
+dev-058,"tempo chahiye urgnt, 15 log ko kalina se shift karna hai",claude-draft,"hinglish, typos",yes,transport,,1,15,Kalina,U3,
+dev-059,"Need food, water and medicines for about 60 people at the Worli Koliwada community hall",claude-draft,"english, multi-need",yes,medical,"water, food",,60,Worli Koliwada,U2,
+dev-060,"Several injured after the wall fell at Nair Hospital compound, need doctors",claude-draft,"english, vague-quantity",yes,medical,,,,Nair Hospital,U1,
+dev-061,"A few old people need to be taken to the shelter from Parel, they can't walk through the water",claude-draft,"english, vague-quantity",yes,transport,,,,Parel,U2,"not trapped, so transport rather than rescue"
+dev-062,"Need some blankets near Rajawadi Hospital, patients waiting outside in the rain",claude-draft,"english, vague-quantity",yes,blankets,,,,Rajawadi Hospital,U3,
+dev-063,"Lots of families sleeping on the road near Siddhivinayak Temple after the fire, need tents",claude-draft,"english, vague-quantity",yes,shelter,,,,Siddhivinayak Temple,U3,
+dev-064,"Electric pole fell on the road in Bhandup, live wire in the water, nobody hurt yet",claude-draft,"english, negation",yes,other,,,,Bhandup,U1,"hazard, no need type fits"
+dev-065,"Tree fell on a car outside KEM Hospital, driver still inside and not responding",claude-draft,"english, multi-need",yes,rescue,medical,,1,KEM Hospital,U1,
+dev-066,Need medicines for fever and cough for 30 kids at Antop Hill municipal school,claude-draft,english,yes,medical,,,30,Antop Hill,U2,
+dev-067,"Can you send 2 boats to Malvani, the whole lane is under water and people are on the first floor",claude-draft,"english, vague-quantity",yes,rescue,,2,,Malvani,U2,
+dev-068,"Water entered the shops near Mahalaxmi Temple, need sandbags",claude-draft,"english, vague-quantity",yes,other,,,,Mahalaxmi Temple,U3,
+dev-069,Need a vehicle to bring 3 dialysis patients from Chandivali to Sion Hospital,claude-draft,english,yes,transport,,1,3,Chandivali,U2,pickup point; the request is the vehicle
+dev-070,"Gas leak smell in our building at Marine Drive, everyone is outside, not sure who to call",claude-draft,english,yes,rescue,,,,Marine Drive,U2,fire brigade job
+dev-071,Is it going to rain heavily in Mumbai tomorrow?,claude-draft,"english, non-request, no-location",no,,,,,none,U5,
+dev-072,Which hospitals near Andheri are open today?,claude-draft,"english, non-request",no,,,,,Andheri,U5,information request
+dev-073,"Thank you to the team who brought food to Dharavi yesterday, everyone is fine now",claude-draft,"english, non-request",no,,,,,Dharavi,U5,
+dev-074,"Forwarded: high tide warning at 4:30 pm today, avoid Marine Drive and Juhu Beach",claude-draft,"english, non-request",no,,,,,Marine Drive,U5,two places; the first is written
+dev-075,Where is the nearest relief camp to Kurla?,claude-draft,"english, non-request",no,,,,,Kurla,U5,information request
+dev-076,"Our society collected 200 food packets, where should we drop them?",claude-draft,"english, non-request, no-location",no,,,,,none,U5,"an offer of help, not a request"
+dev-077,"Help chahiye jaldi, mummy gir gayi aur uth nahi pa rahi",claude-draft,"hinglish, no-location",yes,medical,,,1,none,U2,
+dev-078,"Hum 10 log hain, 2 din se khana nahi mila",claude-draft,"hinglish, no-location",yes,food,,10,10,none,U3,per-person need: quantity = head-count
+dev-079,"Aag lagi hai, dhuan bahut hai, bachche andar hain!!",claude-draft,"hinglish, no-location, vague-quantity",yes,rescue,,,,none,U1,
+dev-080,"Need insulin and BP tablets, my grandfather's medicines got washed away. Not an emergency yet",claude-draft,"english, negation, no-location",yes,medical,,,1,none,U2,
+dev-082,"Urgent, 3 people are stuck inside a flooded basement near BKC, water is rising fast, send rescue team",krish,english,yes,rescue,,,3,BKC,U1,Basement flooding with explicit trapped people
+dev-083,We need 75 ready-to-eat meal packets for the families at the Bhandup relief camp,krish,english,yes,food,,75,,Bhandup,U3,Quantity refers to food packets
+dev-084,"My son is having seizures and is not responding properly, please send an ambulance to Vashi Naka, Chembur",krish,english,yes,medical,,1,1,Vashi Naka,U1,"Medical emergency, one patient"
+dev-085,"4 water tankers required at Mankhurd, several buildings have completely run out of water",krish,english,yes,water,,4,,Mankhurd,U3,"Quantity refers to tankers, not people"
+dev-086,"We have no electricity and my grandmother depends on an oxygen concentrator, need urgent medical assistance in Tilak Nagar",krish,english,yes,medical,,,1,Tilak Nagar,U1,Critical medical equipment dependency
+dev-087,"Bhai 25 log railway station ke bahar phase hue hain, unko safe jagah le jaane ke liye bus bhejo, Kurla",krish,hinglish,yes,transport,,1,25,Kurla,U3,Bus is requested; pickup location is Kurla
+dev-088,"Paani ghar ke andar aa raha hai, meri wife aur do bacche terrace pe hain, please boat bhejo, Kanjurmarg East",krish,hinglish,yes,rescue,,1,3,Kanjurmarg East,U1,Three people explicitly counted; boat is one
+dev-089,"Sirf dawa chahiye, 18 bachchon ko fever hai at the municipal school in Dharavi",krish,hinglish,yes,medical,,,18,Dharavi,U2,Medicines requested for 18 children
+dev-090,"Aap log please help karo, 60 logon ke liye khana aur 100 blankets chahiye, Nalasopara camp",krish,"hinglish, multi-need",yes,food,blankets,60,60,Nalasopara,U3,"Food is primary; quantity is people count, blankets quantity not represented separately"
+dev-091,"No ambulance needed, patient is stable now. But we urgently need 15 blankets at the shelter in Saki Naka",krish,"english, negation",yes,blankets,,15,,Saki Naka,U3,Negated ambulance request; actual blanket request remains valid
+dev-092,"The water has reached the second floor and people are waiting on their balconies near Airoli bridge, please arrange evacuation",krish,"english, vague-quantity",yes,rescue,,,,Airoli Bridge,U1,Implied rescue request; affected-person count unspecified
+dev-093,Need 2 vans to transport 12 elderly people from Ghatkopar West to the nearest relief centre,krish,english,yes,transport,,2,12,Ghatkopar West,U3,Two vehicles and twelve people; pickup location used
+dev-094,"meri mummy ko chest mein pressure feel ho raha hai aur paseena aa raha hai, please doctor bhejo, Vikhroli East",krish,"hinglish, understatement",yes,medical,,,1,Vikhroli East,U1,Possible cardiac symptoms described without explicit diagnosis
+dev-095,"500 sanitary pads aur 200 soap bars chahiye, 3 relief camps mein distribute karna hai, Mumbra",krish,"hinglish, multi-need",yes,other,,500,,Mumbra,U3,Hygiene supplies; primary quantity refers to sanitary pads
+dev-096,"There is a strong smell of chemicals after a tanker overturned near Chembur naka, people are coughing and need help",krish,"english, vague-quantity",yes,rescue,medical,,,Chembur Naka,U1,Hazardous incident and affected people; rescue is primary
+dev-097,My father fell down but he is not injured and can walk. We just need a wheelchair at Sion Hospital,krish,"english, negation",yes,medical,,1,1,Sion Hospital,U3,"Wheelchair request, not an ambulance or rescue request"
+dev-098,"bhai jaldi aao building mein aag lag gayi hai, 2nd floor pe aunty phasi hui hai, borivali west",krish,"hinglish, vague-quantity",yes,rescue,,,1,Borivali West,U1,Fire and trapped person; one affected person
+dev-099,Is anyone available to donate clothes? We have already arranged food and water for 35 families in the Trombay area,krish,"english, non-request",no,,,,,Trombay,U5,"Donation offer/information, not a request for assistance"
+dev-100,Kal BKC mein baarish kitni hogi? Flood warning aaya hai kya?,krish,"hinglish, non-request",no,,,,,BKC,U5,"Weather information question, not an emergency request"
+dev-101,"plz send 10 food pkt and 5 water tankers to sakinaka, around 80 ppl stuck in the camp",krish,"english, typos, multi-need",yes,food,water,10,80,Sakinaka,U3,Food primary; quantity is food packets; 80 affected people

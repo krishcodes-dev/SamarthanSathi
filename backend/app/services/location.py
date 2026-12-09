@@ -105,6 +105,11 @@ class LocationMatch:
         }
 
 
+# Below this a fuzzy match is a different place: at 0.5 "Wadala" matched "Dadar East" and "Mumbra"
+# matched "Mumbai Central"; one-letter typos ("ghatkoper station") score above 0.9.
+FUZZY_MIN_CONFIDENCE = 0.8
+
+
 def normalize_location(text: str) -> str:
     """
     Normalize location text for better matching.
@@ -130,7 +135,9 @@ def normalize_location(text: str) -> str:
 
 
 def resolve_location(
-    location_text: str, city_context: str | None = "Mumbai", min_confidence: float = 0.5
+    location_text: str,
+    city_context: str | None = "Mumbai",
+    min_confidence: float = FUZZY_MIN_CONFIDENCE,
 ) -> LocationMatch | None:
     """
     Resolve location text to geocoordinates using fuzzy matching.

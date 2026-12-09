@@ -15,9 +15,9 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/` and `/health`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
 | Pipeline | `services/pipeline.py → analyze_message`, `analyze_submission` | Validate, extract (location resolved once), score; submit then applies the reporter's corrections (`apply_corrections`: same resolver for a corrected place, urgency scored again; ADR 0017). Preview and submit run it in a worker thread (`run_in_threadpool`), so spaCy and Nominatim never block the event loop |
 | Validator | `services/validator.py` | Spam keywords, length 10–500, crisis-keyword check |
-| Extraction | `services/hybrid_extraction.py` → `extraction.py`, `semantic.py` | Need type (keyword counts, spaCy-vector fallback), quantity (regex), location (spaCy NER, regex fallback; extra candidates are flagged), phone (`phonenumbers`). One spaCy model (`extraction.nlp`), shared by `semantic.py` |
+| Extraction | `services/hybrid_extraction.py` → `extraction.py`, `intent.py` | Need type (whole-word keywords and negation-aware signs; place names and flood descriptions masked; primary by the labelling guide's order; `other` when none is named), non-requests flagged (`intent.py`), quantity (units of the main need, "a"/"an" = 1, the head-count for food, water and blankets, per the labelling guide), location (a gazetteer name anywhere in the message first; then Hinglish postpositions, prepositions, a sign-off and spaCy NER; extra candidates are flagged; fuzzy matches below 0.8 are rejected), phone (`phonenumbers`). One spaCy model (`extraction.nlp`, used for place names) |
 | Geocoding | `services/geocoding.py`, `services/location.py` | Fuzzy match against 50 hard-coded Mumbai landmarks; OSM Nominatim fallback behind `GEOCODING_EXTERNAL_ENABLED` (3 s timeout, at most 1 request/s via geopy's `RateLimiter`, `lru_cache` of 512 answers; failures aren't cached) |
-| Urgency scorer | `services/urgency.py` | Keyword and need-type points, people multiplier, bonuses → score 0–100 → U1–U5 |
+| Urgency scorer | `services/urgency.py` | Life-threatening and high-urgency keyword points, need-type points, two understatement bonuses → score 0–100; non-requests U5, every other request at least U3, at most U4 when the sender says it can wait → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
 | Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; served at `/health` only (the dashboard and the platform's probe both call it) |
@@ -120,7 +120,7 @@ erDiagram
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| NLP baseline not recorded yet (the dev set is being labelled; harness ready); substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
+| NLP scored on the dev set only (docs/nlp.md; 80 of 100 dev messages Claude-drafted, so likely optimistic); the frozen test-set score is pending; typos of more than one letter, and places outside the gazetteer get no coordinates offline | 4.5 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |

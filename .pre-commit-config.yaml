@@ -6,9 +6,12 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # Labelled eval data is kept byte for byte (its sha256 is recorded): no whitespace fixes.
       - id: end-of-file-fixer
+        exclude: ^backend/eval/data/
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        exclude: ^backend/eval/data/
       - id: check-yaml
       - id: check-added-large-files
 

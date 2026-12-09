@@ -85,6 +85,9 @@ def validate_crisis_message(text: str) -> tuple[bool, list[str]]:
         "accident",
         "mar",
         "dawakhana",
+        # Asking for something to be sent: "pls send docter" has no other indicator.
+        "send",
+        "bhejo",
     ]
 
     has_need_indicator = any(word in text.lower() for word in urgent_keywords)

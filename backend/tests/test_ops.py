@@ -10,7 +10,7 @@ import pytest
 
 from app.api.routes import preview
 from app.main import app
-from app.services import extraction, semantic
+from app.services import extraction
 from app.utils.logger import JsonFormatter, configure_logging
 from tests.factories import create_request, create_resource
 
@@ -76,12 +76,6 @@ def test_app_is_not_in_debug_mode():
 
 
 # ----- one spaCy model -----
-
-
-def test_semantic_fallback_uses_the_shared_model():
-    seeds = semantic._seed_docs()
-    assert seeds is not None
-    assert all(doc.vocab is extraction.nlp.vocab for doc in seeds.values())
 
 
 def test_spacy_is_loaded_in_one_place_only():

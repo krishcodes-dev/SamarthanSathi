@@ -30,6 +30,18 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 
 400 from preview and submit means the validator rejected the text; the reasons are joined into the
 message: `{"detail": "Invalid crisis message: Potential spam content detected; ..."}`.
+A message that asks for nothing (a question for information, weather or news chat, thanks, or an
+offer of help) is **not** refused: it is stored with `need_type` null, the extraction flag
+`not_a_request`, and urgency U5 (score 0), so it sorts last in the queue. A message with any
+danger sign it doesn't deny is never treated this way, however it is phrased; a need keyword makes
+an information question, thanks or offer a request only together with a request verb ("send",
+"need", "chahiye", "bhejo") (Phase 4.4).
+
+### Contract changes in Phase 4B
+
+| Route | Before | After |
+|---|---|---|
+| preview, submit | Questions, thanks and offers of help were scored like any request | 200 / 201; `extraction.flags` contains `not_a_request`, `need_type` is null, urgency U5 |
 
 ### Contract changes in Phase 3A
 

@@ -21,6 +21,9 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 
+// Set by the backend on a message that asks for nothing (app/services/intent.py).
+const NOT_A_REQUEST_FLAG = 'not_a_request';
+
 export default function RequestCard({ request }: { request: QueueItem }) {
     const [showReasoning, setShowReasoning] = useState(false);
     const [showMatches, setShowMatches] = useState(false);
@@ -75,14 +78,25 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     )}
 
                     {extraction.flags &&
-                        extraction.flags.map((flag, idx) => (
-                            <span
-                                key={idx}
-                                className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"
-                            >
-                                <AlertTriangle size={10} /> {flag.replace(/_/g, ' ')}
-                            </span>
-                        ))}
+                        extraction.flags.map((flag, idx) =>
+                            // Stored but asks for nothing (a question, thanks, an offer): a plain
+                            // label, not a warning. It scores U5 and sorts last.
+                            flag === NOT_A_REQUEST_FLAG ? (
+                                <span
+                                    key={idx}
+                                    className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md font-medium"
+                                >
+                                    not a request
+                                </span>
+                            ) : (
+                                <span
+                                    key={idx}
+                                    className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"
+                                >
+                                    <AlertTriangle size={10} /> {flag.replace(/_/g, ' ')}
+                                </span>
+                            ),
+                        )}
                 </div>
             )}
 

@@ -25,6 +25,7 @@ from dataclasses import asdict  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
+from app.services.intent import NON_REQUEST_FLAG  # noqa: E402
 from app.services.pipeline import InvalidMessage, analyze_message  # noqa: E402
 from eval.dataset import check_file, format_result  # noqa: E402
 from eval.metrics import Prediction, by_tag, summarize, to_markdown  # noqa: E402
@@ -48,6 +49,7 @@ def predict(text: str) -> Prediction:
         location=extraction.location,
         coordinates=(extraction.latitude, extraction.longitude) if has_coords else None,
         urgency=urgency.level.split()[0],
+        flagged_non_request=NON_REQUEST_FLAG in (extraction.flags or []),
     )
 
 

@@ -10,7 +10,7 @@ import pytest
 from eval import run
 from eval.dataset import COLUMNS, check_file, check_rows, parse_row
 
-DEV_CANDIDATES = Path(__file__).resolve().parents[1] / "eval" / "data" / "dev_candidates.csv"
+DEV_SET = Path(__file__).resolve().parents[1] / "eval" / "data" / "dev.csv"
 
 
 def _row(**cells: str) -> dict[str, str]:
@@ -125,10 +125,10 @@ def test_check_file_reads_a_bom(tmp_path: Path) -> None:
     assert result.errors == [] and len(result.examples) == 1
 
 
-def test_committed_candidates_have_no_errors() -> None:
-    result = check_file(DEV_CANDIDATES)
+def test_committed_dev_set_is_fully_labelled() -> None:
+    result = check_file(DEV_SET)
     assert result.errors == []
-    assert all(e.urgency is None for e in result.examples)  # Krish labels urgency
+    assert result.todo == {}
 
 
 def test_eval_refuses_blank_urgency(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

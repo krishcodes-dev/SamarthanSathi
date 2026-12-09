@@ -2,16 +2,17 @@
 Hybrid extraction orchestrator.
 
 Combines multiple extraction strategies with intelligent fallback:
-1. Rule-based keywords (fast, reliable for common terms)
-2. Semantic similarity (handles synonyms, novel terms)
-3. Hybrid geocoding (local cache + external API)
-4. Contextual validation (cross-checking)
+1. Rule-based keywords (need type, quantity, location text, contact)
+2. Hybrid geocoding (local cache + external API)
+3. Contextual validation (cross-checking)
+
+A spaCy word-vector fallback for the need type was removed in Phase 4.4: on the dev set it did no
+better than the labelling guide's rule (a request that names no need is `other`).
 """
 
 from app.schemas.crisis import EntityExtraction
 from app.services.extraction import extract_entities as extract_with_keywords
 from app.services.geocoding import resolve_location_hybrid
-from app.services.semantic import extract_need_type_semantic
 
 
 def extract_entities_hybrid(text: str) -> EntityExtraction:
@@ -20,9 +21,8 @@ def extract_entities_hybrid(text: str) -> EntityExtraction:
 
     Tiered approach:
     1. Start with rule-based keyword extraction (baseline)
-    2. Enhance with semantic similarity if confidence low
-    3. Use hybrid geocoding for locations
-    4. Cross-validate with contextual rules
+    2. Use hybrid geocoding for locations
+    3. Cross-validate with contextual rules
 
     Args:
         text: Raw crisis message text
@@ -34,18 +34,7 @@ def extract_entities_hybrid(text: str) -> EntityExtraction:
     # Your existing keyword-based extraction
     baseline = extract_with_keywords(text)
 
-    # === STRATEGY 2: Semantic Enhancement (Fallback for Low Confidence) ===
-    # If rule-based confidence is low, try semantic similarity
-    if baseline.need_type_confidence and baseline.need_type_confidence < 0.7:
-        semantic_result = extract_need_type_semantic(text)
-
-        if semantic_result and semantic_result["confidence"] > baseline.need_type_confidence:
-            # Semantic gave better result - use it!
-            baseline.need_type = semantic_result["need_type"]
-            baseline.need_type_confidence = semantic_result["confidence"]
-            # Note: extraction_methods would need to be added to EntityExtraction schema
-
-    # === STRATEGY 3: Hybrid Geocoding ===
+    # === STRATEGY 2: Hybrid Geocoding ===
     # Replace simple location extraction with hybrid resolver
     if baseline.location:
         location_result = resolve_location_hybrid(baseline.location)
@@ -63,7 +52,7 @@ def extract_entities_hybrid(text: str) -> EntityExtraction:
             if location_result.get("flags"):
                 baseline.flags = (baseline.flags or []) + location_result["flags"]
 
-    # === STRATEGY 4: Contextual Validation & Confidence ===
+    # === STRATEGY 3: Contextual Validation & Confidence ===
 
     # Calculate overall confidence
     confs = [
