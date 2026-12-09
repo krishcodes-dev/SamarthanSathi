@@ -72,6 +72,9 @@ The unchanged pipeline on the dev set (commit tagged `nlp-baseline`; metrics-onl
 | Urgency exact | 20% (20/100) |
 | Urgency within ±1 level | 38% (38/100) |
 | **Critical-miss rate** (gold U1/U2 → U4/U5) | **56% (28/50)** |
+| Emergency recall (gold U1/U2 → U1/U2) | 22% (11/50) |
+| U1 recall (gold U1 → U1) | 25% (9/36) |
+| Over-triage (gold U3–U5 → U1) | 10% (5/50) |
 
 Worst slices: understatement (critical misses 9/9, need type 0/9), Hinglish (critical misses
 12/16, need type 7/29), typos (need type 2/9, location 0/4).
@@ -103,6 +106,7 @@ reason in the code. Final metrics-only JSON: `backend/eval/metrics/dev-final.jso
 | 8. "chawl" is not a typo of "chawal" | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 31/35 | 86/90 | 77/100 | 94/100 | 0/50 |
 | 9. Transport: the pickup point is the location | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 77/100 | 94/100 | 0/50 |
 | 10. Urgency simplified after ablation | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 81/100 | 96/100 | 0/50 |
+| 11. 4B review: non-requests stored and flagged; never one if it names a need or danger sign | 80/90 | 0.89 | 7/7 / 7/10 | 55/55 | 32/35 | 86/90 | 78/100 | 93/100 | 0/50 |
 
 What each fix answers:
 
@@ -190,8 +194,50 @@ Every component left helps. The constants that remain are named in `urgency.py` 
 - Need type: 10/90 wrong. Typos the one-letter rule can't reach ("fod", "watr", "docter"), "a man
   collapsed" read as rescue rather than medical, "stuck in the camp" read as rescue, and words
   that are not the request ("boats were damaged").
+- Non-requests that name a need ("Thank you to the team who brought food…", an offer of food
+  packets, a question about donating clothes) are stored as U3 requests: the safety rule from the
+  4B review puts any need keyword ahead of the message's shape. Non-request recall 7/10.
 - Over-triage: "flood" alone is a life-threatening sign, so "flood water entered our chawl… need a
   place to stay" scores U1 (gold U3).
+
+### Emergency recall, U1 recall and over-triage (ADR 0020)
+
+The baseline was rescored from the `nlp-baseline` commit in a git worktree (same pipeline, current
+eval harness); both metrics JSONs carry these fields.
+
+| Metric | Dev baseline | Dev final |
+|---|---|---|
+| Emergency recall (gold U1/U2 → U1/U2) | 11/50 | 44/50 |
+| U1 recall (gold U1 → U1) | 9/36 | 29/36 |
+| Over-triage (gold U3–U5 → U1, lower is better) | 5/50 | 2/50 |
+
+Per tag (baseline → final):
+
+| Tag | Emergency recall | U1 recall | Over-triage |
+|---|---|---|---|
+| english | 8/34 → 28/34 | 8/25 → 19/25 | 4/34 → 1/34 |
+| hinglish | 3/16 → 16/16 | 1/11 → 10/11 | 1/16 → 1/16 |
+| typos | 0/4 → 3/4 | 0/4 → 3/4 | 0/5 → 0/5 |
+| multi-need | 3/5 → 5/5 | 1/3 → 3/3 | 0/6 → 0/6 |
+| vague-quantity | 3/12 → 11/12 | 2/8 → 6/8 | 1/9 → 0/9 |
+| no-location | 0/5 → 4/5 | 0/3 → 3/3 | 0/8 → 0/8 |
+| negation | 0/3 → 2/3 | 0/1 → 1/1 | 2/7 → 0/7 |
+| non-request | n/a | n/a | 1/10 → 0/10 |
+| understatement | 0/9 → 6/9 | 0/7 → 5/7 | n/a |
+
+## Guide clarifications after 4C
+
+Label questions raised in 4B. The dev labels and the labelling guide are unchanged; every score
+above uses Krish's values. To settle after the test-set scoring in 4C:
+
+| id | field | current value | question |
+|---|---|---|---|
+| dev-099 | is_request | no | "Is anyone available to donate clothes?…": an offer, or a request for clothes (blankets)? |
+| dev-098 | tags | includes `vague-quantity` | The message has no vague amount. Should the tag go? |
+| dev-088 | affected_count | 3 | "meri wife aur do bacche": does the sender count as a fourth person? |
+| dev-095 | other_needs, tags | empty, `multi-need` | Pads and soap are both `other`: is it multi-need, and if so what goes in other_needs? |
+| dev-082 | quantity | blank | "send rescue team": is a team a unit (quantity 1)? The guide's unit list doesn't say. |
+| dev-007 | urgency | U3 | Flood water inside a chawl, 15 families need a place to stay: the pipeline says U1 ("flood" is a life-threatening sign). Is a flood inside homes U1? |
 
 ## Final test-set score
 

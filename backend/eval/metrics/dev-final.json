@@ -46,14 +46,14 @@
       }
     },
     "non_request_precision": {
-      "hits": 10,
-      "n": 10,
+      "hits": 7,
+      "n": 7,
       "value": 1.0
     },
     "non_request_recall": {
-      "hits": 10,
+      "hits": 7,
       "n": 10,
-      "value": 1.0
+      "value": 0.7
     },
     "location_hit": {
       "hits": 55,
@@ -71,14 +71,14 @@
       "value": 0.9555555555555556
     },
     "urgency_exact": {
-      "hits": 81,
+      "hits": 78,
       "n": 100,
-      "value": 0.81
+      "value": 0.78
     },
     "urgency_within_one": {
-      "hits": 96,
+      "hits": 93,
       "n": 100,
-      "value": 0.96
+      "value": 0.93
     },
     "urgency_confusion": {
       "U1": {
@@ -100,13 +100,29 @@
         "U4": 1
       },
       "U5": {
-        "U5": 10
+        "U5": 7,
+        "U3": 3
       }
     },
     "critical_miss_rate": {
       "hits": 0,
       "n": 50,
       "value": 0.0
+    },
+    "emergency_recall": {
+      "hits": 44,
+      "n": 50,
+      "value": 0.88
+    },
+    "u1_recall": {
+      "hits": 29,
+      "n": 36,
+      "value": 0.8055555555555556
+    },
+    "over_triage": {
+      "hits": 2,
+      "n": 50,
+      "value": 0.04
     }
   },
   "by_tag": {
@@ -153,14 +169,14 @@
         }
       },
       "non_request_precision": {
-        "hits": 7,
-        "n": 7,
+        "hits": 4,
+        "n": 4,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 7,
+        "hits": 4,
         "n": 7,
-        "value": 1.0
+        "value": 0.5714285714285714
       },
       "location_hit": {
         "hits": 38,
@@ -178,14 +194,14 @@
         "value": 0.9508196721311475
       },
       "urgency_exact": {
-        "hits": 53,
+        "hits": 50,
         "n": 68,
-        "value": 0.7794117647058824
+        "value": 0.7352941176470589
       },
       "urgency_within_one": {
-        "hits": 65,
+        "hits": 62,
         "n": 68,
-        "value": 0.9558823529411765
+        "value": 0.9117647058823529
       },
       "urgency_confusion": {
         "U1": {
@@ -207,13 +223,29 @@
           "U4": 1
         },
         "U5": {
-          "U5": 7
+          "U5": 4,
+          "U3": 3
         }
       },
       "critical_miss_rate": {
         "hits": 0,
         "n": 34,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 28,
+        "n": 34,
+        "value": 0.8235294117647058
+      },
+      "u1_recall": {
+        "hits": 19,
+        "n": 25,
+        "value": 0.76
+      },
+      "over_triage": {
+        "hits": 1,
+        "n": 34,
+        "value": 0.029411764705882353
       }
     },
     "hinglish": {
@@ -308,6 +340,21 @@
         "hits": 0,
         "n": 16,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 16,
+        "n": 16,
+        "value": 1.0
+      },
+      "u1_recall": {
+        "hits": 10,
+        "n": 11,
+        "value": 0.9090909090909091
+      },
+      "over_triage": {
+        "hits": 1,
+        "n": 16,
+        "value": 0.0625
       }
     },
     "typos": {
@@ -390,6 +437,21 @@
         "hits": 0,
         "n": 4,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 3,
+        "n": 4,
+        "value": 0.75
+      },
+      "u1_recall": {
+        "hits": 3,
+        "n": 4,
+        "value": 0.75
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 5,
+        "value": 0.0
       }
     },
     "multi-need": {
@@ -471,6 +533,21 @@
       "critical_miss_rate": {
         "hits": 0,
         "n": 5,
+        "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 5,
+        "n": 5,
+        "value": 1.0
+      },
+      "u1_recall": {
+        "hits": 3,
+        "n": 3,
+        "value": 1.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 6,
         "value": 0.0
       }
     },
@@ -564,6 +641,21 @@
         "hits": 0,
         "n": 12,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 11,
+        "n": 12,
+        "value": 0.9166666666666666
+      },
+      "u1_recall": {
+        "hits": 6,
+        "n": 8,
+        "value": 0.75
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 9,
+        "value": 0.0
       }
     },
     "no-location": {
@@ -589,14 +681,14 @@
         }
       },
       "non_request_precision": {
-        "hits": 4,
-        "n": 4,
+        "hits": 3,
+        "n": 3,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 4,
+        "hits": 3,
         "n": 4,
-        "value": 1.0
+        "value": 0.75
       },
       "location_hit": {
         "hits": 9,
@@ -614,14 +706,14 @@
         "value": 1.0
       },
       "urgency_exact": {
-        "hits": 11,
+        "hits": 10,
         "n": 13,
-        "value": 0.8461538461538461
+        "value": 0.7692307692307693
       },
       "urgency_within_one": {
-        "hits": 13,
+        "hits": 12,
         "n": 13,
-        "value": 1.0
+        "value": 0.9230769230769231
       },
       "urgency_confusion": {
         "U3": {
@@ -631,7 +723,8 @@
           "U1": 3
         },
         "U5": {
-          "U5": 4
+          "U5": 3,
+          "U3": 1
         },
         "U2": {
           "U1": 1,
@@ -641,6 +734,21 @@
       "critical_miss_rate": {
         "hits": 0,
         "n": 5,
+        "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 4,
+        "n": 5,
+        "value": 0.8
+      },
+      "u1_recall": {
+        "hits": 3,
+        "n": 3,
+        "value": 1.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 8,
         "value": 0.0
       }
     },
@@ -727,6 +835,21 @@
         "hits": 0,
         "n": 3,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 2,
+        "n": 3,
+        "value": 0.6666666666666666
+      },
+      "u1_recall": {
+        "hits": 1,
+        "n": 1,
+        "value": 1.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 7,
+        "value": 0.0
       }
     },
     "non-request": {
@@ -739,14 +862,14 @@
       "need_type_macro_f1": null,
       "need_type_confusion": {},
       "non_request_precision": {
-        "hits": 10,
-        "n": 10,
+        "hits": 7,
+        "n": 7,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 10,
+        "hits": 7,
         "n": 10,
-        "value": 1.0
+        "value": 0.7
       },
       "location_hit": {
         "hits": 0,
@@ -764,24 +887,40 @@
         "value": null
       },
       "urgency_exact": {
-        "hits": 10,
+        "hits": 7,
         "n": 10,
-        "value": 1.0
+        "value": 0.7
       },
       "urgency_within_one": {
-        "hits": 10,
+        "hits": 7,
         "n": 10,
-        "value": 1.0
+        "value": 0.7
       },
       "urgency_confusion": {
         "U5": {
-          "U5": 10
+          "U5": 7,
+          "U3": 3
         }
       },
       "critical_miss_rate": {
         "hits": 0,
         "n": 0,
         "value": null
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 10,
+        "value": 0.0
       }
     },
     "understatement": {
@@ -851,6 +990,21 @@
         "hits": 0,
         "n": 9,
         "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 6,
+        "n": 9,
+        "value": 0.6666666666666666
+      },
+      "u1_recall": {
+        "hits": 5,
+        "n": 7,
+        "value": 0.7142857142857143
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 0,
+        "value": null
       }
     }
   }

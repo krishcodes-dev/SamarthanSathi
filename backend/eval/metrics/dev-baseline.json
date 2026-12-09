@@ -128,6 +128,21 @@
       "hits": 28,
       "n": 50,
       "value": 0.56
+    },
+    "emergency_recall": {
+      "hits": 11,
+      "n": 50,
+      "value": 0.22
+    },
+    "u1_recall": {
+      "hits": 9,
+      "n": 36,
+      "value": 0.25
+    },
+    "over_triage": {
+      "hits": 5,
+      "n": 50,
+      "value": 0.1
     }
   },
   "by_tag": {
@@ -250,6 +265,21 @@
         "hits": 16,
         "n": 34,
         "value": 0.47058823529411764
+      },
+      "emergency_recall": {
+        "hits": 8,
+        "n": 34,
+        "value": 0.23529411764705882
+      },
+      "u1_recall": {
+        "hits": 8,
+        "n": 25,
+        "value": 0.32
+      },
+      "over_triage": {
+        "hits": 4,
+        "n": 34,
+        "value": 0.11764705882352941
       }
     },
     "hinglish": {
@@ -355,6 +385,21 @@
         "hits": 12,
         "n": 16,
         "value": 0.75
+      },
+      "emergency_recall": {
+        "hits": 3,
+        "n": 16,
+        "value": 0.1875
+      },
+      "u1_recall": {
+        "hits": 1,
+        "n": 11,
+        "value": 0.09090909090909091
+      },
+      "over_triage": {
+        "hits": 1,
+        "n": 16,
+        "value": 0.0625
       }
     },
     "typos": {
@@ -436,6 +481,21 @@
         "hits": 3,
         "n": 4,
         "value": 0.75
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 4,
+        "value": 0.0
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 4,
+        "value": 0.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 5,
+        "value": 0.0
       }
     },
     "multi-need": {
@@ -521,6 +581,21 @@
       "critical_miss_rate": {
         "hits": 0,
         "n": 5,
+        "value": 0.0
+      },
+      "emergency_recall": {
+        "hits": 3,
+        "n": 5,
+        "value": 0.6
+      },
+      "u1_recall": {
+        "hits": 1,
+        "n": 3,
+        "value": 0.3333333333333333
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 6,
         "value": 0.0
       }
     },
@@ -621,6 +696,21 @@
         "hits": 9,
         "n": 12,
         "value": 0.75
+      },
+      "emergency_recall": {
+        "hits": 3,
+        "n": 12,
+        "value": 0.25
+      },
+      "u1_recall": {
+        "hits": 2,
+        "n": 8,
+        "value": 0.25
+      },
+      "over_triage": {
+        "hits": 1,
+        "n": 9,
+        "value": 0.1111111111111111
       }
     },
     "no-location": {
@@ -704,6 +794,21 @@
         "hits": 3,
         "n": 5,
         "value": 0.6
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 5,
+        "value": 0.0
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 3,
+        "value": 0.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 8,
+        "value": 0.0
       }
     },
     "negation": {
@@ -794,6 +899,21 @@
         "hits": 2,
         "n": 3,
         "value": 0.6666666666666666
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 3,
+        "value": 0.0
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 1,
+        "value": 0.0
+      },
+      "over_triage": {
+        "hits": 2,
+        "n": 7,
+        "value": 0.2857142857142857
       }
     },
     "non-request": {
@@ -852,6 +972,21 @@
         "hits": 0,
         "n": 0,
         "value": null
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "over_triage": {
+        "hits": 1,
+        "n": 10,
+        "value": 0.1
       }
     },
     "understatement": {
@@ -920,6 +1055,21 @@
         "hits": 9,
         "n": 9,
         "value": 1.0
+      },
+      "emergency_recall": {
+        "hits": 0,
+        "n": 9,
+        "value": 0.0
+      },
+      "u1_recall": {
+        "hits": 0,
+        "n": 7,
+        "value": 0.0
+      },
+      "over_triage": {
+        "hits": 0,
+        "n": 0,
+        "value": null
       }
     }
   }
