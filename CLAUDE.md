@@ -12,7 +12,8 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 **Current state (honest):** a February 2026 hackathon prototype, mid-rebuild.
 
 - It runs on **PostgreSQL only** (SQLite support was dropped in Phase 1).
-- The NLP is keyword rules, regex, spaCy NER and spaCy word vectors. Nothing is trained or measured.
+- The NLP is keyword rules, regex and spaCy NER, fixed against a labelled dev set (docs/nlp.md,
+  ADR 0019). Nothing is trained; the frozen test-set score is pending (Phase 4.5).
 - The schema comes from Alembic migrations. There is no auth. pytest runs in CI (GitHub Actions);
   known bugs are strict `xfail`s.
 - Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").

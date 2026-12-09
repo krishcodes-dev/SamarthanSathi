@@ -120,7 +120,7 @@ erDiagram
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| NLP baseline not recorded yet (the dev set is being labelled; harness ready); substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
+| NLP scored on the dev set only (docs/nlp.md; 80 of 100 dev messages Claude-drafted, so likely optimistic); the frozen test-set score is pending; typos of more than one letter, and places outside the gazetteer get no coordinates offline | 4.5 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |

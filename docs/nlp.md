@@ -82,7 +82,110 @@ postpositions or in lower case, and fuzzy matches to the wrong landmark.
 
 ## Fixes
 
-_Phase 4.4: each fix, the dev-set error it addresses, and the change in the numbers._
+Phase 4.4 (session 4B). One commit per fix, each with unit tests on sentences that are not in the
+dev set; the dev eval was re-run after each one. A fix was kept only if it helped without raising
+the critical-miss rate. No rule names a dev message, and every keyword or pattern has a one-line
+reason in the code. Final metrics-only JSON: `backend/eval/metrics/dev-final.json`.
+
+| Step | Need acc | Need F1 | Non-req P / R | Location hit | Location text | Quantity | Urgency exact | ±1 | Critical misses |
+|---|---|---|---|---|---|---|---|---|---|
+| Baseline (unchanged pipeline) | 37/90 | 0.42 | 0/1 / 0/10 | 44/55 | 10/35 | 62/90 | 20/100 | 38/100 | 28/50 |
+| 1. Urgency keywords: whole words, negation and past/forecast cues, more life-threatening signs (English, Hindi, Hinglish) | 37/90 | 0.42 | 0/1 / 0/10 | 44/55 | 10/35 | 62/90 | 35/100 | 61/100 | 8/50 |
+| 2. Non-requests detected and refused (U5) | 37/90 | 0.42 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 38/100 | 63/100 | 8/50 |
+| 3. Every request at least U3; at most U4 when the sender says it can wait | 37/90 | 0.42 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 71/100 | 89/100 | 0/50 |
+| 4. Need type by the guide: whole words, negation-aware signs, place names and flood water masked, guide order, `other`; semantic fallback dropped | 78/90 | 0.87 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 73/100 | 90/100 | 0/50 |
+| 5. One dropped letter tolerated in 6+ letter keywords | 79/90 | 0.86 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 77/100 | 94/100 | 0/50 |
+| 6. Location: gazetteer first, Hinglish postpositions, sign-offs, stricter fuzzy match | 79/90 | 0.86 | 10/10 / 10/10 | 55/55 | 31/35 | 62/90 | 77/100 | 94/100 | 0/50 |
+| 7. Quantity: units of the main need, "a" = 1, per-person head-count | 79/90 | 0.86 | 10/10 / 10/10 | 55/55 | 31/35 | 86/90 | 77/100 | 94/100 | 0/50 |
+| 8. "chawl" is not a typo of "chawal" | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 31/35 | 86/90 | 77/100 | 94/100 | 0/50 |
+| 9. Transport: the pickup point is the location | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 77/100 | 94/100 | 0/50 |
+| 10. Urgency simplified after ablation | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 81/100 | 96/100 | 0/50 |
+
+What each fix answers:
+
+1. **Urgency keywords** (`app/utils/text.py`, `urgency.py`). Every keyword list now matches whole
+   words only ("icu" no longer matches inside "difficult"). A danger the message denies ("nobody is
+   bleeding", "khoon nahi beh raha") or calls over or only forecast ("the fire is out", "flood
+   warning") scores nothing. The life-threatening list now covers unresponsiveness, breathing,
+   stroke and heart signs, live wires and fumes, rising water, and their Hindi and Hinglish
+   forms. Critical misses: 28 → 8.
+2. **Non-requests** (`app/services/intent.py`). A question, weather chat, thanks or an offer of
+   help, with no request verb and no danger sign, is flagged `not_a_request`, scores U5, and is
+   refused by the API with a 400 (docs/api.md).
+3. **Request floor.** The guide's U3 is "real hardship, help today", and the dev labels put every
+   request that doesn't say it can wait at U3 or above. A request now scores at least U3 and
+   drops to U4 only when the sender says it can wait ("not urgent", "by tomorrow") and nothing in
+   it is serious. Critical misses: 8 → 0.
+4. **Need type.** Resources ("food", "tanker") are never negated; signs ("injured", "trapped")
+   are. Place names ("Sion Hospital"), flood descriptions ("water rising", "pani bhar gaya"),
+   declined resources ("no ambulance needed") and an existing shelter ("at the shelter") are
+   masked first. With several needs the primary follows the guide's order (rescue › medical ›
+   water › food › shelter › blankets › transport › other), not keyword counts. A request that
+   names no need is `other`. The spaCy word-vector fallback was removed: once it only ran when no
+   keyword matched, it scored no better than `other` (77/90 either way) and was wrong on more
+   rows.
+5. **Typos.** A word that is a 6+ letter keyword with one letter dropped counts ("trappd",
+   "bleding", "colapsed"). Shorter words make real words ("tents" → "tens").
+6. **Location.** A gazetteer name anywhere in the message, in any case and with "stn" read as
+   "station", comes first. Otherwise the place is read before a Hinglish postposition ("Sakinaka
+   mein", "kalina se"), after an English preposition, or from a sign-off at the end, and
+   candidates that are verbs, need words or household words ("bhejo", "chest", "building") are
+   dropped. Fuzzy matches below 0.8 are rejected (at 0.5 "Wadala" matched "Dadar East").
+7. **Quantity**, by the guide: the main need's units ("4 water tankers"), a bare singular unit as
+   one ("tanker bhejo"), and for food, water and blankets the head-count when no units are given.
+8. **"chawl"** (a Mumbai tenement) was read as "chawal" (rice) by fix 5.
+9. **Transport pickup**: the guide's location for transport is where people are picked up.
+10. **Urgency simplified**, from the ablation below.
+
+### Urgency ablation
+
+Each component switched off alone, on the dev set, after fixes 1–9.
+
+| Component removed | Urgency exact | Within ±1 | Critical misses | Kept? |
+|---|---|---|---|---|
+| (none) | 77/100 | 94/100 | 0/50 | |
+| Life-threatening keywords | 53/100 | 80/100 | 0/50 | yes |
+| High-urgency keywords | 77/100 | 93/100 | 0/50 | yes (±1) |
+| Time-sensitive keywords | 76/100 | 94/100 | 0/50 | see round 2 |
+| Vulnerable-people keywords | 76/100 | 93/100 | 0/50 | see round 2 |
+| Emotional keywords | **78/100** | 94/100 | 0/50 | no: removed |
+| Need-type base | 75/100 | 90/100 | 0/50 | yes |
+| Need-type base without confidence scaling | **81/100** | **96/100** | 0/50 | scaling removed |
+| Affected-count multiplier | 77/100 | 94/100 | 0/50 | no change: removed |
+| Understatement: short medical/rescue message | 75/100 | 93/100 | 0/50 | yes |
+| Understatement: counts without a plea | 77/100 | 94/100 | 0/50 | no change: removed |
+| Understatement: calm medical/rescue report with a place | 76/100 | 94/100 | 0/50 | yes |
+| Request floor (U3) | 44/100 | 68/100 | 5/50 | yes |
+| Can-wait cap (U4) | 76/100 | 94/100 | 0/50 | yes |
+
+Round 2, on the scorer without the removed parts: time-sensitive and vulnerable keywords no longer
+changed any level (81/100 and 96/100 with or without them), so they were removed too. Round 3, the
+final scorer:
+
+| Component removed | Urgency exact | Within ±1 | Critical misses |
+|---|---|---|---|
+| (none) | 81/100 | 96/100 | 0/50 |
+| - life-threatening | 59/100 | 91/100 | 0/50 |
+| - high-urgency | 80/100 | 94/100 | 0/50 |
+| - need-type base | 76/100 | 91/100 | 0/50 |
+| - short critical bonus | 76/100 | 93/100 | 0/50 |
+| - calm report bonus | 77/100 | 94/100 | 0/50 |
+| - both bonuses | 76/100 | 93/100 | 0/50 |
+| - request floor | 49/100 | 77/100 | 5/50 |
+| - can-wait cap | 80/100 | 96/100 | 0/50 |
+
+Every component left helps. The constants that remain are named in `urgency.py` with a reason.
+
+### What is still wrong on dev
+
+- **No critical misses.** Six emergencies are still one level low: two U1 scored U3 ("water is at
+  our waist… my old father cannot walk", "my dad isnt wakng up": the second has a two-letter
+  typo), four U2 scored U3.
+- Need type: 10/90 wrong. Typos the one-letter rule can't reach ("fod", "watr", "docter"), "a man
+  collapsed" read as rescue rather than medical, "stuck in the camp" read as rescue, and words
+  that are not the request ("boats were damaged").
+- Over-triage: "flood" alone is a life-threatening sign, so "flood water entered our chawl… need a
+  place to stay" scores U1 (gold U3).
 
 ## Final test-set score
 
@@ -100,5 +203,7 @@ _Phase 4.5: before/after on the frozen test set, with its sha256._
 - **`affected_count` and `other_needs` are labelled but not scored yet.**
 - **The labels are one person's judgement**, urgency especially. There is no second labeller to
   measure agreement.
-- **The dev candidates were drafted by Claude**, so they may be easier or more uniform than real
-  messages. The test set is human-written for this reason.
+- **80 of the 100 dev messages were drafted by Claude** (Krish wrote the other 20, with help from
+  Gemini). Drafted messages are likely easier and more uniform than real ones, and every fix was
+  tuned on them, so the dev scores above are probably higher than real-world ones. The
+  human-written test set (Phase 4.5) is the honest number.

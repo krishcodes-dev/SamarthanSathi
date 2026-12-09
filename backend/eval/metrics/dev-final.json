@@ -1,0 +1,857 @@
+{
+  "split": "dev",
+  "file": "dev.csv",
+  "sha256": "baa7b650b292da65be78bcc8fa90634a3c1e00ea0c6ae7a2e0e89fb215301378",
+  "all": {
+    "n": 100,
+    "need_type_accuracy": {
+      "hits": 80,
+      "n": 90,
+      "value": 0.8888888888888888
+    },
+    "need_type_macro_f1": 0.8877441442313425,
+    "need_type_confusion": {
+      "medical": {
+        "medical": 25,
+        "food": 1,
+        "rescue": 1,
+        "other": 1
+      },
+      "rescue": {
+        "rescue": 20,
+        "other": 2
+      },
+      "food": {
+        "food": 8,
+        "other": 1,
+        "rescue": 1
+      },
+      "water": {
+        "water": 6,
+        "rescue": 1,
+        "other": 1
+      },
+      "blankets": {
+        "blankets": 6
+      },
+      "shelter": {
+        "shelter": 4
+      },
+      "transport": {
+        "transport": 6,
+        "rescue": 1
+      },
+      "other": {
+        "other": 5
+      }
+    },
+    "non_request_precision": {
+      "hits": 10,
+      "n": 10,
+      "value": 1.0
+    },
+    "non_request_recall": {
+      "hits": 10,
+      "n": 10,
+      "value": 1.0
+    },
+    "location_hit": {
+      "hits": 55,
+      "n": 55,
+      "value": 1.0
+    },
+    "location_free_text_match": {
+      "hits": 32,
+      "n": 35,
+      "value": 0.9142857142857143
+    },
+    "quantity_exact": {
+      "hits": 86,
+      "n": 90,
+      "value": 0.9555555555555556
+    },
+    "urgency_exact": {
+      "hits": 81,
+      "n": 100,
+      "value": 0.81
+    },
+    "urgency_within_one": {
+      "hits": 96,
+      "n": 100,
+      "value": 0.96
+    },
+    "urgency_confusion": {
+      "U1": {
+        "U2": 5,
+        "U1": 29,
+        "U3": 2
+      },
+      "U3": {
+        "U3": 34,
+        "U1": 2,
+        "U2": 3
+      },
+      "U2": {
+        "U2": 7,
+        "U3": 4,
+        "U1": 3
+      },
+      "U4": {
+        "U4": 1
+      },
+      "U5": {
+        "U5": 10
+      }
+    },
+    "critical_miss_rate": {
+      "hits": 0,
+      "n": 50,
+      "value": 0.0
+    }
+  },
+  "by_tag": {
+    "english": {
+      "n": 68,
+      "need_type_accuracy": {
+        "hits": 53,
+        "n": 61,
+        "value": 0.8688524590163934
+      },
+      "need_type_macro_f1": 0.8648648648648648,
+      "need_type_confusion": {
+        "medical": {
+          "medical": 17,
+          "food": 1,
+          "rescue": 1,
+          "other": 1
+        },
+        "rescue": {
+          "rescue": 13,
+          "other": 1
+        },
+        "food": {
+          "food": 3,
+          "other": 1,
+          "rescue": 1
+        },
+        "water": {
+          "water": 4,
+          "rescue": 1,
+          "other": 1
+        },
+        "blankets": {
+          "blankets": 5
+        },
+        "shelter": {
+          "shelter": 3
+        },
+        "transport": {
+          "transport": 4
+        },
+        "other": {
+          "other": 4
+        }
+      },
+      "non_request_precision": {
+        "hits": 7,
+        "n": 7,
+        "value": 1.0
+      },
+      "non_request_recall": {
+        "hits": 7,
+        "n": 7,
+        "value": 1.0
+      },
+      "location_hit": {
+        "hits": 38,
+        "n": 38,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 21,
+        "n": 23,
+        "value": 0.9130434782608695
+      },
+      "quantity_exact": {
+        "hits": 58,
+        "n": 61,
+        "value": 0.9508196721311475
+      },
+      "urgency_exact": {
+        "hits": 53,
+        "n": 68,
+        "value": 0.7794117647058824
+      },
+      "urgency_within_one": {
+        "hits": 65,
+        "n": 68,
+        "value": 0.9558823529411765
+      },
+      "urgency_confusion": {
+        "U1": {
+          "U2": 4,
+          "U1": 19,
+          "U3": 2
+        },
+        "U3": {
+          "U3": 22,
+          "U1": 1,
+          "U2": 3
+        },
+        "U2": {
+          "U2": 4,
+          "U3": 4,
+          "U1": 1
+        },
+        "U4": {
+          "U4": 1
+        },
+        "U5": {
+          "U5": 7
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 34,
+        "value": 0.0
+      }
+    },
+    "hinglish": {
+      "n": 32,
+      "need_type_accuracy": {
+        "hits": 27,
+        "n": 29,
+        "value": 0.9310344827586207
+      },
+      "need_type_macro_f1": 0.9177083333333332,
+      "need_type_confusion": {
+        "medical": {
+          "medical": 8
+        },
+        "food": {
+          "food": 5
+        },
+        "rescue": {
+          "rescue": 7,
+          "other": 1
+        },
+        "water": {
+          "water": 2
+        },
+        "blankets": {
+          "blankets": 1
+        },
+        "shelter": {
+          "shelter": 1
+        },
+        "transport": {
+          "transport": 2,
+          "rescue": 1
+        },
+        "other": {
+          "other": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 3,
+        "n": 3,
+        "value": 1.0
+      },
+      "non_request_recall": {
+        "hits": 3,
+        "n": 3,
+        "value": 1.0
+      },
+      "location_hit": {
+        "hits": 17,
+        "n": 17,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 11,
+        "n": 12,
+        "value": 0.9166666666666666
+      },
+      "quantity_exact": {
+        "hits": 28,
+        "n": 29,
+        "value": 0.9655172413793104
+      },
+      "urgency_exact": {
+        "hits": 28,
+        "n": 32,
+        "value": 0.875
+      },
+      "urgency_within_one": {
+        "hits": 31,
+        "n": 32,
+        "value": 0.96875
+      },
+      "urgency_confusion": {
+        "U1": {
+          "U1": 10,
+          "U2": 1
+        },
+        "U3": {
+          "U3": 12,
+          "U1": 1
+        },
+        "U2": {
+          "U2": 3,
+          "U1": 2
+        },
+        "U5": {
+          "U5": 3
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 16,
+        "value": 0.0
+      }
+    },
+    "typos": {
+      "n": 9,
+      "need_type_accuracy": {
+        "hits": 4,
+        "n": 9,
+        "value": 0.4444444444444444
+      },
+      "need_type_macro_f1": 0.5,
+      "need_type_confusion": {
+        "medical": {
+          "rescue": 1,
+          "medical": 1,
+          "other": 1
+        },
+        "rescue": {
+          "rescue": 1
+        },
+        "water": {
+          "other": 1
+        },
+        "food": {
+          "other": 1,
+          "rescue": 1
+        },
+        "blankets": {
+          "blankets": 1
+        },
+        "transport": {
+          "transport": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "non_request_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_hit": {
+        "hits": 4,
+        "n": 4,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 3,
+        "n": 5,
+        "value": 0.6
+      },
+      "quantity_exact": {
+        "hits": 6,
+        "n": 9,
+        "value": 0.6666666666666666
+      },
+      "urgency_exact": {
+        "hits": 7,
+        "n": 9,
+        "value": 0.7777777777777778
+      },
+      "urgency_within_one": {
+        "hits": 8,
+        "n": 9,
+        "value": 0.8888888888888888
+      },
+      "urgency_confusion": {
+        "U1": {
+          "U1": 3,
+          "U3": 1
+        },
+        "U3": {
+          "U3": 4,
+          "U2": 1
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 4,
+        "value": 0.0
+      }
+    },
+    "multi-need": {
+      "n": 11,
+      "need_type_accuracy": {
+        "hits": 9,
+        "n": 11,
+        "value": 0.8181818181818182
+      },
+      "need_type_macro_f1": 0.7583333333333333,
+      "need_type_confusion": {
+        "water": {
+          "rescue": 1
+        },
+        "shelter": {
+          "shelter": 1
+        },
+        "rescue": {
+          "rescue": 3
+        },
+        "medical": {
+          "medical": 2
+        },
+        "food": {
+          "food": 2,
+          "rescue": 1
+        },
+        "other": {
+          "other": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "non_request_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_hit": {
+        "hits": 4,
+        "n": 4,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 6,
+        "n": 7,
+        "value": 0.8571428571428571
+      },
+      "quantity_exact": {
+        "hits": 10,
+        "n": 11,
+        "value": 0.9090909090909091
+      },
+      "urgency_exact": {
+        "hits": 9,
+        "n": 11,
+        "value": 0.8181818181818182
+      },
+      "urgency_within_one": {
+        "hits": 11,
+        "n": 11,
+        "value": 1.0
+      },
+      "urgency_confusion": {
+        "U3": {
+          "U2": 2,
+          "U3": 4
+        },
+        "U1": {
+          "U1": 3
+        },
+        "U2": {
+          "U2": 2
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 5,
+        "value": 0.0
+      }
+    },
+    "vague-quantity": {
+      "n": 21,
+      "need_type_accuracy": {
+        "hits": 19,
+        "n": 21,
+        "value": 0.9047619047619048
+      },
+      "need_type_macro_f1": 0.936111111111111,
+      "need_type_confusion": {
+        "water": {
+          "water": 2,
+          "rescue": 1
+        },
+        "rescue": {
+          "rescue": 8,
+          "other": 1
+        },
+        "other": {
+          "other": 2
+        },
+        "medical": {
+          "medical": 2
+        },
+        "food": {
+          "food": 2
+        },
+        "transport": {
+          "transport": 1
+        },
+        "blankets": {
+          "blankets": 1
+        },
+        "shelter": {
+          "shelter": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "non_request_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_hit": {
+        "hits": 12,
+        "n": 12,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 9,
+        "n": 9,
+        "value": 1.0
+      },
+      "quantity_exact": {
+        "hits": 21,
+        "n": 21,
+        "value": 1.0
+      },
+      "urgency_exact": {
+        "hits": 15,
+        "n": 21,
+        "value": 0.7142857142857143
+      },
+      "urgency_within_one": {
+        "hits": 21,
+        "n": 21,
+        "value": 1.0
+      },
+      "urgency_confusion": {
+        "U3": {
+          "U3": 8,
+          "U2": 1
+        },
+        "U1": {
+          "U1": 6,
+          "U2": 2
+        },
+        "U2": {
+          "U2": 1,
+          "U1": 2,
+          "U3": 1
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 12,
+        "value": 0.0
+      }
+    },
+    "no-location": {
+      "n": 13,
+      "need_type_accuracy": {
+        "hits": 9,
+        "n": 9,
+        "value": 1.0
+      },
+      "need_type_macro_f1": 1.0,
+      "need_type_confusion": {
+        "other": {
+          "other": 2
+        },
+        "medical": {
+          "medical": 4
+        },
+        "rescue": {
+          "rescue": 2
+        },
+        "food": {
+          "food": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 4,
+        "n": 4,
+        "value": 1.0
+      },
+      "non_request_recall": {
+        "hits": 4,
+        "n": 4,
+        "value": 1.0
+      },
+      "location_hit": {
+        "hits": 9,
+        "n": 9,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "quantity_exact": {
+        "hits": 9,
+        "n": 9,
+        "value": 1.0
+      },
+      "urgency_exact": {
+        "hits": 11,
+        "n": 13,
+        "value": 0.8461538461538461
+      },
+      "urgency_within_one": {
+        "hits": 13,
+        "n": 13,
+        "value": 1.0
+      },
+      "urgency_confusion": {
+        "U3": {
+          "U3": 4
+        },
+        "U1": {
+          "U1": 3
+        },
+        "U5": {
+          "U5": 4
+        },
+        "U2": {
+          "U1": 1,
+          "U3": 1
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 5,
+        "value": 0.0
+      }
+    },
+    "negation": {
+      "n": 10,
+      "need_type_accuracy": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "need_type_macro_f1": 1.0,
+      "need_type_confusion": {
+        "medical": {
+          "medical": 4
+        },
+        "food": {
+          "food": 1
+        },
+        "blankets": {
+          "blankets": 2
+        },
+        "water": {
+          "water": 1
+        },
+        "shelter": {
+          "shelter": 1
+        },
+        "other": {
+          "other": 1
+        }
+      },
+      "non_request_precision": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "non_request_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_hit": {
+        "hits": 5,
+        "n": 5,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 5,
+        "n": 5,
+        "value": 1.0
+      },
+      "quantity_exact": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "urgency_exact": {
+        "hits": 8,
+        "n": 10,
+        "value": 0.8
+      },
+      "urgency_within_one": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "urgency_confusion": {
+        "U3": {
+          "U3": 5,
+          "U2": 1
+        },
+        "U4": {
+          "U4": 1
+        },
+        "U2": {
+          "U2": 1,
+          "U3": 1
+        },
+        "U1": {
+          "U1": 1
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 3,
+        "value": 0.0
+      }
+    },
+    "non-request": {
+      "n": 10,
+      "need_type_accuracy": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "need_type_macro_f1": null,
+      "need_type_confusion": {},
+      "non_request_precision": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "non_request_recall": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "location_hit": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_free_text_match": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "quantity_exact": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "urgency_exact": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "urgency_within_one": {
+        "hits": 10,
+        "n": 10,
+        "value": 1.0
+      },
+      "urgency_confusion": {
+        "U5": {
+          "U5": 10
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      }
+    },
+    "understatement": {
+      "n": 9,
+      "need_type_accuracy": {
+        "hits": 5,
+        "n": 9,
+        "value": 0.5555555555555556
+      },
+      "need_type_macro_f1": 0.4166666666666667,
+      "need_type_confusion": {
+        "medical": {
+          "medical": 5,
+          "food": 1,
+          "other": 1
+        },
+        "rescue": {
+          "other": 2
+        }
+      },
+      "non_request_precision": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "non_request_recall": {
+        "hits": 0,
+        "n": 0,
+        "value": null
+      },
+      "location_hit": {
+        "hits": 6,
+        "n": 6,
+        "value": 1.0
+      },
+      "location_free_text_match": {
+        "hits": 2,
+        "n": 3,
+        "value": 0.6666666666666666
+      },
+      "quantity_exact": {
+        "hits": 9,
+        "n": 9,
+        "value": 1.0
+      },
+      "urgency_exact": {
+        "hits": 5,
+        "n": 9,
+        "value": 0.5555555555555556
+      },
+      "urgency_within_one": {
+        "hits": 7,
+        "n": 9,
+        "value": 0.7777777777777778
+      },
+      "urgency_confusion": {
+        "U1": {
+          "U1": 5,
+          "U3": 2
+        },
+        "U2": {
+          "U3": 1,
+          "U1": 1
+        }
+      },
+      "critical_miss_rate": {
+        "hits": 0,
+        "n": 9,
+        "value": 0.0
+      }
+    }
+  }
+}
