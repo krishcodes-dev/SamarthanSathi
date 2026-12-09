@@ -14,7 +14,7 @@ from phonenumbers import NumberParseException
 from app.schemas.crisis import EntityExtraction
 from app.services.intent import NON_REQUEST_FLAG, is_non_request
 from app.services.location import MUMBAI_LANDMARKS
-from app.utils.text import find, normalize
+from app.utils.text import find, normalize, typo_forms
 
 logger = logging.getLogger(__name__)
 
@@ -245,12 +245,35 @@ def _need_text(text: str) -> str:
     return text
 
 
-# Quantity patterns for different contexts
+# Units of each need (guide: "the number of units to send"), as (singular, plural).
+UNITS = {
+    "medical": [("ambulance", "ambulances"), ("cylinder", "cylinders")]
+    + [("wheelchair", "wheelchairs"), ("stretcher", "stretchers")],
+    "water": [("tanker", "tankers"), ("bottle", "bottles")],
+    "food": [("packet", "packets"), ("pkt", "pkts"), ("kit", "kits"), ("plate", "plates")],
+    "shelter": [("tent", "tents"), ("tarpaulin", "tarpaulins")],
+    "rescue": [("boat", "boats")],
+    "transport": [("tempo", "tempos"), ("van", "vans"), ("bus", "buses")]
+    + [("vehicle", "vehicles"), ("truck", "trucks")],
+    "blankets": [("blanket", "blankets"), ("kambal", "kambal")],
+    "other": [("pad", "pads"), ("sandbag", "sandbags"), ("bar", "bars")],
+}
+# Guide: food, water and blankets are per person, so a head-count is their quantity.
+PER_PERSON_NEEDS = ("food", "water", "blankets")
+# Words for people a head-count is given in: "20 logon", "80 ppl", "25 kids".
+PEOPLE_WORDS = (
+    "people|persons|ppl|log|logon|logo|kids|children|bachche|bachchon|bacche|women|men|patients"
+)
+# Number words: "a"/"an" count as 1 (guide); "ek", "do", "teen" are Hindi.
+NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "ek": 1, "two": 2, "do": 2, "three": 3, "teen": 3}
+# Up to four digits: a longer number is a phone number, not a quantity.
+_NUMBER = r"(\d{1,4}|" + "|".join(NUMBER_WORDS) + r")"
+# "some", "a few", "lots of" make a count vague (guide: leave it blank).
+_VAGUE = r"(?!(?:few|lot|lots|couple|some|bit)\b)"
+# A head-count: "20 logon", "around 25 kids", "12 elderly people".
+HEAD_COUNT = re.compile(rf"\b(\d{{1,4}})\s+(?:[a-z]+\s+)?(?:{PEOPLE_WORDS})\b")
+# Kept for the people and injured counts behind affected_count.
 QUANTITY_PATTERNS = {
-    "explicit_count": [
-        r"\b(\d+)\s*(?:blankets?|bottles?|packets?|bags?|units?|doses?)",
-        r"(?:need|require|want)\s+(\d+)",
-    ],
     "people_count": [
         r"\b(\d+)\s*(?:people|persons|individuals|victims)",
     ],
@@ -261,6 +284,42 @@ QUANTITY_PATTERNS = {
         r"\b(\d+)\s*(?:injured|wounded|hurt|casualties)",
     ],
 }
+
+
+def _unit_forms(need: str | None) -> tuple[list[str], list[str]]:
+    """Every unit word of the need (all needs when None), and the singular ones."""
+    pairs = [pair for n, ps in UNITS.items() if need in (None, n) for pair in ps]
+    words = {w for pair in pairs for w in pair}
+    words |= {t for w in list(words) for t in typo_forms(w)}
+    return sorted(words, key=len, reverse=True), [one for one, _many in pairs]
+
+
+def _number(token: str) -> int:
+    return int(token) if token.isdigit() else NUMBER_WORDS[token]
+
+
+def resource_quantity(text: str, need: str | None) -> int | None:
+    """
+    Units to send for the need, by the labelling guide: a number before its unit ("4 water
+    tankers"), or after it ("packets 100"); a bare singular unit is one ("tanker bhejo"); for a
+    per-person need with no units, the head-count; else none.
+    """
+    text = normalize(text)
+    units, singulars = _unit_forms(need)
+    unit = "(?:" + "|".join(map(re.escape, units)) + ")"
+    before = re.search(rf"\b{_NUMBER}\s+{_VAGUE}(?:[a-z-]+\s+){{0,2}}?{unit}\b", text)
+    if before:
+        return _number(before.group(1))
+    after = re.search(rf"\b{unit}\s+(\d{{1,4}})\b", text)
+    if after:
+        return int(after.group(1))
+    if find(text, singulars, negatable=False):
+        return 1
+    if need in PER_PERSON_NEEDS:
+        heads = HEAD_COUNT.search(text)
+        return int(heads.group(1)) if heads else None
+    return None
+
 
 # Qualitative quantity indicators
 # Vague counts reported as affected_count text, in the order they are checked.
@@ -287,7 +346,7 @@ def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
     return primary, secondary, confidence
 
 
-def extract_quantities(text: str) -> dict:
+def extract_quantities(text: str, need: str | None = None) -> dict:
     """
     Extract quantities with context-aware parsing.
 
@@ -302,11 +361,7 @@ def extract_quantities(text: str) -> dict:
         "confidence": 0.0,
     }
 
-    # Extract explicit resource quantities
-    resource_quantities = []
-    for pattern in QUANTITY_PATTERNS["explicit_count"]:
-        matches = re.findall(pattern, text, re.IGNORECASE)
-        resource_quantities.extend([int(m) for m in matches])
+    resource = resource_quantity(text, need)
 
     # Extract people counts
     people_counts = []
@@ -337,9 +392,8 @@ def extract_quantities(text: str) -> dict:
                 result["affected_count"] = qualifier
                 result["confidence"] = 0.3
 
-    # Set resource quantity
-    if resource_quantities:
-        result["resource_quantity"] = max(resource_quantities)
+    if resource is not None:
+        result["resource_quantity"] = resource
         result["confidence"] = 0.9
     elif people_counts:
         # If only people count, use it as affected_count
@@ -475,7 +529,6 @@ def extract_entities(text: str) -> EntityExtraction:
     """
     # Extract each entity type
     primary_need, secondary_need, need_confidence = extract_need_types(text)
-    quantities = extract_quantities(text)
     location, location_confidence, location_alternatives = extract_location_spacy(text)
     phone = extract_phone(text)
 
@@ -490,6 +543,7 @@ def extract_entities(text: str) -> EntityExtraction:
     elif need_type is None:
         need_type = "other"  # guide: a request that doesn't say what is needed
         need_confidence = OTHER_NEED_CONFIDENCE
+    quantities = extract_quantities(text, need_type)
 
     return EntityExtraction(
         need_type=need_type,

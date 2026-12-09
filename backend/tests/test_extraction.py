@@ -8,7 +8,7 @@ phone number (if there is one) is found. Need-type and location labels come in P
 
 import pytest
 
-from app.services.extraction import extract_entities, extract_need_types
+from app.services.extraction import extract_entities, extract_need_types, resource_quantity
 from app.services.validator import validate_crisis_message
 
 # (message, phone number as extracted, or None if the message has none)
@@ -141,3 +141,23 @@ def test_location_rules(text: str, place: str) -> None:
 )
 def test_ordinary_words_are_not_places(text: str) -> None:
     assert extract_entities(text).location is None
+
+
+# Quantity rules from the labelling guide (Phase 4.4), on sentences that aren't in the dev set.
+@pytest.mark.parametrize(
+    ("text", "need", "quantity"),
+    [
+        ("Send 3 ambulances to the market fire", "medical", 3),
+        ("Need an oxygen cylinder at home", "medical", 1),  # "an" counts as 1
+        ("Ek tanker bhejo, 300 log hain", "water", 1),  # units win over the head-count
+        ("Khana chahiye, 45 logon ke liye", "food", 45),  # per-person need: the head-count
+        ("Need medicines, 15 people have fever", "medical", None),  # not per person
+        ("kambal 60 chahiye", "blankets", 60),  # number after the unit
+        ("Need 6 tents and 90 blankets", "shelter", 6),  # the main need's units only
+        ("Need a few blankets for the night", "blankets", None),  # vague
+        ("send 12 food packts to the camp", "food", 12),  # a dropped letter in the unit
+        ("Call 9820012345 for the tanker", "water", 1),  # a phone number is not a quantity
+    ],
+)
+def test_quantity_rules(text: str, need: str, quantity: int | None) -> None:
+    assert resource_quantity(text, need) == quantity

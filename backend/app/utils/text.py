@@ -77,12 +77,18 @@ def _pattern(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])")
 
 
+def typo_forms(phrase: str) -> set[str]:
+    """`phrase` with one letter dropped, the commonest SMS typo; none for short or multi-word."""
+    if " " in phrase or len(phrase) < TYPO_MIN_LENGTH:
+        return set()
+    return {phrase[:i] + phrase[i + 1 :] for i in range(len(phrase))}
+
+
 @cache
 def _typo_pattern(phrase: str) -> re.Pattern[str] | None:
-    """Whole words that are `phrase` with one letter dropped, the commonest SMS typo."""
-    if " " in phrase or len(phrase) < TYPO_MIN_LENGTH:
+    drops = typo_forms(phrase)
+    if not drops:
         return None
-    drops = {phrase[:i] + phrase[i + 1 :] for i in range(len(phrase))}
     return re.compile(r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, drops)) + r")(?![a-z0-9])")
 
 
