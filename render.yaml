@@ -26,6 +26,7 @@ services:
       # The dashboard's address, a JSON list.
       - key: CORS_ORIGINS
         value: '["https://samarthansathi.krishcodes.dev"]'
-      # Render's proxy appends the client address to X-Forwarded-For (ADR 0023).
+      # X-Forwarded-For arrives as [client-sent…, client, Cloudflare edge, Render load balancer]:
+      # the client is the 3rd entry from the right (measured, ADR 0023).
       - key: TRUSTED_PROXY_HOPS
-        value: "1"
+        value: "3"
