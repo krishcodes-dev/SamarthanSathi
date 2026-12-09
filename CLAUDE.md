@@ -13,7 +13,8 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 
 - It runs on **PostgreSQL only** (SQLite support was dropped in Phase 1).
 - The NLP is keyword rules, regex and spaCy NER, fixed against a labelled dev set (docs/nlp.md,
-  ADR 0019). Nothing is trained; the frozen test-set score is pending (Phase 4.5).
+  ADR 0019). Nothing is trained. It was scored once on the test set in Phase 4.5 and is now frozen
+  (see "The NLP test set").
 - The schema comes from Alembic migrations. There is no auth. pytest runs in CI (GitHub Actions);
   known bugs are strict `xfail`s.
 - Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").
@@ -34,7 +35,8 @@ backend/
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
   eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
-                           data/ holds the dev set; results/ is gitignored
+                           data/ holds dev.csv and test.csv (spent, never modify); metrics/ holds
+                           the committed metrics-only JSONs; results/ is gitignored
   tests/                   pytest: conftest.py (test DB, rollback per test, network blocked), factories,
                            unit, API and concurrency tests
 frontend/
@@ -100,9 +102,12 @@ value to hide a bug; mark known-wrong behaviour `xfail` with a reason instead.
 
 ## The NLP test set
 
-The frozen test set (gameplan 4.2) is written by humans only and lives outside the repo until Phase
-4.5. Never read, create, generate, open or guess any test-set file or message, unless the session
-prompt explicitly says "Phase 4.5 scoring". Work from the dev set only.
+The test set is committed at `backend/eval/data/test.csv` and is spent: it was scored once in
+Phase 4.5 (docs/nlp.md) and can't measure any later change. Never modify it, and never use it to
+tune or check a rule.
+
+The NLP rules are frozen. Any change to extraction, urgency, need type, location or quantity needs
+a new held-out set first (ADR 0021), written and sealed the way the Phase 4 test set was.
 
 ## Workflow rules (gameplan §5)
 

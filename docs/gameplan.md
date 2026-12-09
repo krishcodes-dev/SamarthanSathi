@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.7 · 2026-12-09 (test set sealed)
+> Version 1.8 · 2026-12-09 (after the Phase 4 review)
 
 ---
 
@@ -168,6 +168,8 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 
 **Test set fingerprint:** sha256 `39794bbe0a1231f464045906c12c9b68e0336adcd86770eabae58ca06644a582` · 50 messages · written and labelled by Krish · kept outside the repo, read-only. Any other hash means the file changed, and it must not be scored.
 
+**The test set is spent.** It was scored once in 4C and is now committed as `backend/eval/data/test.csv`. It can't measure any later NLP change. test-001…008 duplicate dev-001…008, so the headline numbers use the other 42 messages. The NLP rules are frozen until a new held-out set exists (ADR 0021).
+
 | Step | What |
 |---|---|
 | 4.1 | Labelling guide (`docs/nlp-labelling.md`): definitions of need types, quantity vs affected count, location, and a U1–U5 rubric with examples. |
@@ -185,7 +187,7 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 | 5.1 | A slim Dockerfile with the model baked in and a single uvicorn worker. Check that memory stays under 512 MB. Run `docker compose up` once to verify `docker-compose.yml`, which CI doesn't use. |
 | 5.2 | Deploy: Neon (migrate and seed), Render (health check on `/health`), Vercel (`VITE_API_BASE_URL`, SPA rewrite), and the subdomain. |
 | 5.3 | Demo safety until auth exists: rate limiting on writes, a scheduled demo-data reset (GitHub Actions cron), and a "public demo, resets nightly" banner. |
-| 5.4 | README: the problem, live link, GIF, architecture diagram, how it works, the measured NLP numbers, the concurrency test, setup steps and honest limitations. |
+| 5.4 | README: the problem, live link, GIF, architecture diagram, how it works, the measured NLP numbers (the 42 held-out messages, with the dev numbers and the limitations beside them), the concurrency test, setup steps and honest limitations. |
 | 5.5 | Resume bullets drafted from measured numbers only. Before they go on the resume, an interview-practice session in the review chat covers every bullet. |
 
 **Exit:** the live link works from a cold start, and every README link is checked.
@@ -247,6 +249,7 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 - SMS intake (D7).
 - Cities other than Mumbai. The gazetteer is designed so a city table can be added later.
 - Learning from feedback automatically. Corrections are stored and used as labelled data only.
+- An ML or LLM tier, until after v1 (ADR 0021): first a new held-out test set written by people who haven't seen the rules, then an offline experiment with an escalate-only LLM second opinion on urgency.
 - A native mobile app.
 - Payments.
 
@@ -352,6 +355,13 @@ flowchart LR
 | 2026-12-09 | Test set sealed: 50 messages written and labelled by Krish, sha256 `39794bbe…a582` | Section 6, Phase 4 |
 | 2026-12-09 | Phase 4 gets a third session: 4C scores the test set once, on the baseline commit and on the final commit | The test set stays unopened until every fix is done |
 | 2026-12-09 | Claude Code never edits Krish's labels; a label it disagrees with goes in the report as a question | The labels are the ground truth |
+| 2026-12-09 | Phase 4 reviewed and approved (4B, 4C) | Gameplan v1.8 |
+| 2026-12-09 | Non-requests are stored at U5 with a `not_a_request` flag, not refused; an undenied danger sign always makes a request; a need keyword does only with a request verb | Never drop an SOS; a wrong "not a request" is now cheap |
+| 2026-12-09 | Extra metrics: emergency recall, U1 recall, over-triage (ADR 0020) | The U3 request floor makes the critical-miss rate near zero by construction |
+| 2026-12-09 | Test results: on the 42 held-out messages, critical misses 21/30 → 2/30, emergency recall 5/30 → 18/30, U1 recall 2/20 → 6/20, need type 10/31 → 17/31 | Dev went much further (U1 recall 29/36): most of the dev gain was overfitting |
+| 2026-12-09 | Headline numbers use the 42 held-out messages, not all 50 | test-001…008 are copies of dev messages |
+| 2026-12-09 | The labelling guide stands: non-requests are U5, multi-need primaries follow the fixed order. The test labels that differ stay as scored and are listed as a limitation | The sealed labels can't change after scoring |
+| 2026-12-09 | NLP rules frozen; ML/LLM tier deferred until after v1 (ADR 0021 accepted with that timing) | Ship v1 first (D10); a fair experiment needs a new held-out set |
 
 ---
 
