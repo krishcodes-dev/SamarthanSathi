@@ -214,6 +214,7 @@ NEED_SIGNS = {
         "can't reach",  # can't contact someone who was in danger: a missing person
         "cannot reach",
         "unable to reach",
+        "not able to reach",
     ],
 }
 

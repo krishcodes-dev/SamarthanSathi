@@ -110,6 +110,7 @@ def test_keywords_match_whole_words_only() -> None:
         # Missing people are rescue.
         ("My neighbour has been missing since last night", "rescue", None),
         ("We are unable to reach grandma since the storm hit Uran", "rescue", None),
+        ("I am not able to reach my uncle in Karjat since morning", "rescue", None),
         ("Need a van for 6 elderly people going to their relatives", "transport", None),
     ],
 )
