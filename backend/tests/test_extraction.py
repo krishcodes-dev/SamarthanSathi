@@ -75,12 +75,11 @@ def test_two_location_candidates_do_not_crash() -> None:
 def test_extra_location_candidates_are_flagged_not_listed() -> None:
     # Unresolved candidates have no coordinates, so they don't belong in location_alternatives
     # (a list of resolved places); the flag tells the dispatcher to check.
-    extraction = extract_entities(
-        "The weather in Mumbai is lovely today, going to the beach at Juhu."
-    )
+    # Two places outside the gazetteer (Phase 4.4 looks for a gazetteer name first, and a message
+    # naming one has a single candidate).
+    extraction = extract_entities("Need 10 tents at Nahur Colony, or near Tembipada if full")
     assert extraction.location_alternatives is None
-    # Weather chat is also flagged as not a request (Phase 4.4).
-    assert extraction.flags == ["multiple_location_candidates", "not_a_request"]
+    assert extraction.flags == ["multiple_location_candidates"]
 
 
 def test_explicit_quantity_is_extracted() -> None:
@@ -119,3 +118,26 @@ def test_need_type_rules(text: str, need: str, secondary: str | None) -> None:
 
 def test_a_request_with_no_need_named_is_other() -> None:
     assert extract_entities("Please send whatever you can to Wadala").need_type == "other"
+
+
+# Location rules from Phase 4.4, on sentences that aren't in the dev set.
+@pytest.mark.parametrize(
+    ("text", "place"),
+    [
+        ("need 4 tents near kurla stn", "Kurla Station"),  # gazetteer, any case, SMS shorthand
+        ("Ambulance near Cooper Hospital, man fell at Juhu", "Cooper Hospital"),  # first named
+        ("Bhai Tembipada mein 30 log phase hain", "tembipada"),  # Hinglish postposition
+        ("Dawai chahiye, mere papa bimar hain, Nahur Village", "Nahur Village"),  # sign-off
+        ("send 5 tents to ambernath, 20 log hain", "ambernath"),  # lowercase SMS
+    ],
+)
+def test_location_rules(text: str, place: str) -> None:
+    assert extract_entities(text).location == place
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Hum 6 log hain, 3 din se paani nahi aaya", "Pain in the chest mein, doctor bhejo"],
+)
+def test_ordinary_words_are_not_places(text: str) -> None:
+    assert extract_entities(text).location is None

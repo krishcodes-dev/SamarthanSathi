@@ -377,62 +377,90 @@ def extract_phone(text: str) -> str | None:
     return None
 
 
+# A gazetteer name in the text is as good as an explicit address.
+GAZETTEER_CONFIDENCE = 0.9
+# Free text is only a guess at where the place name starts and ends.
+FREE_TEXT_CONFIDENCE = 0.6
+# SMS shorthand for place words: "kurla stn" is Kurla Station.
+PLACE_ABBREVIATIONS = {"stn": "station", "rly": "railway"}
+# Words that are never a place, though spaCy or a pattern may tag them: Hinglish verbs and SMS
+# shorthand that sit where a place would ("jaldi fire brigade bhejo", "trapped in lift bldg").
+NOT_A_PLACE = frozenset(
+    {"bhejo", "bhejiye", "karo", "aao", "chahiye", "hai", "hain", "pls", "plz", "bldg", "ghar"}
+    | {"please", "help", "urgent", "mumbai", "india"}
+    # Parts of a home or a day take the same postpositions as places: "building mein", "2 din se".
+    | {"building", "floor", "lift", "basement", "camp", "camps", "railway", "din", "raat", "kids"}
+)
+# Hinglish puts the place before a postposition: "Sakinaka mein", "Dadar station ke paas",
+# "Kandivali station pe", "kalina se". One or two words, then an optional place noun.
+HINGLISH_PLACE = re.compile(
+    r"\b([a-z]+(?:\s+(?:station|camp|naka|east|west))?)\s+"
+    r"(?:mein|mai|ke\s+paas|ke\s+pass|ke\s+bahar|pe|par|se)\b"
+)
+# English prepositions before a capitalised place: "at Versova", "at the Worli Koliwada hall".
+ENGLISH_PLACE = re.compile(
+    r"\b(?:at|near|in|from|to)\s+(?:the\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})"
+)
+# All-lowercase SMS: "near ghatkoper station", "to sakinaka". Not "in", which is too common.
+LOWERCASE_PLACE = re.compile(
+    r"\b(?:at|near|from|to)\s+([a-z]+(?:\s+(?:station|naka|east|west|hospital))?)\b"
+)
+# Many messages sign off with the place: "..., Ghatkopar West". Up to three words, no digits.
+SIGN_OFF_PLACE = re.compile(r"[,.]\s*([A-Za-z][A-Za-z ]{2,30}?)\s*[.!]*$")
+# Places in the gazetteer, longest first so "Kurla West" wins over a shorter name inside it.
+_GAZETTEER = sorted(MUMBAI_LANDMARKS, key=len, reverse=True)
+
+
+def _expand(text: str) -> str:
+    return " ".join(PLACE_ABBREVIATIONS.get(w, w) for w in normalize(text).split())
+
+
+# A word that names a need or a sign ("chest mein", "send rescue team") is not a place.
+_NEED_WORDS = frozenset(
+    w for table in (RESOURCE_TYPE_KEYWORDS, NEED_SIGNS) for ws in table.values() for w in ws
+)
+
+
+def _is_place(candidate: str) -> bool:
+    words = normalize(candidate).split()
+    stop_words = nlp.Defaults.stop_words if nlp else frozenset()
+    return bool(words) and not any(
+        w in NOT_A_PLACE or w in _NEED_WORDS or w in stop_words for w in words
+    )
+
+
+def _gazetteer_place(text: str) -> str | None:
+    """The gazetteer place named first in the message, in any case."""
+    text = _expand(text)
+    hits = []
+    for name in _GAZETTEER:
+        match = re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?![a-z0-9])", text)
+        if match:
+            hits.append((match.start(), -len(name), name))
+    return min(hits)[2] if hits else None
+
+
 def extract_location_spacy(text: str) -> tuple[str | None, float, list[str] | None]:
     """
-    Extract location using SpaCy NER + custom patterns.
+    The place the message names, its confidence, and any other candidates.
 
-    Args:
-        text: Raw crisis message text
-
-    Returns:
-        Tuple of (location: str | None, confidence: float, alternatives: List[str] | None)
+    Order (gameplan 4.4): a gazetteer name anywhere in the message; then free text from Hinglish
+    postpositions, English prepositions, a sign-off at the end, and spaCy's place entities.
     """
-    locations = []
+    known = _gazetteer_place(text)
+    if known:
+        return known, GAZETTEER_CONFIDENCE, None
 
-    # Use SpaCy NER if available
+    candidates = ENGLISH_PLACE.findall(text)
+    candidates += [m.group(1) for m in HINGLISH_PLACE.finditer(normalize(text))]
+    candidates += [m.group(1) for m in LOWERCASE_PLACE.finditer(_expand(text))]
+    candidates += SIGN_OFF_PLACE.findall(text.strip())
     if nlp:
-        doc = nlp(text)
-        # Extract GPE (Geo-Political Entity) and LOC entities
-        for ent in doc.ents:
-            if ent.label_ in ["GPE", "LOC", "FAC"]:  # FAC = Facility
-                locations.append(ent.text)
-
-    # Fallback to pattern matching if SpaCy didn't find anything
-    if not locations:
-        location_patterns = [
-            r"(?:at|near|in)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)",
-            r"(?:location|address):\s*(.+?)(?:\.|,|$)",
-            r"([A-Z][a-z]+\s+(?:Station|Hospital|School|Temple|Mosque|Church|Building))",
-        ]
-
-        for pattern in location_patterns:
-            matches = re.findall(pattern, text)
-            locations.extend(matches)
-
-    if not locations:
+        candidates += [e.text for e in nlp(text).ents if e.label_ in ("GPE", "LOC", "FAC")]
+    places = list(dict.fromkeys(c.strip() for c in candidates if _is_place(c)))
+    if not places:
         return None, 0.0, None
-
-    # Clean and deduplicate
-    locations = [loc.strip() for loc in locations]
-    locations = list(dict.fromkeys(locations))  # Preserve order, remove duplicates
-
-    # Primary location
-    location = locations[0]
-
-    # Alternatives
-    alternatives = locations[1:] if len(locations) > 1 else None
-
-    # Confidence based on source
-    if nlp and any(ent.text == location for ent in nlp(text).ents):
-        confidence = 0.85  # SpaCy NER is more reliable
-    elif re.search(r"(?:location|address):", text, re.IGNORECASE):
-        confidence = 0.9  # Explicit label
-    elif re.search(r"(?:at|near|in)\s+", text, re.IGNORECASE):
-        confidence = 0.75  # Has preposition
-    else:
-        confidence = 0.6  # Pattern matched
-
-    return location, confidence, alternatives
+    return places[0], FREE_TEXT_CONFIDENCE, places[1:] or None
 
 
 def extract_entities(text: str) -> EntityExtraction:
