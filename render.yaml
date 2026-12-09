@@ -8,6 +8,9 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
+    # Same site as the dashboard (ADR 0022). DNS: a CNAME at Namecheap (docs/deploy.md).
+    domains:
+      - api.samarthansathi.krishcodes.dev
     branch: main
     autoDeployTrigger: checksPass # deploy each push to main once CI is green
     envVars:
@@ -20,9 +23,9 @@ services:
         value: "false"
       - key: GEOCODING_EXTERNAL_ENABLED
         value: "true"
-      # Replace with the Vercel domain (and later the krishcodes.dev subdomain). A JSON list.
+      # The dashboard's address, a JSON list.
       - key: CORS_ORIGINS
-        value: '["https://YOUR-VERCEL-DOMAIN.vercel.app"]'
+        value: '["https://samarthansathi.krishcodes.dev"]'
       # Render's proxy appends the client address to X-Forwarded-For (ADR 0023).
       - key: TRUSTED_PROXY_HOPS
         value: "1"

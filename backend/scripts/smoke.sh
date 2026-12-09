@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end smoke test of a running API: the dashboard's whole flow, once.
 #   scripts/smoke.sh http://localhost:8000          (CI's docker job)
-#   scripts/smoke.sh https://<your-api>.onrender.com (after a deploy; writes one demo request)
+#   scripts/smoke.sh https://api.samarthansathi.krishcodes.dev (after a deploy; writes one demo request)
 # Needs curl and jq. Exits non-zero on the first step that fails.
 set -euo pipefail
 
