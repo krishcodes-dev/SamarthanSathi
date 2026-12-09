@@ -55,12 +55,7 @@ VERIFICATION_CASES = [
     ("help flood area powai", "rescue", "U1"),
     ("3 children unconscious", "medical", "U1"),
     wrong_today("50 blankets needed near Malad", "blankets", "U3"),
-    pytest.param(
-        "looking for water tanker info",
-        None,
-        "U5",
-        marks=pytest.mark.xfail(strict=True, reason="information requests handled in Phase 4.4"),
-    ),
+    ("looking for water tanker info", None, "U5"),
 ]
 
 

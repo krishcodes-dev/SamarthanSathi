@@ -12,6 +12,7 @@ import spacy
 from phonenumbers import NumberParseException
 
 from app.schemas.crisis import EntityExtraction
+from app.services.intent import NON_REQUEST_FLAG, is_non_request
 
 logger = logging.getLogger(__name__)
 
@@ -374,6 +375,11 @@ def extract_entities(text: str) -> EntityExtraction:
     # Determine which need to report as primary
     # If we have both primary and secondary, store secondary in a note
     need_type = primary_need
+    flags = ["multiple_location_candidates"] if location_alternatives else []
+    # A message that asks for nothing has no need (labelling guide); urgency scores it U5.
+    if is_non_request(text):
+        need_type = None
+        flags.append(NON_REQUEST_FLAG)
 
     return EntityExtraction(
         need_type=need_type,
@@ -386,7 +392,7 @@ def extract_entities(text: str) -> EntityExtraction:
         location_confidence=location_confidence if location else None,
         # Other candidates are raw text without coordinates; the geocoder fills
         # location_alternatives with resolved places. Here we only flag that there were several.
-        flags=["multiple_location_candidates"] if location_alternatives else None,
+        flags=flags or None,
         latitude=None,  # Will be added in geocoding phase
         longitude=None,  # Will be added in geocoding phase
         contact=phone,

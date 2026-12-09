@@ -7,6 +7,10 @@ Provides explainable, feature-based urgency scoring on a 5-level scale (U1-U5).
 from app.schemas.crisis import EntityExtraction, UrgencyAnalysis
 from app.utils.text import find, has_any, normalize
 
+# Set by extraction on a message that asks for nothing (app/services/intent.py). Defined here, not
+# imported, because intent.py imports this module's keyword lists.
+NON_REQUEST_FLAG = "not_a_request"
+
 # ===== URGENCY LEVEL DEFINITIONS =====
 
 URGENCY_LEVELS = {
@@ -414,6 +418,15 @@ def calculate_urgency(text: str, extraction: EntityExtraction) -> UrgencyAnalysi
     """
     reasoning = []
     total_score = 0
+
+    if NON_REQUEST_FLAG in (extraction.flags or []):
+        return UrgencyAnalysis(
+            score=0,
+            level="U5 - Minimal",
+            reasoning=["Not a request for help: no action needed"],
+            confidence=0.5,
+            flags=None,
+        )
 
     # 1. Keyword scoring
     keyword_score, keyword_reasoning = score_keywords(text)

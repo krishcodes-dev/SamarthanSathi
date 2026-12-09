@@ -30,6 +30,16 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 
 400 from preview and submit means the validator rejected the text; the reasons are joined into the
 message: `{"detail": "Invalid crisis message: Potential spam content detected; ..."}`.
+A message that asks for nothing (a question for information, weather or news chat, thanks, or an
+offer of help) is rejected with the reason `Not a request for help (a question, thanks, news or an
+offer of help)` (Phase 4.4).
+
+### Contract changes in Phase 4B
+
+| Route | Before | After |
+|---|---|---|
+| preview, submit | Questions, thanks and offers of help were accepted and scored | 400 with the reason above |
+| (extraction) | — | `flags` may contain `not_a_request` when extraction is called directly on such a message; its `need_type` is null and urgency is U5 |
 
 ### Contract changes in Phase 3A
 

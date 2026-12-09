@@ -79,7 +79,8 @@ def test_extra_location_candidates_are_flagged_not_listed() -> None:
         "The weather in Mumbai is lovely today, going to the beach at Juhu."
     )
     assert extraction.location_alternatives is None
-    assert extraction.flags == ["multiple_location_candidates"]
+    # Weather chat is also flagged as not a request (Phase 4.4).
+    assert extraction.flags == ["multiple_location_candidates", "not_a_request"]
 
 
 def test_explicit_quantity_is_extracted() -> None:

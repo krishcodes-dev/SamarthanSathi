@@ -1,3 +1,8 @@
+from app.services.intent import is_non_request
+
+NOT_A_REQUEST = "Not a request for help (a question, thanks, news or an offer of help)"
+
+
 def validate_crisis_message(text: str) -> tuple[bool, list[str]]:
     """
     Validate if message is a legitimate crisis request.
@@ -85,6 +90,9 @@ def validate_crisis_message(text: str) -> tuple[bool, list[str]]:
         "accident",
         "mar",
         "dawakhana",
+        # Asking for something to be sent: "pls send docter" has no other indicator.
+        "send",
+        "bhejo",
     ]
 
     has_need_indicator = any(word in text.lower() for word in urgent_keywords)
@@ -124,5 +132,8 @@ def validate_crisis_message(text: str) -> tuple[bool, list[str]]:
         errors.append(
             "Message lacks clear indicators of a crisis (e.g., 'help', 'need', 'fire', or location)"
         )
+
+    if not errors and is_non_request(text):
+        errors.append(NOT_A_REQUEST)
 
     return (len(errors) == 0, errors)

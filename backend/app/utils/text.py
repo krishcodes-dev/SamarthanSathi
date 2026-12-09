@@ -24,8 +24,11 @@ NEGATION_AFTER = frozenset({"nahi", "nahin"})
 NEGATION_WINDOW_BEFORE = 4
 # Hindi negation sits right after the word it negates, sometimes after one helper word.
 NEGATION_WINDOW_AFTER = 2
-# Says the danger is over: "the fire is out", "bleeding has stopped", "aag bujh gayi".
-RESOLVED_AFTER = re.compile(r"^\W*(?:is|was|has|have)?\s*(?:out|over|stopped|under control|bujh)\b")
+# Says the danger is over, or only forecast: "the fire is out", "bleeding has stopped",
+# "aag bujh gayi", "flood warning", "fire alert".
+RESOLVED_AFTER = re.compile(
+    r"^\W*(?:is|was|has|have)?\s*(?:out|over|stopped|under control|bujh|warning|alert|forecast)\b"
+)
 # Says the danger was in the past: "after the fire", "after the flood".
 RESOLVED_BEFORE = re.compile(r"\bafter(?:\s+the)?\s*$")
 # A negation or resolution never crosses a clause: "not bleeding, but the leg is broken".
