@@ -9,7 +9,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
 
 # backend/.env, resolved from this file so it doesn't depend on the working directory.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -24,7 +26,9 @@ class Settings(BaseSettings):
     # Off by default: debug mode returns tracebacks and echoes every SQL statement.
     DEBUG: bool = False
 
-    # Database: postgresql+asyncpg://user[:password]@host:port/dbname
+    # Database: any PostgreSQL URL, e.g. postgresql+asyncpg://user@localhost/db locally, or a hosted
+    # one as given, like Neon's postgresql://…?sslmode=require&channel_binding=require. Stored in
+    # asyncpg form (`to_asyncpg_url`); Alembic derives its own with `to_psycopg2_url`.
     DATABASE_URL: str
 
     # CORS - Allow all common Vite dev server ports. Set as a JSON list in the environment.
@@ -44,8 +48,49 @@ class Settings(BaseSettings):
     # local landmark table is used (tests and offline runs).
     GEOCODING_EXTERNAL_ENABLED: bool = True
 
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _asyncpg_url(cls, value: str) -> str:
+        return to_asyncpg_url(value)
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE, env_file_encoding="utf-8", case_sensitive=True, extra="ignore"
+    )
+
+
+# Query parameters only libpq understands; asyncpg refuses them. `sslmode` becomes asyncpg's `ssl`
+# (same values: disable … verify-full). Channel binding has no asyncpg equivalent and is dropped:
+# the connection is still TLS, as `ssl` asks.
+LIBPQ_ONLY_PARAMS = ("sslmode", "channel_binding")
+
+
+def _postgres_url(url: str) -> URL:
+    parsed = make_url(url)
+    if parsed.get_backend_name() not in ("postgresql", "postgres"):
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    return parsed
+
+
+def to_asyncpg_url(url: str) -> str:
+    """Any PostgreSQL URL as the app's asyncpg URL: driver set, sslmode → ssl, libpq-only params
+    removed. Already-asyncpg URLs pass through unchanged."""
+    parsed = _postgres_url(url)
+    query = {k: v for k, v in parsed.query.items() if k not in LIBPQ_ONLY_PARAMS}
+    if "sslmode" in parsed.query:
+        query.setdefault("ssl", parsed.query["sslmode"])
+    return parsed.set(drivername="postgresql+asyncpg", query=query).render_as_string(
+        hide_password=False
+    )
+
+
+def to_psycopg2_url(url: str) -> str:
+    """The same database as a psycopg2 (libpq) URL for Alembic: asyncpg's ssl → sslmode."""
+    parsed = _postgres_url(url)
+    query = dict(parsed.query)
+    if "ssl" in query:
+        query.setdefault("sslmode", query.pop("ssl"))
+    return parsed.set(drivername="postgresql+psycopg2", query=query).render_as_string(
+        hide_password=False
     )
 
 
