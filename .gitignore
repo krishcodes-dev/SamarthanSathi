@@ -51,10 +51,11 @@ test.db
 *.log
 logs/
 
-# Eval output holds message texts. The frozen test set lives outside the repo until Phase 4.5;
-# these patterns stop a copy of it being committed by accident.
+# Eval output holds message texts. The frozen test set was committed once it was scored (Phase 4.5):
+# test.csv is the sealed file byte for byte; any other test* copy stays out.
 backend/eval/results/
 backend/eval/data/test*
+!backend/eval/data/test.csv
 
 # Testing
 .pytest_cache/

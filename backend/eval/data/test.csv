@@ -1,0 +1,51 @@
+id,text,source,tags,is_request,need_type,other_needs,quantity,affected_count,location,urgency,notes
+test-001,"Need 2 ambulances at Andheri Station, a bus hit three people near platform 1. Call 9876543210",krish,english,yes,medical,,2,3,Andheri Station,U1,
+test-002,"Building collapsed near Dharavi, at least 6 people trapped under the debris, need rescue team now",krish,english,yes,rescue,,,6,Dharavi,U1,
+test-003,We need 50 food packets for families staying at the school near Kurla West,krish,english,yes,food,,50,,Kurla West,U3,
+test-004,"Water tanker needed at Ghatkopar East, 200 people without drinking water since yesterday",krish,english,yes,water,,1,200,Ghatkopar East,U3,a/an counts as 1
+test-005,"Fire on the 3rd floor of a building in Colaba, smoke everywhere, an old couple is stuck inside",krish,english,yes,rescue,,,2,Colaba,U1,
+test-006,"Need 30 blankets for the night shelter at Dadar East, it is very cold and people are sleeping on the floor",krish,english,yes,blankets,,30,,Dadar East,U3,
+test-007,"Flood water entered our chawl in Sion, 15 families need a place to stay tonight",krish,english,yes,shelter,,,,Sion,U3,"15 families, no head count; Sion area is not in the gazetteer (only Sion Hospital)"
+test-008,Need a tempo to shift 25 people from Malad West to the relief camp,krish,english,yes,transport,,1,25,Malad West,U3,
+test-009,"pls send amblance fast!! dad not brething properly at chembur naka, road is blockd",krish,"english, typos",yes,medical,,1,1,Chembur Naka,U1,"typos (amblance, brething, blockd); single person"
+test-010,"bhai koi help karo, bandra west me pani ghar ke andar aa gaya hai, 4 log terrace pe fase hai",krish,hinglish,yes,rescue,,,4,Bandra West,U1,Hinglish; trapped on terrace
+test-011,electrcity pole fell on car near borivali stn!! driver stuck inside sparks coming out,krish,"english, typos",yes,rescue,,,1,Borivali Station,U1,"typos (electrcity, stn); electrocution risk"
+test-012,"urgent need O negative blood at KEM hospital parel, accident case critical",krish,english,yes,medical,,,1,"KEM Hospital, Parel",U1,"blood requirement, no unit count"
+test-013,mira road shanti nagar me light nahi hai kal raat se aur 2 budhe log ko oxygen chahiye,krish,hinglish,yes,medical,other,2,2,"Shanti Nagar, Mira Road",U1,Hinglish; oxygen needed due to power outage
+test-014,"help!! wall collapsed in kurla east slum area, bachhe dabe hai please jaldi aao",krish,hinglish,yes,rescue,,,,Kurla East,U1,"Hinglish; children trapped, exact count unknown"
+test-015,"need boat or rescue team at hindmata dadar, water is waist deep and old lady cant walk",krish,english,yes,rescue,,1,1,"Hindmata, Dadar",U1,boat/rescue requested
+test-016,"mere dost ka bike skid hua eastern express highway pe near vikhroli, bahut khoon beh raha hai",krish,hinglish,yes,medical,,,1,"Eastern Express Highway, Vikhroli",U1,Hinglish; severe bleeding
+test-017,"plz send doctr or meds, 10 kids having high fever in goregaon east relief camp",krish,"english, typos",yes,medical,,,10,Goregaon East,U2,"typos (plz, doctr); medical attention needed"
+test-018,"gas cylinder leak ho raha hai santacruz east building me, log behosh ho rahe hai",krish,hinglish,yes,rescue,medical,,,Santacruz East,U1,"Hinglish; gas leak + people fainting, no headcount"
+test-019,"stuck in train btw matunga and dadar for 3 hrs, pregnant woman having labor pains",krish,"english, typos",yes,medical,rescue,,1,Between Matunga and Dadar,U1,"abbreviations (btw, hrs); medical emergency in transit"
+test-020,"jaldi aao koi!! jogeshwari west me tree gira hai auto ke upar, 2 log andar hai",krish,hinglish,yes,rescue,,,2,Jogeshwari West,U1,Hinglish; tree fell on auto
+test-021,"need insulin vials urgently for diabetic patient stuck at powai lake side, shops all shut",krish,english,yes,medical,,,1,Powai,U2,"urgent medication, no vial count"
+test-022,"bldg lift stuck due to short circuit in lower parel, 5 ppl inside no air",krish,"english, typos",yes,rescue,,,5,Lower Parel,U1,"abbreviations (bldg, ppl)"
+test-023,"FWD: Urgent!! Dadar TT circle full flooded, 40 ppl stranded on bus stop roof since morning, pls share in all groups",krish,english,yes,rescue,,,40,Dadar TT Circle,U1,WhatsApp forward; stranded on roof; whatsapp forward
+test-024,"we r fine mostly, just chest level water in ground floor flat and grandma cant climb stairs, send someone when free",krish,english,yes,rescue,,,1,none,U1,"understated ""we r fine"" emergency; chest-deep water + immobile elderly; missing location"
+test-025,"bhai pani chahiye jaldi, kal se kuch nahi piya humne",krish,hinglish,yes,water,,,,none,U2,"Hinglish; missing location, quantity, and headcount"
+test-026,"its okay no rush, roof is leaking badly and wires are sparking near the meter box in mulund west",krish,english,yes,rescue,other,,,Mulund West,U1,"understated ""its okay no rush""; active electrical fire hazard"
+test-027,"\*IMPORTANT\* Mithi river overflowing near BKC, 12 families stuck in chawl, need food & dry clothes ASAP. Forwarded as received",krish,english,yes,food,blankets,,,BKC,U2,"WhatsApp forward; 12 families, no headcount; whatsapp forward"
+test-028,dadar me sab thik hai bas uncle ko halka chest pain ho raha hai aur road pe pani bhara hai toh hospital ja nahi pa rahe,krish,hinglish,yes,medical,transport,,1,Dadar,U1,"Hinglish; understated ""sab thik hai"" with chest pain"
+test-029,need 100 biscuit packets and 50 water bottles,krish,english,yes,food,water,100,,none,U3,missing location; multi-need (food + water)
+test-030,"FWD: pls help!! 3 dogs and 2 stray puppies stuck on divider near bandra worli sea link toll, water rising fast",krish,english,yes,rescue,,,5,Bandra-Worli Sea Link,U2,WhatsApp forward; animal rescue; whatsapp forward
+test-031,"nothing major, just power cut for 18 hrs in kandivali east and my mom's dialysis machine battery is at 5%",krish,english,yes,other,medical,,1,Kandivali East,U1,"understated ""nothing major""; life-support battery dying"
+test-032,koi batayega kya borivali west me khana kaha mil raha hai? 6 log bhookhe hai subah se,krish,hinglish,yes,food,,,6,Borivali West,U2,Hinglish; framed as a question
+test-033,send help fast!! water inside house!!,krish,english,yes,rescue,,,,none,U1,panicked message; missing location and headcount
+test-034,FWD: Anyone stuck near Sion Hospital? Free khichdi and chai being distributed at Gurudwara. Pls forward,krish,english,no,,,,,Sion Hospital,U1,"WhatsApp forward; aid offer / resource info, not a request; whatsapp forward"
+test-035,"sab manage ho raha hai, bas ek tarpaulin chahiye chhat ke liye, kal se pani tapak raha hai bhandup me",krish,hinglish,yes,shelter,,1,,Bhandup,U3,"Hinglish; understated ""sab manage ho raha hai""; tarpaulin = shelter"
+test-036,need baby formula and diapers at relief camp,krish,english,yes,food,other,,,none,U2,"missing location (generic ""relief camp""); no quantity"
+test-037,"Red alert declared for Mumbai tomorrow, all schools and colleges closed as per BMC circular.",krish,english,no,,,,,Mumbai,U4,official advisory / non-request news
+test-038,andheri subway band hai kya abhi? office se nikalna hai,krish,hinglish,no,,,,,Andheri Subway,U4,"Hinglish; traffic/status inquiry, not an emergency request"
+test-039,"need 40 food packets, 40 water bottles, and 20 mosquito nets for 40 people at Mankhurd school shelter",krish,english,yes,food,"water, shelter",40,40,Mankhurd,U3,multi-need request with exact counts
+test-040,Thank you to the fire brigade team for rescuing our family from Sion Koliwada! Everyone is safe now.,krish,english,no,,,,,Sion Koliwada,U5,relief update / thank you message
+test-041,"bhai log please stay home, marine drive pe high tide ka wave dekhne mat jao, bahut dangerous hai",krish,hinglish,no,,,,,Marine Drive,U2,Hinglish; public safety warning / non-request
+test-042,"we have 150 blankets and 200 raincoats ready to donate at Bandra Pali Hill, pls tell where to send",krish,english,no,,,,,"Pali Hill, Bandra",U4,"donation offer, not a request for aid"
+test-043,"30 seniors at Chembur old age home need adult diapers, drinking water, and a backup generator",krish,english,yes,water,other,,30,Chembur,U2,multi-need request for elderly facility
+test-044,"har saal ka yahi natak hai BMC ka, nala safai hota nahi aur pura bombay doob jata hai",krish,hinglish,no,,,,,Mumbai,U5,"Hinglish; venting/complaint, not a request"
+test-045,"kurla station platform 4 pe pani kam ho gaya hai, slow trains chalu ho rahi hai",krish,hinglish,no,,,,,Kurla Station,U4,Hinglish; transit/water level update
+test-046,need bus or tempo for 60 stranded passengers at CST station plus 60 tea/snacks packets,krish,english,yes,transport,food,1,60,CST Station,U3,multi-need (transport + food)
+test-047,"Good morning! Stay safe everyone in this heavy rain, pray for Mumbai",krish,english,no,,,,,Mumbai,U5,social chatter / non-request noise
+test-048,"govandi shivaji nagar me 12 families ka ghar beh gaya, need tents, food, and first aid kits urgently",krish,hinglish,yes,shelter,"food, medical",,,"Shivaji Nagar, Govandi",U1,"Hinglish; 12 families displaced, multi-need"
+test-049,"FWD: Fake news alert! Powai lake has NOT overflowed, do not panic or forward old videos",krish,english,no,,,,,Powai Lake,U2,WhatsApp forward; rumor debunk / non-request; whatsapp forward
+test-050,"rescue team reached versova beach village, all 18 fishermen evacuated safely to shelter",krish,english,no,,,,18,Versova,U5,relief update; evacuation completed
