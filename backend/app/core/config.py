@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # local landmark table is used (tests and offline runs).
     GEOCODING_EXTERNAL_ENABLED: bool = True
 
+    # Proxies in front of the app that append the client address to X-Forwarded-For. 0: use the
+    # socket peer (local runs, tests). 1 on Render: its proxy appends the address it saw, and
+    # anything to the left of that came from the client and can be forged (ADR 0023).
+    TRUSTED_PROXY_HOPS: int = 0
+
     @field_validator("DATABASE_URL")
     @classmethod
     def _asyncpg_url(cls, value: str) -> str:

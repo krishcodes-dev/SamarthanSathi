@@ -2,9 +2,10 @@
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
+from app.core.rate_limit import preview_limit
 from app.schemas.crisis import (
     CrisisMessage,
     RequestPreviewResponse,
@@ -20,6 +21,7 @@ router = APIRouter(tags=["Crisis Requests"])
     status_code=status.HTTP_200_OK,
     summary="Preview a crisis request",
     description="Analyze text without storing. Used for user confirmation.",
+    dependencies=[Depends(preview_limit)],
 )
 async def preview_crisis_request(
     request_data: CrisisMessage,

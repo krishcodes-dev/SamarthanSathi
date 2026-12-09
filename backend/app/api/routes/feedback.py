@@ -6,11 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import feedback_limit
 from app.models.crisis import CrisisRequest
 from app.models.feedback import DispatcherFeedback, UserFeedback
 from app.schemas.crisis import DispatcherFeedbackSubmit, UserFeedbackSubmit
 
-router = APIRouter(prefix="/feedback", tags=["Feedback"])
+# Both feedback routes count against one per-IP budget.
+router = APIRouter(prefix="/feedback", tags=["Feedback"], dependencies=[Depends(feedback_limit)])
 
 
 async def _require_request(db: AsyncSession, request_id: uuid.UUID) -> None:
