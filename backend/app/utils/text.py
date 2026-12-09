@@ -10,6 +10,7 @@ asks for food.
 
 import re
 from collections.abc import Iterable
+from functools import cache
 
 # English negation cues, looked for in the words just before a keyword.
 NEGATION_BEFORE = frozenset(
@@ -34,6 +35,8 @@ RESOLVED_BEFORE = re.compile(r"\bafter(?:\s+the)?\s*$")
 # A negation or resolution never crosses a clause: "not bleeding, but the leg is broken".
 CLAUSE_BREAK = re.compile(r"[.,;:!?]|\b(?:but|par|lekin|magar|and|aur)\b")
 _WORD = re.compile(r"[a-z0-9']+")
+# Below 6 letters a dropped letter makes other real words ("tents" -> "tens", "water" -> "wate").
+TYPO_MIN_LENGTH = 6
 
 
 def normalize(text: str) -> str:
@@ -74,14 +77,26 @@ def _pattern(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])")
 
 
+@cache
+def _typo_pattern(phrase: str) -> re.Pattern[str] | None:
+    """Whole words that are `phrase` with one letter dropped, the commonest SMS typo."""
+    if " " in phrase or len(phrase) < TYPO_MIN_LENGTH:
+        return None
+    drops = {phrase[:i] + phrase[i + 1 :] for i in range(len(phrase))}
+    return re.compile(r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, drops)) + r")(?![a-z0-9])")
+
+
 def find(text: str, phrases: Iterable[str], *, negatable: bool = True) -> list[str]:
-    """The phrases that occur in `text` (already normalized) as whole words, and not negated."""
+    """
+    The phrases that occur in `text` (already normalized) as whole words, and not negated. A word
+    with one letter dropped also counts ("trappd", "bleding") for single words of 6+ letters.
+    """
     found = []
     for phrase in phrases:
-        for match in _pattern(phrase).finditer(text):
-            if not negatable or not is_negated(text, match.start(), match.end()):
-                found.append(phrase)
-                break
+        patterns = [p for p in (_pattern(phrase), _typo_pattern(phrase)) if p is not None]
+        matches = (m for p in patterns for m in p.finditer(text))
+        if any(not negatable or not is_negated(text, m.start(), m.end()) for m in matches):
+            found.append(phrase)
     return found
 
 

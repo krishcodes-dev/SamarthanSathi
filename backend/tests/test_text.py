@@ -45,3 +45,19 @@ def test_resources_are_not_negated() -> None:
     assert find("we have no food since morning", ["food"], negatable=False) == ["food"]
     assert find("khana nahi mila", ["khana"], negatable=False) == ["khana"]
     assert find("we have no food since morning", ["food"]) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [("the old wall colapsed on two kids", "collapsed"), ("ankle is bleedng", "bleeding")],
+)
+def test_one_dropped_letter_still_matches(text: str, phrase: str) -> None:
+    assert find(normalize(text), [phrase]) == [phrase]
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [("tens of families", "tents"), ("see you later", "water"), ("not trapd anymore", "trapped")],
+)
+def test_short_words_and_negations_are_not_typos(text: str, phrase: str) -> None:
+    assert find(normalize(text), [phrase]) == []
