@@ -7,6 +7,8 @@ import pytest
 
 from eval.dataset import COLUMNS, check_file, check_rows, parse_row
 
+DEV_CANDIDATES = Path(__file__).resolve().parents[1] / "eval" / "data" / "dev_candidates.csv"
+
 
 def _row(**cells: str) -> dict[str, str]:
     row = {
@@ -118,3 +120,9 @@ def test_wrong_header() -> None:
 def test_check_file_reads_a_bom(tmp_path: Path) -> None:
     result = check_file(_write(tmp_path / "set.csv", [_row()]))
     assert result.errors == [] and len(result.examples) == 1
+
+
+def test_committed_candidates_have_no_errors() -> None:
+    result = check_file(DEV_CANDIDATES)
+    assert result.errors == []
+    assert all(e.urgency is None for e in result.examples)  # Krish labels urgency
