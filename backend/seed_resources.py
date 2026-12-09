@@ -12,7 +12,7 @@ import sys
 import uuid
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import Insert, insert
 
 # Add backend directory to python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -309,8 +309,8 @@ def seed_id(provider_name: str) -> uuid.UUID:
     return uuid.uuid5(SEED_NAMESPACE, provider_name)
 
 
-async def seed_resources() -> None:
-    print("🌱 Seeding demo resources...")
+def seed_statement() -> Insert:
+    """The upsert of every demo resource on its deterministic id."""
     rows = [
         {
             **r,
@@ -323,7 +323,7 @@ async def seed_resources() -> None:
         raise ValueError("Duplicate provider_name in RESOURCES: seed ids must be unique")
 
     stmt = insert(Resource).values(rows)
-    stmt = stmt.on_conflict_do_update(
+    return stmt.on_conflict_do_update(
         index_elements=[Resource.id],
         set_={
             "resource_type": stmt.excluded.resource_type,
@@ -337,13 +337,16 @@ async def seed_resources() -> None:
         },
     )
 
+
+async def seed_resources() -> None:
+    print("🌱 Seeding demo resources...")
     async with get_sessionmaker()() as session:
-        await session.execute(stmt)
+        await session.execute(seed_statement())
         await session.commit()
         total = await session.scalar(select(func.count()).select_from(Resource))
 
     await get_engine().dispose()
-    print(f"✅ Upserted {len(rows)} demo resources. Total resources: {total}")
+    print(f"✅ Upserted {len(RESOURCES)} demo resources. Total resources: {total}")
 
 
 if __name__ == "__main__":

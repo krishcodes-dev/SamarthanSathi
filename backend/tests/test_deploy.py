@@ -1,14 +1,21 @@
-"""Deployment (Phase 5A): hosted database URLs and rate limits on writes.
+"""Deployment (Phase 5A): hosted database URLs, rate limits on writes, and the nightly demo reset.
 
 Every URL here is made up: no real host, user or password.
 """
 
 import pytest
+from reset_demo import TABLES, confirmed, describe_target, reset
+from seed_resources import RESOURCES
+from sqlalchemy import func, select
 from starlette.requests import Request
 
 from app.core import rate_limit
 from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
+from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
+from app.models.crisis import CrisisRequest, DispatchLog, Resource
+from app.models.feedback import UserFeedback
+from tests.factories import create_request, create_resource
 
 API = "/api/v1"
 HOST = "ep-made-up-123.ap-southeast-1.aws.example.tech"
@@ -143,3 +150,41 @@ async def test_reads_are_not_rate_limited(client):
 def test_every_limit_is_listed_for_the_test_reset():
     named = {v for v in vars(rate_limit).values() if isinstance(v, RateLimit)}
     assert named == set(rate_limit.ALL_LIMITS)
+
+
+# ----- the demo reset -----
+
+
+@pytest.mark.parametrize(
+    ("environ", "allowed"),
+    [({}, False), ({"DEMO_RESET_CONFIRM": "no"}, False), ({"DEMO_RESET_CONFIRM": "yes"}, True)],
+)
+def test_the_reset_needs_explicit_confirmation(environ, allowed):
+    assert confirmed(environ) is allowed
+
+
+def test_the_reset_target_is_described_without_credentials():
+    described = describe_target(NEON_STYLE)
+    assert described == f"host={HOST} port=5432 database=demo"
+    assert "s3cr" not in described and "demo_owner" not in described
+
+
+def test_the_reset_empties_every_table_the_app_has():
+    # A new table must be added to TABLES (or deliberately left out here).
+    assert set(TABLES) == set(Base.metadata.tables)
+
+
+async def test_the_reset_leaves_only_the_seeded_resources(db_session):
+    extra = await create_resource(db_session, provider_name="made up shelter")
+    request = await create_request(db_session)
+    db_session.add(UserFeedback(request_id=request.id, is_correct=True))
+    db_session.add(DispatchLog(request_id=request.id, resource_id=extra.id, dispatched_quantity=1))
+    await db_session.flush()
+
+    await reset(db_session)  # inside the test's transaction, rolled back afterwards
+
+    async def total(model) -> int:
+        return await db_session.scalar(select(func.count()).select_from(model))
+
+    assert await total(Resource) == len(RESOURCES) == 33
+    assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
