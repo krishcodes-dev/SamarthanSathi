@@ -1,14 +1,21 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, test } from 'vitest';
-import useStore from '../store/useStore';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import useStore, {
+    HEALTH_MAX_ATTEMPTS,
+    HEALTH_RETRY_DELAY_MS,
+    WAKE_NOTICE_MS,
+} from '../store/useStore';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { match, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
 import Dashboard from './Dashboard';
 
 beforeEach(() => {
-    useStore.setState({ requests: [], resourceMatches: {} });
+    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking' });
+});
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 function renderDashboard() {
@@ -45,11 +52,63 @@ test('the queue refreshes after a successful dispatch', async () => {
     expect(urls.slice(dispatchAt + 1)).toContain('GET /requests/queue');
 });
 
-test('the offline banner names no hard-coded host', async () => {
-    fakeApi(() => ({ status: 503, data: { detail: 'Unhealthy: database' } }));
+const isHealth = (req: Sent) => req.url.endsWith('/health');
+
+test('it starts in a checking state, not offline', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fakeApi(() => new Promise(() => {})); // /health never answers
     renderDashboard();
+    expect(screen.getByText('CONNECTING')).toBeInTheDocument();
+    expect(screen.queryByText('Backend Unreachable')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Waking the server/)).not.toBeInTheDocument();
+});
+
+test('a slow first /health shows the waking message, then the queue loads', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let answer: () => void = () => {};
+    const sent = fakeApi((req: Sent) => {
+        if (isHealth(req)) return new Promise((r) => (answer = () => r({ status: 200, data: {} })));
+        return { status: 200, data: [queueItem()] };
+    });
+    renderDashboard();
+    await act(() => vi.advanceTimersByTimeAsync(WAKE_NOTICE_MS));
+    expect(screen.getByText(/Waking the server/)).toBeInTheDocument();
+    expect(sent.filter((s) => s.url.endsWith('/queue'))).toHaveLength(0);
+
+    await act(async () => answer());
+    expect(await screen.findByText('SYSTEM ONLINE')).toBeInTheDocument();
+    expect(await screen.findByText(/Active Crisis Queue \(1\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Waking the server/)).not.toBeInTheDocument();
+});
+
+test('failed health checks are retried while the server wakes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let failures = 2;
+    const sent = fakeApi((req: Sent) => {
+        if (isHealth(req))
+            return failures-- > 0 ? { status: 502, data: {} } : { status: 200, data: {} };
+        return { status: 200, data: [queueItem()] };
+    });
+    renderDashboard();
+    expect(await screen.findByText(/Waking the server/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2 * HEALTH_RETRY_DELAY_MS));
+    expect(await screen.findByText(/Active Crisis Queue \(1\)/)).toBeInTheDocument();
+    expect(sent.filter(isHealth)).toHaveLength(3);
+    expect(screen.queryByText('Backend Unreachable')).not.toBeInTheDocument();
+});
+
+test('"Backend Unreachable" only after every retry fails, and names no hard-coded host', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sent = fakeApi(() => ({ status: 503, data: { detail: 'Unhealthy: database' } }));
+    renderDashboard();
+    await act(() => vi.advanceTimersByTimeAsync((HEALTH_MAX_ATTEMPTS - 2) * HEALTH_RETRY_DELAY_MS));
+    expect(screen.queryByText('Backend Unreachable')).not.toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2 * HEALTH_RETRY_DELAY_MS));
     const banner = await screen.findByText('Backend Unreachable');
     expect(banner.parentElement).not.toHaveTextContent('localhost');
+    expect(sent.filter(isHealth)).toHaveLength(HEALTH_MAX_ATTEMPTS);
+    expect(screen.getByText('OFFLINE')).toBeInTheDocument();
 });
 
 test('the match cards show the new stock after a dispatch', async () => {

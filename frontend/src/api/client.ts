@@ -17,7 +17,9 @@ export type ResourceType = Schemas['ResourceType'];
 // ===== AXIOS INSTANCE =====
 export const apiClient = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
-    timeout: 10000,
+    // The demo's free server sleeps when idle; a request that arrives meanwhile waits while it
+    // wakes, which takes about a minute (docs/deploy.md §9). Long enough for that, not forever.
+    timeout: 90_000,
     headers: {
         'Content-Type': 'application/json',
     },
@@ -104,9 +106,9 @@ const api = {
     },
 
     // Health check: served at the server root (/health), not under the API prefix
-    healthCheck: async () => {
+    healthCheck: async (timeout?: number) => {
         const base = new URL(apiClient.defaults.baseURL ?? '/', window.location.href);
-        return apiClient.get(new URL('/health', base).href);
+        return apiClient.get(new URL('/health', base).href, { timeout });
     },
 };
 

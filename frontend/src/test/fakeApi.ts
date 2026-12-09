@@ -5,7 +5,10 @@ export type Sent = { method: string; url: string; params?: unknown; body: unknow
 type Reply = { status: number; data: unknown };
 
 /** Route every request through `reply` instead of the network; returns what was sent. */
-export function fakeApi(reply: (sent: Sent) => Reply = () => ({ status: 200, data: {} })): Sent[] {
+/** `reply` may return a promise, to hold a request open (a server waking up). */
+export function fakeApi(
+    reply: (sent: Sent) => Reply | Promise<Reply> = () => ({ status: 200, data: {} }),
+): Sent[] {
     const sent: Sent[] = [];
     const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
         const request: Sent = {
@@ -18,7 +21,7 @@ export function fakeApi(reply: (sent: Sent) => Reply = () => ({ status: 200, dat
             body: config.data ? JSON.parse(config.data) : undefined,
         };
         sent.push(request);
-        const { status, data } = reply(request);
+        const { status, data } = await reply(request);
         const response = { data, status, statusText: '', headers: {}, config };
         if (status >= 400) {
             const { AxiosError } = await import('axios');

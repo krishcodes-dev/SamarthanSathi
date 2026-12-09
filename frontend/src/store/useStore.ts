@@ -5,6 +5,21 @@ import { playAlertSound } from '../utils/SoundManager';
 type NotificationType = 'success' | 'error' | 'info';
 type Notification = { id: number; type: NotificationType; message: string };
 type ByRequest<T> = Record<string, T>;
+// checking: the first /health call is out. waking: it is slow or failing, so the free server is
+// probably asleep and is being retried. offline: every retry failed.
+export type BackendStatus = 'checking' | 'waking' | 'online' | 'offline';
+
+// Render Free sleeps after 15 idle minutes and takes about a minute to wake (docs/deploy.md §9).
+// A warm server answers /health in well under a second: slower than this, say it is waking.
+export const WAKE_NOTICE_MS = 3_000;
+// One /health try: Render holds a request while it wakes, so give each try a good share of that.
+export const HEALTH_TIMEOUT_MS = 20_000;
+// Pause between tries: a booting server can answer 502/503 at once, so don't hammer it.
+export const HEALTH_RETRY_DELAY_MS = 5_000;
+// 6 tries of up to 25 s: about 2.5 minutes, more than twice a normal wake, before giving up.
+export const HEALTH_MAX_ATTEMPTS = 6;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type State = {
     requests: QueueItem[];
@@ -12,12 +27,12 @@ type State = {
     loading: { queue: boolean; matches: ByRequest<boolean> };
     error: { queue: string | null; matches: ByRequest<string | null> };
     notifications: Notification[];
-    backendConnected: boolean;
+    backendStatus: BackendStatus;
     fetchQueue: (limit?: number) => Promise<void>;
     fetchMatches: (requestId: string) => Promise<void>;
     addNotification: (type: NotificationType, message: string) => void;
     removeNotification: (id: number) => void;
-    checkBackendHealth: () => Promise<boolean>;
+    connectBackend: () => Promise<boolean>;
 };
 
 const errorMessage = (err: unknown): string => (err as Error).message;
@@ -38,7 +53,7 @@ const useStore = create<State>((set, get) => ({
     },
 
     notifications: [], // { id, type: 'success'|'error'|'info', message }
-    backendConnected: false,
+    backendStatus: 'checking',
 
     // ===== ACTIONS =====
 
@@ -145,14 +160,28 @@ const useStore = create<State>((set, get) => ({
         }));
     },
 
-    checkBackendHealth: async () => {
+    // Retries /health while the server wakes; true once it answers.
+    connectBackend: async () => {
+        set({ backendStatus: 'checking' });
+        const notice = setTimeout(() => {
+            if (get().backendStatus === 'checking') set({ backendStatus: 'waking' });
+        }, WAKE_NOTICE_MS);
         try {
-            await api.healthCheck();
-            set({ backendConnected: true });
-            return true;
-        } catch {
-            set({ backendConnected: false });
+            for (let attempt = 1; attempt <= HEALTH_MAX_ATTEMPTS; attempt++) {
+                try {
+                    await api.healthCheck(HEALTH_TIMEOUT_MS);
+                    set({ backendStatus: 'online' });
+                    return true;
+                } catch {
+                    if (attempt === HEALTH_MAX_ATTEMPTS) break;
+                    set({ backendStatus: 'waking' });
+                    await sleep(HEALTH_RETRY_DELAY_MS);
+                }
+            }
+            set({ backendStatus: 'offline' });
             return false;
+        } finally {
+            clearTimeout(notice);
         }
     },
 }));

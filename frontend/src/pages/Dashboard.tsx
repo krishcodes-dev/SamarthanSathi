@@ -6,25 +6,25 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import useStore from '../store/useStore';
-import { ArrowLeft, Info, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Info, AlertTriangle, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
-    const { requests, fetchQueue, checkBackendHealth, loading, error, backendConnected } =
-        useStore();
+    const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
+    const online = backendStatus === 'online';
+
+    const connect = async () => {
+        if (await connectBackend()) fetchQueue();
+    };
 
     const [showDemoForm, setShowDemoForm] = useState(false);
 
-    // Initial load and health check
+    // Wait for the server (it may be waking up), then load the queue.
     useEffect(() => {
-        const init = async () => {
-            const isConnected = await checkBackendHealth();
-            if (isConnected) {
-                fetchQueue();
-            }
-        };
-        init();
-    }, [checkBackendHealth, fetchQueue]); // store actions: stable, so this runs once
+        connectBackend().then((ok) => {
+            if (ok) fetchQueue();
+        });
+    }, [connectBackend, fetchQueue]); // store actions: stable, so this runs once
 
     return (
         <ErrorBoundary>
@@ -61,11 +61,19 @@ export default function Dashboard() {
                                 <div className="hidden md:flex items-center gap-2 mr-2">
                                     <div
                                         className={`w-2 h-2 rounded-full ${
-                                            backendConnected ? 'bg-green-500' : 'bg-red-500'
+                                            online
+                                                ? 'bg-green-500'
+                                                : backendStatus === 'offline'
+                                                  ? 'bg-red-500'
+                                                  : 'bg-amber-400'
                                         }`}
                                     ></div>
                                     <span className="text-xs text-gray-500 font-medium">
-                                        {backendConnected ? 'SYSTEM ONLINE' : 'OFFLINE'}
+                                        {online
+                                            ? 'SYSTEM ONLINE'
+                                            : backendStatus === 'offline'
+                                              ? 'OFFLINE'
+                                              : 'CONNECTING'}
                                     </span>
                                 </div>
 
@@ -122,13 +130,34 @@ export default function Dashboard() {
                         </div>
                     )}
 
-                    {/* Backend disconnected warning */}
-                    {!backendConnected && (
+                    {/* The free server is asleep: say so calmly while it wakes */}
+                    {backendStatus === 'waking' && (
+                        <div
+                            role="status"
+                            className="bg-blue-50 border border-blue-100 text-blue-800 px-4 py-3 rounded-lg mb-6 text-sm flex items-start gap-2"
+                        >
+                            <Loader2 size={18} className="animate-spin mt-0.5 shrink-0" />
+                            <span>
+                                <strong>Waking the server…</strong> This demo runs on a free server
+                                that sleeps when idle and takes about a minute to wake. The queue
+                                loads as soon as it answers.
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Backend disconnected warning, once every retry has failed */}
+                    {backendStatus === 'offline' && (
                         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-center gap-2">
                             <AlertTriangle size={18} />
                             <span>
                                 <strong>Backend Unreachable</strong> • Cannot connect to the server
                             </span>
+                            <button
+                                onClick={connect}
+                                className="ml-auto px-3 py-1 bg-white border border-red-200 rounded-md hover:bg-red-100 font-medium"
+                            >
+                                Try again
+                            </button>
                         </div>
                     )}
 
@@ -149,7 +178,7 @@ export default function Dashboard() {
                     )}
 
                     {/* Empty state */}
-                    {!loading.queue && requests.length === 0 && backendConnected && (
+                    {!loading.queue && requests.length === 0 && online && (
                         <EmptyState
                             title="All Clear"
                             message="No pending crisis requests in the queue. System is standing by."

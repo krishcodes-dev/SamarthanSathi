@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import api, { type PreviewResponse, type SubmitCorrections } from '../api/client';
 import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
 import { Megaphone, CheckCircle, XCircle, Send, Loader2 } from 'lucide-react';
@@ -10,12 +10,22 @@ function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrec
     return { ...(need_type && { need_type }), ...(place && { location: place }) };
 }
 
+// A warm server analyses a message in about a second; past this, the free server is likely waking.
+export const SLOW_SUBMIT_MS = 5_000;
+
 export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => void }) {
     const [message, setMessage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [previewData, setPreviewData] = useState<PreviewResponse | null>(null); // Stores preview response
     const [error, setError] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState('');
+    const [slow, setSlow] = useState(false);
+
+    useEffect(() => {
+        if (!isSubmitting) return setSlow(false);
+        const timer = setTimeout(() => setSlow(true), SLOW_SUBMIT_MS);
+        return () => clearTimeout(timer);
+    }, [isSubmitting]);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -136,6 +146,12 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
                         <span className="text-xs text-gray-400">Min 10 chars</span>
                     </div>
                 </div>
+
+                {slow && (
+                    <p role="status" className="mb-3 text-xs text-gray-500 text-right">
+                        Still working: this can take up to a minute after the server has been idle.
+                    </p>
+                )}
 
                 <div className="flex justify-end">
                     <button
