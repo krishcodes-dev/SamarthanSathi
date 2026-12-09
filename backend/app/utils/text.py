@@ -37,6 +37,9 @@ CLAUSE_BREAK = re.compile(r"[.,;:!?]|\b(?:but|par|lekin|magar|and|aur)\b")
 _WORD = re.compile(r"[a-z0-9']+")
 # Below 6 letters a dropped letter makes other real words ("tents" -> "tens", "water" -> "wate").
 TYPO_MIN_LENGTH = 6
+# Real words that look like a keyword with a letter dropped: a chawl is a Mumbai tenement block,
+# not "chawal" (rice).
+NOT_TYPOS = frozenset({"chawl"})
 
 
 def normalize(text: str) -> str:
@@ -81,7 +84,7 @@ def typo_forms(phrase: str) -> set[str]:
     """`phrase` with one letter dropped, the commonest SMS typo; none for short or multi-word."""
     if " " in phrase or len(phrase) < TYPO_MIN_LENGTH:
         return set()
-    return {phrase[:i] + phrase[i + 1 :] for i in range(len(phrase))}
+    return {phrase[:i] + phrase[i + 1 :] for i in range(len(phrase))} - NOT_TYPOS
 
 
 @cache

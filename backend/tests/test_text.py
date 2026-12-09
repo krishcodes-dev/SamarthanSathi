@@ -57,7 +57,12 @@ def test_one_dropped_letter_still_matches(text: str, phrase: str) -> None:
 
 @pytest.mark.parametrize(
     ("text", "phrase"),
-    [("tens of families", "tents"), ("see you later", "water"), ("not trapd anymore", "trapped")],
+    [
+        ("tens of families", "tents"),
+        ("see you later", "water"),
+        ("not trapd anymore", "trapped"),
+        ("our chawl is flooded", "chawal"),
+    ],
 )
 def test_short_words_and_negations_are_not_typos(text: str, phrase: str) -> None:
     assert find(normalize(text), [phrase]) == []
