@@ -1,0 +1,2 @@
+# Labelled eval data is stored byte for byte (its sha256 is recorded): no line-ending conversion.
+backend/eval/data/*.csv -text

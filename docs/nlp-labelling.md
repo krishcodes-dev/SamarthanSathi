@@ -28,7 +28,7 @@ reorder, add or delete columns.
 When you're done, run the checker (or ask Claude to run it). It tells you, row by row, what to fix:
 
 ```bash
-make eval-check FILE=backend/eval/data/dev_candidates.csv
+make eval-check FILE=backend/eval/data/dev.csv
 ```
 
 ## Need types
