@@ -1,9 +1,11 @@
 """
 Urgency levels for the messages in the old print scripts.
 
-The expected levels are the original authors' human judgement, copied unchanged from
-`test_urgency.py` (12 cases) and `backend_verification.py` (6 cases). Where today's rules
-disagree, the case is a strict xfail: Phase 4 retunes urgency against a labelled set.
+The expected levels are the original authors' human judgement, copied from `test_urgency.py`
+(12 cases) and `backend_verification.py` (6 cases). Five were changed in the Phase 4B review,
+approved by Krish: the labelling guide wins (gameplan v1.7: his labels are ground truth), so fire
+with evacuation and people trapped by a flood are U1, and a blanket request is U3. Where today's
+rules disagree, the case is a strict xfail.
 """
 
 import pytest
@@ -11,21 +13,10 @@ import pytest
 from app.services.extraction import extract_entities
 from app.services.urgency import URGENCY_LEVELS, calculate_urgency, score_keywords
 
-# After the Phase 4.4 retune these old expectations still disagree with the labelled dev set:
-# fire and people trapped by a flood are U1 there, and every request that doesn't say it can wait is
-# U3 or above ("Need help please, anyone?" is U3). Kept, unchanged, as questions for Krish in the
-# Phase 4B report.
-LABEL_CONFLICT = "expectation conflicts with the labelled dev set; see the 4B report"
-RETUNE = LABEL_CONFLICT
-
 
 def level_of(text: str) -> str:
     """'U1' from 'U1 - Critical'. Uses the keyword extractor, as the old scripts did."""
     return calculate_urgency(text, extract_entities(text)).level.split()[0]
-
-
-def wrong_today(*args: str) -> pytest.MarkDecorator:
-    return pytest.param(*args, marks=pytest.mark.xfail(strict=True, reason=RETUNE))
 
 
 # (message, acceptable levels). "U1 or U2" in the script becomes "U1|U2".
@@ -36,19 +27,15 @@ URGENCY_CASES = [
     ),
     ("Child not breathing, need doctor immediately at Cooper Hospital", "U1"),
     ("Multiple injured bleeding badly in accident near Bandra station", "U1"),
-    wrong_today("Fire in building, 20 families need evacuation urgently. Malad West.", "U2"),
-    wrong_today("Flood trapped 8 people on terrace, rescue needed asap +919998887776", "U2"),
+    ("Fire in building, 20 families need evacuation urgently. Malad West.", "U1"),
+    ("Flood trapped 8 people on terrace, rescue needed asap +919998887776", "U1"),
     ("Need 50 blankets for 15 families affected by heavy rains. Kurla area.", "U3"),
     ("Food required for 100 people in shelter. Contact: 9876543210", "U3"),
-    wrong_today("Need 10 blankets for tonight, location near Powai lake", "U4"),
+    ("Need 10 blankets for tonight, location near Powai lake", "U3"),
     ("Looking for information about shelter availability in Mumbai", "U5"),
     ("5 injured. Malad station. 9876543210", "U1|U2"),
     ("Medical help needed. 3 children. Dadar.", "U2"),
-    pytest.param(
-        "Please please help!!! We are so desperate and scared!!! Need blankets please!!!",
-        "U4|U5",
-        marks=pytest.mark.xfail(strict=True, reason=LABEL_CONFLICT),
-    ),
+    ("Please please help!!! We are so desperate and scared!!! Need blankets please!!!", "U3"),
 ]
 
 
@@ -91,11 +78,10 @@ def test_level_is_the_band_of_the_score(text: str) -> None:
     assert urgency.level == f"{code} - {URGENCY_LEVELS[code]['name']}"
 
 
-# The negation is handled ("nobody is bleeding" adds nothing); U3 is the request floor.
-@pytest.mark.xfail(strict=True, reason=LABEL_CONFLICT)
+# "nobody is bleeding" adds nothing: the blanket request stays at U3, the request floor.
 def test_negation_does_not_raise_urgency() -> None:
     text = "Need 5 blankets at Dadar, nobody is bleeding or injured"
-    assert level_of(text) in {"U4", "U5"}
+    assert level_of(text) == "U3"
 
 
 # Life-threatening signs added in Phase 4.4, on sentences that aren't in the dev set.
