@@ -254,7 +254,36 @@ any row was read, and `make eval SPLIT=test` checked it again. Each pipeline was
 - **Test final:** main at `6c9ad89`.
 
 Metrics-only JSONs: `backend/eval/metrics/test-baseline.json` and `test-final.json` (every
-metric of ADR 0018 and ADR 0020, overall and per tag; `file` is the name the set had when scored).
+metric of ADR 0018 and ADR 0020, overall and per tag, on all 50 messages; `file` is the name the
+set had when scored).
+
+**Headline: the 42 held-out messages.** test-001 to test-008 turned out to be exact copies of
+dev-001 to dev-008 (see below), so the honest numbers for unseen messages leave them out. These
+come from the same two runs with those 8 rows dropped; nothing was scored again.
+
+| Metric | Dev baseline | Dev final | Held-out baseline (42) | Held-out final (42) |
+|---|---|---|---|---|
+| Need type accuracy (requests) | 37/90 (41%) | 80/90 (89%) | 10/31 (32%) | 17/31 (55%) |
+| Need type macro-F1 (requests) | 0.42 | 0.89 | 0.27 | 0.47 |
+| Non-request precision | 0/1 (0%) | 10/10 (100%) | 2/2 (100%) | 4/5 (80%) |
+| Non-request recall | 0/10 (0%) | 10/10 (100%) | 2/11 (18%) | 4/11 (36%) |
+| Location hit (gazetteer or none) | 44/55 (80%) | 55/55 (100%) | 5/10 (50%) | 6/10 (60%) |
+| Location text match (outside the gazetteer) | 10/35 (29%) | 32/35 (91%) | 3/21 (14%) | 12/21 (57%) |
+| Quantity exact (requests) | 62/90 (69%) | 86/90 (96%) | 26/31 (84%) | 27/31 (87%) |
+| Urgency exact | 20/100 (20%) | 81/100 (81%) | 7/42 (17%) | 13/42 (31%) |
+| Urgency within ±1 level | 38/100 (38%) | 96/100 (96%) | 16/42 (38%) | 31/42 (74%) |
+| **Critical misses** (gold U1/U2 → U4/U5) | **28/50 (56%)** | **0/50 (0%)** | **21/30 (70%)** | **2/30 (7%)** |
+| Emergency recall (gold U1/U2 → U1/U2) | 11/50 (22%) | 44/50 (88%) | 5/30 (17%) | 18/30 (60%) |
+| U1 recall (gold U1 → U1) | 9/36 (25%) | 29/36 (81%) | 2/20 (10%) | 6/20 (30%) |
+| Over-triage (gold U3–U5 → U1, lower is better) | 5/50 (10%) | 2/50 (4%) | 1/12 (8%) | 1/12 (8%) |
+
+The two critical misses left (test-032, test-041) are both scored U5 by the non-request rule.
+
+### All 50 messages, as scored
+
+test-001 to test-008 are exact copies of dev-001 to dev-008 (same text and labels; the rules were
+tuned on them, and the final pipeline gets all 8 need types and 6/8 urgencies right), so this
+table flatters the final pipeline slightly.
 
 | Metric | Dev baseline | Dev final | Test baseline | Test final |
 |---|---|---|---|---|
@@ -272,7 +301,7 @@ metric of ADR 0018 and ADR 0020, overall and per tag; `file` is the name the set
 | U1 recall (gold U1 → U1) | 9/36 (25%) | 29/36 (81%) | 4/23 (17%) | 8/23 (35%) |
 | Over-triage (gold U3–U5 → U1, lower is better) | 5/50 (10%) | 2/50 (4%) | 2/17 (12%) | 2/17 (12%) |
 
-Test set per tag (baseline → final):
+Per tag, all 50 (baseline → final):
 
 | Tag | n | Need acc | Urgency exact | ±1 | Critical misses | Emergency recall | U1 recall |
 |---|---|---|---|---|---|---|---|
@@ -280,42 +309,13 @@ Test set per tag (baseline → final):
 | hinglish | 15 | 4/11 → 6/11 | 2/15 → 6/15 | 4/15 → 10/15 | 10/11 → 2/11 | 1/11 → 6/11 | 1/8 → 5/8 |
 | typos | 5 | 2/5 → 4/5 | 0/5 → 1/5 | 1/5 → 5/5 | 2/5 → 0/5 | 1/5 → 5/5 | 0/4 → 0/4 |
 
-The two critical misses left (test-032, test-041) are both scored U5 by the non-request rule.
-
-### Overlap with the dev set
-
-Found in 4C, after scoring: **test-001 to test-008 are exact copies of dev-001 to dev-008**, same
-text and same labels (the dev copies are Claude drafts; the test copies say `source=krish`). The
-rules were tuned on those 8 messages, so they are not unseen. The test file is unchanged (it is
-sealed) and the table above is as scored. Every metric on the other 42 messages, from the same two
-runs (rows dropped, nothing scored again):
-
-| Metric | Test baseline (42) | Test final (42) |
-|---|---|---|
-| Need type accuracy (requests) | 10/31 (32%) | 17/31 (55%) |
-| Need type macro-F1 (requests) | 0.27 | 0.47 |
-| Non-request precision | 2/2 (100%) | 4/5 (80%) |
-| Non-request recall | 2/11 (18%) | 4/11 (36%) |
-| Location hit (gazetteer or none) | 5/10 (50%) | 6/10 (60%) |
-| Location text match (outside the gazetteer) | 3/21 (14%) | 12/21 (57%) |
-| Quantity exact (requests) | 26/31 (84%) | 27/31 (87%) |
-| Urgency exact | 7/42 (17%) | 13/42 (31%) |
-| Urgency within ±1 level | 16/42 (38%) | 31/42 (74%) |
-| **Critical misses** (gold U1/U2 → U4/U5) | **21/30 (70%)** | **2/30 (7%)** |
-| Emergency recall (gold U1/U2 → U1/U2) | 5/30 (17%) | 18/30 (60%) |
-| U1 recall (gold U1 → U1) | 2/20 (10%) | 6/20 (30%) |
-| Over-triage (gold U3–U5 → U1, lower is better) | 1/12 (8%) | 1/12 (8%) |
-
-On the 8 copies the final pipeline gets every need type right and 6/8 urgencies exact, so the
-42-message numbers are the honest ones for unseen messages.
-
 ### The dev-to-test gap
 
-The fixes are real on unseen messages: critical misses fell from 21/33 to 2/33, emergency recall
-rose from 7/33 to 21/33, and every headline metric improved except non-request precision (2/2 →
-4/5) and over-triage (2/17 both times). But the final
-pipeline is much worse on test than on dev: need type 89% → 64%, urgency exact 81% → 38%, U1
-recall 81% → 35%, non-request recall 100% → 36%. The reasons, most important first:
+On the 42 held-out messages the fixes are real: critical misses fell from 21/30 to 2/30, emergency
+recall rose from 5/30 to 18/30, and every metric improved except non-request precision (2/2 → 4/5)
+and over-triage (1/12 both times). But the final pipeline is much worse there than on dev: need
+type 89% → 55%, urgency exact 81% → 31%, U1 recall 81% → 30%, non-request recall 100% → 36%. The
+reasons, most important first:
 
 1. **The rules were tuned on dev.** Every keyword, phrase and cue added in 4.4 came from reading
    dev errors. The test set says the same things in other words, and a keyword list only knows the
@@ -334,8 +334,8 @@ recall 81% → 35%, non-request recall 100% → 36%. The reasons, most important
    test-049 U2) count in the critical-miss and emergency denominators. On the 39 requests alone,
    the final pipeline scores urgency exact 18/39, within ±1 32/39, critical misses 1/30 and
    emergency recall 21/30. The headline numbers above are as scored, with the labels as written.
-4. **Eight test messages are dev messages** (see "Overlap with the dev set"), which flatters
-   the test-final numbers a little: they are slightly lower on the other 42.
+4. **Eight test messages are dev messages** (see "All 50 messages, as scored"), which is why the
+   headline uses the other 42.
 5. **Small numbers.** One test row is 2 points overall, 3 points of emergency recall and 4 of U1
    recall. The direction of every change is clear; the exact percentages are not precise.
 
@@ -364,10 +364,6 @@ Where the final pipeline fails on test (ids only; the set is in the repo):
 these test numbers stale, and the test set can no longer measure it honestly. A future change
 needs a new held-out set (see Known limitations).
 
-Label questions from the test set, for Krish (labels unchanged, scores use them as written):
-non-requests labelled other than U5 (the ids in point 3 above), and multi-need primaries that
-differ from the guide's order (test-029, 039 food over water).
-
 ## Known limitations
 
 - **Locations outside the gazetteer are measured by text only.** The eval runs with Nominatim off,
@@ -386,15 +382,24 @@ differ from the guide's order (test-029, 039 food over water).
   set is the honest number, and it is much lower (see "The dev-to-test gap").
 - **Urgency is a keyword list with a floor.** U1 needs a listed life-threatening sign. A danger
   described in other words, or misspelt twice, reaches U2 at most, and a serious need with no
-  listed sign gets the U3 floor. On test, 15 of 23 U1 messages scored U2 or U3.
+  listed sign gets the U3 floor. On the 42 held-out messages, 14 of 20 U1 messages scored U2 or
+  U3.
 - **Non-request detection is weak on real messages** (4/11 on test). The safety rule that keeps
   any message with a need or danger word as a request protects emergencies, but it also keeps
   thanks, updates, offers and warnings in the queue, and one of them scored U1.
 - **Only the main need is extracted.** A message asking for several things gets one need type,
   chosen by a fixed order that doesn't always match what the sender most needs.
 - **42 unseen test messages from one author** (8 of the 50 are dev copies). One row moves overall
-  rates by 2 points and U1 recall by 4. There is no Hinglish typo slice and no second writer.
+  rates by about 2 points and U1 recall by 5. There is no Hinglish typo slice and no second writer.
+- **Some test labels differ from the labelling guide, and stay as scored.** The guide says a
+  non-request is always U5, but 7 of the 11 test non-requests are labelled U1–U4 (test-034 U1;
+  test-041 and test-049 U2; test-037, 038, 042 and 045 U4). The pipeline can't score those
+  exactly even when it spots the non-request, and test-041 and test-049 sit in the critical-miss
+  and emergency denominators (test-041 is one of the two critical misses). Two multi-need
+  primaries also differ from the guide's fixed order: test-029 and test-039 are labelled food,
+  where the guide puts water first. The sealed labels can't change after scoring, so every number
+  above uses them as written; the guide stands.
 - **The rules are frozen against the test set.** It is committed (`backend/eval/data/test.csv`)
   and has now been read, so it can't measure a later rule change. Any further NLP work needs a new
-  held-out set written by someone who hasn't seen the rules, sealed the same way. Whether to add an
-  ML or LLM tier is ADR 0021.
+  held-out set written by someone who hasn't seen the rules, sealed the same way. An ML or LLM tier
+  is deferred until after v1 is live (ADR 0021).
