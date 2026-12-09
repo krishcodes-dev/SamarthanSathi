@@ -46,14 +46,14 @@
       }
     },
     "non_request_precision": {
-      "hits": 7,
-      "n": 7,
+      "hits": 10,
+      "n": 10,
       "value": 1.0
     },
     "non_request_recall": {
-      "hits": 7,
+      "hits": 10,
       "n": 10,
-      "value": 0.7
+      "value": 1.0
     },
     "location_hit": {
       "hits": 55,
@@ -71,14 +71,14 @@
       "value": 0.9555555555555556
     },
     "urgency_exact": {
-      "hits": 78,
+      "hits": 81,
       "n": 100,
-      "value": 0.78
+      "value": 0.81
     },
     "urgency_within_one": {
-      "hits": 93,
+      "hits": 96,
       "n": 100,
-      "value": 0.93
+      "value": 0.96
     },
     "urgency_confusion": {
       "U1": {
@@ -100,8 +100,7 @@
         "U4": 1
       },
       "U5": {
-        "U5": 7,
-        "U3": 3
+        "U5": 10
       }
     },
     "critical_miss_rate": {
@@ -169,14 +168,14 @@
         }
       },
       "non_request_precision": {
-        "hits": 4,
-        "n": 4,
+        "hits": 7,
+        "n": 7,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 4,
+        "hits": 7,
         "n": 7,
-        "value": 0.5714285714285714
+        "value": 1.0
       },
       "location_hit": {
         "hits": 38,
@@ -194,14 +193,14 @@
         "value": 0.9508196721311475
       },
       "urgency_exact": {
-        "hits": 50,
+        "hits": 53,
         "n": 68,
-        "value": 0.7352941176470589
+        "value": 0.7794117647058824
       },
       "urgency_within_one": {
-        "hits": 62,
+        "hits": 65,
         "n": 68,
-        "value": 0.9117647058823529
+        "value": 0.9558823529411765
       },
       "urgency_confusion": {
         "U1": {
@@ -223,8 +222,7 @@
           "U4": 1
         },
         "U5": {
-          "U5": 4,
-          "U3": 3
+          "U5": 7
         }
       },
       "critical_miss_rate": {
@@ -681,14 +679,14 @@
         }
       },
       "non_request_precision": {
-        "hits": 3,
-        "n": 3,
+        "hits": 4,
+        "n": 4,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 3,
+        "hits": 4,
         "n": 4,
-        "value": 0.75
+        "value": 1.0
       },
       "location_hit": {
         "hits": 9,
@@ -706,14 +704,14 @@
         "value": 1.0
       },
       "urgency_exact": {
-        "hits": 10,
+        "hits": 11,
         "n": 13,
-        "value": 0.7692307692307693
+        "value": 0.8461538461538461
       },
       "urgency_within_one": {
-        "hits": 12,
+        "hits": 13,
         "n": 13,
-        "value": 0.9230769230769231
+        "value": 1.0
       },
       "urgency_confusion": {
         "U3": {
@@ -723,8 +721,7 @@
           "U1": 3
         },
         "U5": {
-          "U5": 3,
-          "U3": 1
+          "U5": 4
         },
         "U2": {
           "U1": 1,
@@ -862,14 +859,14 @@
       "need_type_macro_f1": null,
       "need_type_confusion": {},
       "non_request_precision": {
-        "hits": 7,
-        "n": 7,
+        "hits": 10,
+        "n": 10,
         "value": 1.0
       },
       "non_request_recall": {
-        "hits": 7,
+        "hits": 10,
         "n": 10,
-        "value": 0.7
+        "value": 1.0
       },
       "location_hit": {
         "hits": 0,
@@ -887,19 +884,18 @@
         "value": null
       },
       "urgency_exact": {
-        "hits": 7,
+        "hits": 10,
         "n": 10,
-        "value": 0.7
+        "value": 1.0
       },
       "urgency_within_one": {
-        "hits": 7,
+        "hits": 10,
         "n": 10,
-        "value": 0.7
+        "value": 1.0
       },
       "urgency_confusion": {
         "U5": {
-          "U5": 7,
-          "U3": 3
+          "U5": 10
         }
       },
       "critical_miss_rate": {
