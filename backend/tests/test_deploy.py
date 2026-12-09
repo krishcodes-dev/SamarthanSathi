@@ -11,6 +11,7 @@ from app.core import rate_limit
 from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
+from app.main import app
 from app.models.crisis import CrisisRequest, DispatchLog, Resource
 from app.models.feedback import UserFeedback
 from reset_demo import TABLES, confirmed, describe_target, reset
@@ -188,3 +189,23 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
 
     assert await total(Resource) == len(RESOURCES) == 33
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
+
+
+async def test_forwarded_echo_returns_only_forwarding_data(client):
+    response = await client.get(
+        "/debug/forwarded",
+        headers={
+            "X-Forwarded-For": "1.2.3.4, 10.0.0.1",
+            "Cookie": "a=b",
+            "True-Client-IP": "5.6.7.8",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "x_forwarded_for": ["1.2.3.4", "10.0.0.1"],
+        "true_client_ip": "5.6.7.8",
+        "cf_connecting_ip": None,
+        "x_real_ip": None,
+        "peer": response.json()["peer"],
+    }
+    assert "/debug/forwarded" not in app.openapi()["paths"]  # the generated types stay the same
