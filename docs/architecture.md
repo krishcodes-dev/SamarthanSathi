@@ -24,6 +24,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env` |
 | Seed | `seed_resources.py → seed_resources` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |
+| NLP eval | `backend/eval/` (`dataset.py`, `metrics.py`, `run.py`), `docs/nlp-labelling.md` | Labelled-message CSV format and its checker (`make eval-check`); `make eval` runs `analyze_message` on every row offline (Nominatim off, no database) and scores need type, non-request detection, location, quantity and urgency, including the critical-miss rate, overall and per tag (ADR 0018, `docs/nlp.md`). Output: Markdown on screen, JSON in `backend/eval/results/` (gitignored), and optionally a metrics-only JSON for committing. `SPLIT=test` runs only with a matching `EXPECTED_SHA256` |
 | Logging | `utils/logger.py` | Every record (app and uvicorn) as one JSON line on stdout; no files. Audit events `request_processed` (id, need type, urgency level, message length; never the text) and `resource_dispatched` |
 
 All of the NLP is rules plus pretrained spaCy (`en_core_web_md`) components. Nothing is trained on
@@ -119,7 +120,7 @@ erDiagram
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| NLP accuracy unmeasured; substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
+| NLP baseline not recorded yet (the dev set is being labelled; harness ready); substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |

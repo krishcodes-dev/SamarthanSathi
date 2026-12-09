@@ -32,6 +32,8 @@ backend/
   alembic/versions/        migrations (0001_baseline, 0002, 0003); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
+  eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
+                           data/ holds the dev set; results/ is gitignored
   tests/                   pytest: conftest.py (test DB, rollback per test, network blocked), factories,
                            unit, API and concurrency tests
 frontend/
@@ -40,7 +42,7 @@ frontend/
   src/store/useStore.ts    Zustand store
   src/pages/, src/components/, src/utils/   TypeScript (strict); tests sit next to the code (*.test.tsx)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
-docs/                      gameplan, architecture, api, ADRs (docs/decisions/)
+docs/                      gameplan, architecture, api, nlp, nlp-labelling, ADRs (docs/decisions/)
 .reports/                  local-only audit and phase reports (gitignored)
 ```
 
@@ -57,6 +59,9 @@ make db-migrate / db-seed / db-create / db-drop
 make test               # pytest with coverage, on samarthansathi_test
 cd frontend && npm test # Vitest (also npm run typecheck, npm run lint)
 make gen-api            # regenerate frontend/src/api/schema.ts after any API change (CI checks it)
+make eval-check FILE=…  # check a labelled CSV (docs/nlp-labelling.md)
+make eval SPLIT=dev FILE=…  # score the NLP on a labelled CSV, offline (docs/nlp.md); METRICS_OUT=path
+                        # writes a committable metrics-only JSON; SPLIT=test needs EXPECTED_SHA256
 make format             # ruff format + prettier
 make lint               # ruff check, eslint and tsc: gates, also in pre-commit and CI
 ```
@@ -91,6 +96,12 @@ Frontend:
 
 From Phase 2 on, new logic ships with tests (pytest for the backend, Vitest for the frontend). Don't change an expected
 value to hide a bug; mark known-wrong behaviour `xfail` with a reason instead.
+
+## The NLP test set
+
+The frozen test set (gameplan 4.2) is written by humans only and lives outside the repo until Phase
+4.5. Never read, create, generate, open or guess any test-set file or message, unless the session
+prompt explicitly says "Phase 4.5 scoring". Work from the dev set only.
 
 ## Workflow rules (gameplan §5)
 

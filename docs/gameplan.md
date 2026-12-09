@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.5 · 2026-12-09 (after the Phase 3B review)
+> Version 1.6 · 2026-12-09 (after the Phase 4A review)
 
 ---
 
@@ -162,13 +162,17 @@ Run as sessions, each with its own branch and PR: **3A** backend (the ruff part 
 
 **Goal:** honest numbers, and the worst failures fixed.
 
+Run as sessions: **4A** builds the guide, the dataset format, the dev candidates and the eval harness, with no NLP changes. **Krish** then labels the dev set and collects the test set. **4B** records the baseline, makes the 4.4 fixes and scores the test set (4.5).
+
+**The test set is sealed.** It is written by humans only (Krish and friends), never drafted or read by Claude Code, kept outside the repo until 4.5, and its sha256 is recorded in this file before anything is scored.
+
 | Step | What |
 |---|---|
 | 4.1 | Labelling guide (`docs/nlp-labelling.md`): definitions of need types, quantity vs affected count, location, and a U1–U5 rubric with examples. |
 | 4.2 | Labelled dataset (`backend/eval/data/`), about 150 messages: clean English, Hinglish, typos, multiple needs, vague quantities, no location, negation ("not bleeding"), non-requests and understatement. Split into a dev set (~100) and a **frozen test set (~50)** that is scored only at the end. **Krish labels urgency himself.** Record where each message came from. Reporter corrections stored since Phase 3B (`reporter_corrections`) are a source of labelled examples. |
-| 4.3 | `make eval`: need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record a baseline on both sets. |
+| 4.3 | `make eval` (scoring rules fixed in ADR 0018 before any label existed): need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record a baseline on both sets. |
 | 4.4 | Fixes driven by dev-set errors: token or word-boundary matching (no substrings), a negation window, the semantic fallback when no keyword matches, gazetteer-first location with Hinglish postpositions ("mein", "ke paas"), Hinglish quantities ("20 logon"), multi-need extraction, and simpler urgency constants (remove anything the eval doesn't justify). |
-| 4.5 | Final score on the frozen test set. Results go in `docs/nlp.md` (before/after, known limitations). Then decide in a new ADR whether an ML/LLM tier is worth it. |
+| 4.5 | Final score on the frozen test set, after checking its sha256 against this file. Results go in `docs/nlp.md` (before/after, known limitations), with a metrics-only JSON (no message text) committed for the baseline and the final score. Then decide in a new ADR whether an ML/LLM tier is worth it. |
 
 **Exit:** before/after numbers on the test set, including the critical-miss rate, and zero `xfail`s.
 
@@ -331,6 +335,17 @@ flowchart LR
 | 2026-12-09 | Matches are refetched after a dispatch | Stock on the match cards must not go stale |
 | 2026-12-09 | Frontend: Vitest + React Testing Library in CI; eslint and `tsc` in pre-commit; a local Playwright click-through with screenshots for every frontend phase | Tests prove each fix; the click-through proves the UI works |
 | 2026-12-09 | `frontend/TESTING_GUIDE.md` deleted | Out of date; the README and the Playwright steps replace it |
+| 2026-12-09 | Phase 4A reviewed and approved, with fixups before merge | Gameplan v1.6 |
+| 2026-12-09 | Phase 4 split into 4A (measurement), Krish's labelling, and 4B (baseline, fixes, final score) | Labels need a human between the two sessions |
+| 2026-12-09 | Test set: human-written, kept outside the repo, sha256 recorded here before scoring | A test the rule-writer has seen measures nothing |
+| 2026-12-09 | Scoring rules fixed in ADR 0018 before any label existed | They can't be tuned to the numbers |
+| 2026-12-09 | Several needs in one message: the primary need follows a fixed order (rescue › medical › water › food › shelter › blankets › transport › other) | Two labellers apply an order the same way |
+| 2026-12-09 | Quantity is the number of units to send. When only a head-count is given and the need is per person (food, water, blankets), quantity equals the head-count | It's what matching and the suggested dispatch quantity use |
+| 2026-12-09 | A missing person is labelled `rescue` | A search team is what gets sent |
+| 2026-12-09 | Exactly between two urgency levels: label the more urgent one | A missed emergency costs more than an extra visit |
+| 2026-12-09 | A message the validator refuses is scored as U5 | A refused emergency must count as a critical miss |
+| 2026-12-09 | The demo correction (dev-081) is dropped; reporter corrections are imported only once real reporters exist (Phase 8) | Today's corrections are test-run data |
+| 2026-12-09 | Eval result files stay gitignored; a metrics-only JSON is committed for the baseline and the final score | Results contain message text; the numbers must still be reproducible |
 
 ---
 
