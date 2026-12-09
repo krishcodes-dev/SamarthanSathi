@@ -90,9 +90,5 @@ submit_limit = RateLimit(SUBMIT_PER_MINUTE)
 dispatch_limit = RateLimit(DISPATCH_PER_MINUTE)
 # The two feedback routes share one budget: they are one feature, from the same people.
 feedback_limit = RateLimit(FEEDBACK_PER_MINUTE)
-# Temporary: the forwarding-header echo used once to find Render's proxy hop count (ADR 0023).
-# A probe makes a few dozen calls a minute; this caps anyone else at the same.
-ECHO_PER_MINUTE = 30
-echo_limit = RateLimit(ECHO_PER_MINUTE)
 
-ALL_LIMITS = (preview_limit, submit_limit, dispatch_limit, feedback_limit, echo_limit)
+ALL_LIMITS = (preview_limit, submit_limit, dispatch_limit, feedback_limit)

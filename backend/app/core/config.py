@@ -49,8 +49,8 @@ class Settings(BaseSettings):
     GEOCODING_EXTERNAL_ENABLED: bool = True
 
     # Proxies in front of the app that append the client address to X-Forwarded-For. 0: use the
-    # socket peer (local runs, tests). 1 on Render: its proxy appends the address it saw, and
-    # anything to the left of that came from the client and can be forged (ADR 0023).
+    # socket peer (local runs, tests). 3 on Render, measured: [client-sent…, client, Cloudflare
+    # edge, Render load balancer]; anything left of the client can be forged (ADR 0023).
     TRUSTED_PROXY_HOPS: int = 0
 
     @field_validator("DATABASE_URL")

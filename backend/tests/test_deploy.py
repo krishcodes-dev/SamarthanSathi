@@ -11,7 +11,6 @@ from app.core import rate_limit
 from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
-from app.main import app
 from app.models.crisis import CrisisRequest, DispatchLog, Resource
 from app.models.feedback import UserFeedback
 from reset_demo import TABLES, confirmed, describe_target, reset
@@ -79,6 +78,12 @@ def test_behind_one_proxy_the_rightmost_forwarded_address_counts():
     # The client sent "6.6.6.6" itself; the proxy appended the address it really saw.
     request = make_request("10.0.0.1", "6.6.6.6, 203.0.113.7")
     assert client_ip(request, trusted_proxy_hops=1) == "203.0.113.7"
+
+
+def test_on_render_the_third_entry_from_the_right_counts():
+    # The chain measured on Render (ADR 0023): forged entries, the client, Cloudflare, the LB.
+    request = make_request("10.30.28.137", "6.6.6.6, 203.0.113.7, 172.71.124.146, 10.30.28.137")
+    assert client_ip(request, trusted_proxy_hops=3) == "203.0.113.7"
 
 
 def test_a_missing_forwarded_header_falls_back_to_the_peer():
@@ -189,23 +194,3 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
 
     assert await total(Resource) == len(RESOURCES) == 33
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
-
-
-async def test_forwarded_echo_returns_only_forwarding_data(client):
-    response = await client.get(
-        "/debug/forwarded",
-        headers={
-            "X-Forwarded-For": "1.2.3.4, 10.0.0.1",
-            "Cookie": "a=b",
-            "True-Client-IP": "5.6.7.8",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json() == {
-        "x_forwarded_for": ["1.2.3.4", "10.0.0.1"],
-        "true_client_ip": "5.6.7.8",
-        "cf_connecting_ip": None,
-        "x_real_ip": None,
-        "peer": response.json()["peer"],
-    }
-    assert "/debug/forwarded" not in app.openapi()["paths"]  # the generated types stay the same
