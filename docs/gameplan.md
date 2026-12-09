@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.8 · 2026-12-09 (after the Phase 4 review)
+> Version 1.9 · 2026-12-09 (after the Phase 5A review)
 
 ---
 
@@ -34,7 +34,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 | D5 | **NLP is test-set-driven.** Build a labelled set first, measure, then fix the rules. ML or an LLM only if the numbers justify it; decided after Phase 4. | Without measurement every fix is guesswork. It also gives honest resume numbers. |
 | D6 | **Scope is the full product** in section 1. Anything that costs money is flagged and has a free path (section 4). | Krish's call. |
 | D7 | **Intake channels:** public web page, Telegram (free) and WhatsApp Cloud API on Meta's free test number. **SMS is dropped.** | An individual can't do two-way SMS with Indian numbers (section 4). |
-| D8 | **Hosting:** Render (backend), Neon (Postgres) and Vercel (frontend), all on free tiers to start, on a subdomain of krishcodes.dev. | Costs ₹0. The limits are in section 4. |
+| D8 | **Hosting:** Render (backend), Neon (Postgres) and Vercel (frontend), all on free tiers to start. The dashboard is at `samarthansathi.krishcodes.dev` and the API at `api.samarthansathi.krishcodes.dev`; DNS is at Namecheap. | Costs ₹0. The limits are in section 4. Both on krishcodes.dev keeps them same-site, so Phase 7's refresh cookie isn't a third-party cookie (ADR 0022). |
 | D9 | **Audit reports and per-phase reports live in `.reports/`**, which is gitignored. | They list interview weak spots, so they don't belong in a public repo. |
 | D10 | **Ship early:** a resume-ready v1 goes live after Phase 5, and the product features come after that. | The job search is active, so a live link sooner is worth more than a complete product later. |
 | D11 | **Simplify before extending.** Every magic number either becomes a named constant with a one-line reason (and a test) or is removed. | The code has to be explainable in interviews, and the report flags parts that read as agent-generated. |
@@ -59,9 +59,9 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 | Item | Free path | When it costs money |
 |---|---|---|
 | Backend hosting | **Render Free:** 512 MB RAM. Spins down after 15 min idle and takes about a minute to wake up. | **Render Starter, $7/month:** always on. Only worth it once the WhatsApp/Telegram webhooks are live, because a sleeping server makes webhook deliveries time out and retry. |
-| Database | **Neon Free:** 1 GB storage, 100 compute-hours a month, scales to zero, no card needed. Don't use Render's free Postgres; it expires after 30 days. | Only above the free limits. |
+| Database | **Neon Free:** 1 GB storage, 100 compute-hours a month, scales to zero, no card needed. Don't use Render's free Postgres; it expires after 30 days. 100 compute-hours is about 400 hours at the smallest size, so nothing may keep the database awake around the clock (no uptime pinger). | Only above the free limits. |
 | Frontend | Vercel Hobby. | — |
-| Domain | A subdomain of krishcodes.dev, which you already own. | — |
+| Domain | Two subdomains of krishcodes.dev (registered at Namecheap), which you already own. Render's Hobby workspace includes 2 custom domains; the API uses 1. | Each Render custom domain beyond the 2 included costs $0.25 a month. |
 | Geocoding | OSM Nominatim. Free, at most 1 request per second, with an identifying user agent. | Heavy use would need a paid geocoder. |
 | Telegram bot | Free. | — |
 | WhatsApp | **Meta Cloud API test number:** free, but only up to 5 allow-listed phone numbers can use it. Inbound messages are always free. | **Going live with a real number** needs Meta business verification and a payment method on file. Each number gets 1,000 free service (reply) messages a month, and every reply after that is charged (since 1 Oct 2026). Recruiters can't message the test number, so the public demo will be a screen recording. |
@@ -182,6 +182,8 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 
 ### Phase 5 — Ship v1 (4–5 h) → **resume-ready milestone**
 
+Run as sessions: **5A** builds the image, the deploy config and demo safety, with no accounts needed. **Krish** then deploys by following `docs/deploy.md`, one step at a time in the review chat. **5B** checks the live service (smoke flow, cold start, the proxy-header check) and writes the README (5.4). The resume bullets (5.5) are drafted in the review chat.
+
 | Step | What |
 |---|---|
 | 5.1 | A slim Dockerfile with the model baked in and a single uvicorn worker. Check that memory stays under 512 MB. Run `docker compose up` once to verify `docker-compose.yml`, which CI doesn't use. |
@@ -212,7 +214,7 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 | 7.1 | Users and roles (admin, dispatcher); argon2 password hashing; a JWT access token plus a refresh token in an httpOnly cookie; an RBAC dependency on every non-public route. |
 | 7.2 | Seeded demo accounts, shown on the landing page. The nightly reset keeps working. |
 | 7.3 | Live queue over Server-Sent Events (O2 decided in an ADR), with reconnect handling in the frontend. |
-| 7.4 | Per-IP rate limiting on public endpoints, security headers, and CORS locked to the deployed origin. |
+| 7.4 | Per-IP rate limiting on the remaining public endpoints (the write routes have it since 5A), security headers, verified TLS to the database (`verify-full`), and CORS locked to the deployed origin. |
 | 7.5 | Frontend: login, protected routes, role-based UI and an audit view for admins. |
 
 **Exit:** unauthenticated writes are rejected (tested), and two browsers see new requests appear live.
@@ -362,12 +364,25 @@ flowchart LR
 | 2026-12-09 | Headline numbers use the 42 held-out messages, not all 50 | test-001…008 are copies of dev messages |
 | 2026-12-09 | The labelling guide stands: non-requests are U5, multi-need primaries follow the fixed order. The test labels that differ stay as scored and are listed as a limitation | The sealed labels can't change after scoring |
 | 2026-12-09 | NLP rules frozen; ML/LLM tier deferred until after v1 (ADR 0021 accepted with that timing) | Ship v1 first (D10); a fair experiment needs a new held-out set |
+| 2026-12-09 | Phase 5A reviewed and approved, with fixups before merge | Gameplan v1.9 |
+| 2026-12-09 | Phase 5 split into 5A (deploy prep, no accounts), Krish's deploy from `docs/deploy.md`, and 5B (live checks, README) | Accounts are needed only after 5A |
+| 2026-12-09 | Dashboard at `samarthansathi.krishcodes.dev` (Vercel), API at `api.samarthansathi.krishcodes.dev` (Render); DNS at Namecheap | onrender.com is a public suffix, so an API there would make Phase 7's cookie third-party, which Safari blocks (ADR 0022) |
+| 2026-12-09 | Migrations run when the container starts, so the API runs as one instance | Render Free has no pre-deploy step (ADR 0022) |
+| 2026-12-09 | `VITE_API_BASE_URL` includes `/api/v1` | The client joins paths onto it, the same as the local default |
+| 2026-12-09 | Per-IP limits on the write routes, per minute: preview 30, submit 10, dispatch 30, both feedback routes 10 shared. The client IP is read from the right of `X-Forwarded-For` | ADR 0023; the proxy assumption is checked on the live service in 5B |
+| 2026-12-09 | The nightly reset empties every table, resources included, and re-seeds in one transaction | The demo always returns to the same 33 resources |
+| 2026-12-09 | Render deploys `main` only after CI passes (`autoDeployTrigger: checksPass`) | A red commit never goes live |
+| 2026-12-09 | The demo banner shows in every environment | Simpler, and tested |
+| 2026-12-09 | Nothing keeps the free services awake (no uptime pinger); cold starts are accepted | Neon's free compute covers about 400 hours a month at the smallest size, not a full month |
+| 2026-12-09 | The Vercel project lives in the account tied to the krishcodes-dev GitHub; a project in any older account is deleted after the switch | One account owns the live link |
+| 2026-12-09 | TLS to Neon doesn't verify the server certificate, and channel binding is dropped; listed as a known gap | Fixed with `verify-full` in Phase 7.4 |
 
 ---
 
 ### Sources for section 4 (checked 2026-12-08)
 
 - Render free tier: https://render.com/docs/free · pricing: https://render.com/pricing
+- Render custom domains (Hobby includes 2; checked 2026-12-09): https://render.com/docs/custom-domains
 - Neon free plan: https://neon.com/faqs/free-plan-limits-and-quotas
 - WhatsApp pricing: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
 - WhatsApp test number: https://developers.facebook.com/docs/whatsapp/cloud-api/get-started/
