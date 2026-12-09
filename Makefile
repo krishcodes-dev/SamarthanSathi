@@ -9,7 +9,7 @@ BIN := $(VENV)/bin
 DB_NAME ?= samarthansathi_dev
 TEST_DB_NAME ?= samarthansathi_test
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test \
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test eval-check \
 	db-create db-drop db-migrate db-seed db-reset
 
 help:
@@ -41,6 +41,11 @@ lint:
 # Runs against samarthansathi_test (create it with `make db-create`); the schema is migrated by the tests.
 test:
 	cd backend && .venv/bin/pytest --cov=app --cov-report=term-missing
+
+# Checks a labelled CSV (docs/nlp-labelling.md) and says what to fix: make eval-check FILE=path.csv
+eval-check:
+	@test -n "$(FILE)" || { echo "Usage: make eval-check FILE=path/to/file.csv"; exit 2; }
+	cd backend && .venv/bin/python -m eval.dataset "$(abspath $(FILE))"
 
 build-frontend:
 	cd frontend && npm run build
