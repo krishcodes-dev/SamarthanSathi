@@ -18,6 +18,12 @@ from app.services.validator import validate_crisis_message
         "Aaj Thane mein baarish kitni hogi?",
         "Looking for information about tetanus shots",
         "Is there a flood warning for Kurla tomorrow?",  # a forecast is not the danger itself
+        # 4B review: a need keyword alone doesn't make an information question, thanks or an offer
+        # a request.
+        "Thanks for the help at the Kurla camp yesterday, all good now",
+        "Where can I find a list of open shelters in Thane?",
+        "We collected 50 blankets, who should we give them to?",
+        "Will there be drinking water at the Wadala camp tomorrow?",
     ],
 )
 def test_non_requests_are_stored_flagged_and_scored_u5(text: str) -> None:
@@ -42,9 +48,10 @@ def test_a_non_request_is_not_refused() -> None:
         "Can someone send a boat, water is at our chest",
         "Anyone near Ghatkopar? my neighbour fainted and is not waking",
         "Is the fire brigade on its way? smoke is filling the stairs",
-        # A need keyword alone is enough, whatever the shape.
-        "Will there be drinking water at the Wadala camp tomorrow?",
-        "Thanks, but the kids still have no food since morning",
+        # An undenied danger sign is enough, whatever the shape.
+        "Any info on the flood? my brother is stuck on the roof",
+        # A need keyword with a request verb.
+        "Can someone send water to Mankhurd, we have none left",
         # A question that asks.
         "Can you send a doctor to Parel? My uncle has a high fever",
         "Doodh mil jayega kya bachchon ke liye?",

@@ -107,6 +107,7 @@ reason in the code. Final metrics-only JSON: `backend/eval/metrics/dev-final.jso
 | 9. Transport: the pickup point is the location | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 77/100 | 94/100 | 0/50 |
 | 10. Urgency simplified after ablation | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 81/100 | 96/100 | 0/50 |
 | 11. 4B review: non-requests stored and flagged; never one if it names a need or danger sign | 80/90 | 0.89 | 7/7 / 7/10 | 55/55 | 32/35 | 86/90 | 78/100 | 93/100 | 0/50 |
+| 12. 4B review: only an undenied danger sign overrides the shape; a need keyword needs a request verb | 80/90 | 0.89 | 10/10 / 10/10 | 55/55 | 32/35 | 86/90 | 81/100 | 96/100 | 0/50 |
 
 What each fix answers:
 
@@ -118,10 +119,10 @@ What each fix answers:
    forms. Critical misses: 28 → 8.
 2. **Non-requests** (`app/services/intent.py`). A question, weather chat, thanks or an offer of
    help, with no request verb and no danger sign, is flagged `not_a_request` and scores U5. After
-   the 4B review it is stored, not refused (docs/api.md), and a safety rule applies: a message
-   naming any need keyword or danger sign is never a non-request, whatever its shape. That rule
-   costs 3 dev non-requests (thanks for food, an offer of food packets, a question about donating
-   clothes), which are now stored as U3 requests.
+   the 4B review it is stored, not refused (docs/api.md), and a safety rule applies: an undenied
+   danger sign always makes a message a request, whatever its shape; a need keyword does so in an
+   information question, thanks or offer only with a request verb (row 12). A first version that
+   counted any need keyword stored 3 dev non-requests as U3 requests (row 11).
 3. **Request floor.** The guide's U3 is "real hardship, help today", and the dev labels put every
    request that doesn't say it can wait at U3 or above. A request now scores at least U3 and
    drops to U4 only when the sender says it can wait ("not urgent", "by tomorrow") and nothing in
@@ -194,9 +195,6 @@ Every component left helps. The constants that remain are named in `urgency.py` 
 - Need type: 10/90 wrong. Typos the one-letter rule can't reach ("fod", "watr", "docter"), "a man
   collapsed" read as rescue rather than medical, "stuck in the camp" read as rescue, and words
   that are not the request ("boats were damaged").
-- Non-requests that name a need ("Thank you to the team who brought food…", an offer of food
-  packets, a question about donating clothes) are stored as U3 requests: the safety rule from the
-  4B review puts any need keyword ahead of the message's shape. Non-request recall 7/10.
 - Over-triage: "flood" alone is a life-threatening sign, so "flood water entered our chawl… need a
   place to stay" scores U1 (gold U3).
 

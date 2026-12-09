@@ -327,23 +327,20 @@ def resource_quantity(text: str, need: str | None) -> int | None:
 QUALITATIVE_QUANTITIES = ("multiple", "many", "several", "few", "couple")
 
 
-def _names_a_need(text: str) -> bool:
-    """Any need keyword, or any sign the message doesn't deny, in the unmasked text."""
+def _has_danger_sign(text: str) -> bool:
+    """Any need or danger sign the message doesn't deny, in the unmasked text."""
     text = normalize(text)
-    return any(
-        find(text, RESOURCE_TYPE_KEYWORDS.get(need, []), negatable=False)
-        or find(text, NEED_SIGNS.get(need, []))
-        for need in NEED_PRIORITY
-    )
+    return any(find(text, NEED_SIGNS.get(need, [])) for need in NEED_PRIORITY)
 
 
 def is_non_request_message(text: str) -> bool:
     """
-    Shaped like a non-request (a question, thanks, news or an offer, asking for nothing; see
-    intent.py) and naming no need. Safety rule: a message with any danger sign or need keyword is
-    never a non-request, whatever its shape, so an emergency asked as a question is still scored.
+    Shaped like a non-request (an information question, thanks, news or an offer, with no request
+    verb; see intent.py) and with no danger sign. Safety rule: an undenied danger sign always makes
+    a message a request, whatever its shape. A need keyword alone doesn't: "where can I get water
+    info?" asks for nothing, "send water" does (the request verb).
     """
-    return is_non_request(text) and not _names_a_need(text)
+    return is_non_request(text) and not _has_danger_sign(text)
 
 
 def extract_need_types(text: str) -> tuple[str | None, str | None, float]:

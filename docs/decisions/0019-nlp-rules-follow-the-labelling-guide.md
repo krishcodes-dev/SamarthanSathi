@@ -20,9 +20,11 @@ the scorer means by a level, and which parts of the pipeline exist at all.
 - **Non-requests are stored, flagged and scored last.** A question, weather chat, thanks or an
   offer of help, with no request verb, is stored with the flag `not_a_request`, no need type and
   urgency U5, so it sorts last and the dashboard labels it "not a request". Spam keeps its 400.
-  Safety rule: a message naming any need keyword or danger sign is never a non-request, whatever its
-  shape, so an emergency asked as a question is always scored. (Revised in the 4B review: the first
-  version refused non-requests with a 400.)
+  Safety rule: an undenied danger sign always makes a message a request, whatever its shape, so an
+  emergency asked as a question is always scored. A need keyword makes an information question,
+  thanks or offer a request only with a request verb ("send", "need", "chahiye", "bhejo"). In thanks,
+  "help" is a noun. (Revised in the 4B review: the first version refused non-requests with a 400; a
+  second counted any need keyword as a request, which stored thanks and offers as U3.)
 - **A request is at least U3** (the guide's "real hardship, help today"). It is U4 only when the
   sender says it can wait and nothing in it is serious.
 - **The spaCy word-vector fallback for need type is removed.** Once it only ran when no keyword
@@ -39,11 +41,9 @@ the scorer means by a level, and which parts of the pipeline exist at all.
 - Dev scores are much higher (docs/nlp.md), but they are tuned on the dev set. 80 of its 100
   messages were drafted by Claude, so the real measure is the human-written test set in Phase 4.5.
 - Nothing a sender writes is lost: a misclassified emergency still reaches the queue, and the
-  safety rule keeps danger and need words out of the non-request class. The cost is noise: thanks
-  or an offer that mentions food is stored as a U3 request.
+  safety rule keeps danger signs out of the non-request class.
 - Five old expectations in `tests/test_urgency.py` disagreed with the dev labels; Krish approved
-  the labelling guide's values in the 4B review. Two old information requests that name a need
-  ("shelter", "water tanker") conflict with the safety rule and stay strict xfails.
+  the labelling guide's values in the 4B review.
 - A smaller scorer is easier to explain to a dispatcher, but its levels now lean on the
   life-threatening list and the floor. A sign missing from that list shows up as U3, not U1.
 

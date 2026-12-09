@@ -2,8 +2,8 @@
 Is a message asking for help at all? (labelling guide, "Is it a request?")
 
 A non-request is a question for information, weather or news chat, thanks, or an offer to give
-help. It is stored, not refused: extraction flags it `not_a_request` (only if it also names no
-need keyword or sign, see `extraction.is_non_request_message`), urgency scores it U5, and it sorts
+help. It is stored, not refused: extraction flags it `not_a_request` (only if it also has no
+undenied danger sign, see `extraction.is_non_request_message`), urgency scores it U5, and it sorts
 last in the queue.
 """
 
@@ -59,6 +59,9 @@ NON_REQUEST_CUES = [
     "collected",
 ]
 QUESTION_MARK = "?"
+# Thanks for help received: there "help" and "madad" are nouns, not a request.
+THANKS = ["thank", "thanks", "shukriya", "dhanyavad"]
+HELP_NOUNS = ("help", "madad")
 
 
 def is_non_request(text: str) -> bool:
@@ -71,6 +74,10 @@ def is_non_request(text: str) -> bool:
     looks_like_chat = QUESTION_MARK in text or has_any(text, NON_REQUEST_CUES, negatable=False)
     if not looks_like_chat:
         return False
-    asks = has_any(text, REQUEST_VERBS, negatable=False)
-    danger = has_any(text, LIFE_THREATENING_KEYWORDS) or has_any(text, HIGH_URGENCY_KEYWORDS)
+    verbs, high = REQUEST_VERBS, HIGH_URGENCY_KEYWORDS
+    if has_any(text, THANKS, negatable=False):
+        verbs = [v for v in verbs if v not in HELP_NOUNS]
+        high = [k for k in high if k not in HELP_NOUNS]
+    asks = has_any(text, verbs, negatable=False)
+    danger = has_any(text, LIFE_THREATENING_KEYWORDS) or has_any(text, high)
     return not asks and not danger
