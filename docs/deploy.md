@@ -1,7 +1,17 @@
 # Deploying the public demo
 
 A step-by-step runbook. You click through four websites (Neon, Render, Namecheap, Vercel) and type
-a few commands in the terminal. Nothing here needs code changes.
+a few commands in the terminal. Nothing here needs code changes. It was followed for the live demo
+on 2026-12-09; the notes marked **From the real deploy** are what that run taught.
+
+The live addresses:
+
+| What | Address |
+|---|---|
+| Dashboard (Vercel project `samarthan-sathi`) | https://samarthansathi.krishcodes.dev |
+| API (Render service `samarthansathi-api`, Free, Singapore) | https://api.samarthansathi.krishcodes.dev |
+| The same API, Render's own address | https://samarthansathi-api.onrender.com |
+| Database | Neon Free, AWS Asia Pacific (Singapore), direct (unpooled) connection |
 
 How the pieces fit:
 
@@ -22,6 +32,11 @@ below. Never into a file, a commit, a chat or a screenshot.
 
 1. Sign in at neon.tech and create a project. Region: **AWS Asia Pacific (Singapore)**, the same
    region as the Render service. Plan: Free.
+
+   **From the real deploy:** Neon's onboarding offers a Claude Code prompt that runs `neon init`.
+   Don't use it: it writes the connection string into the repository's files. Choose **Just give
+   me the connection strings** instead, and take `DATABASE_URL` (the direct one), not
+   `DATABASE_URL_POOLED`.
 2. On the project dashboard, click **Connect**. Turn **Connection pooling off**, so the host name
    has no `-pooler` in it. (The API keeps its own few connections, and the live queue planned for
    Phase 7 needs a direct connection.)
@@ -42,8 +57,14 @@ gets its tables and data the first time.
    gh secret set DEMO_DATABASE_URL
    ```
 
-   It asks `? Paste your secret`. Paste the Neon string and press Enter. Nothing is shown and
-   nothing is saved in a file.
+   Type exactly that, with nothing after it. It asks `? Paste your secret`. Paste the Neon string
+   and press Enter. Nothing is shown and nothing is saved in a file.
+
+   **From the real deploy:** don't put the URL on the command line (`gh secret set NAME --body …`
+   or `gh secret set NAME postgresql://…`). In zsh the `?` and `&` in the URL break the command,
+   and the attempt leaves the password in your shell history. If that happens, treat the password
+   as leaked: Neon → the project → **Roles** → `neondb_owner` → **Reset password**, then paste the
+   new connection string into Render (section 3) and into this secret again.
 2. Run the reset once by hand (see section 8). The log shows `Resetting the demo database at
    host=ep-… database=neondb`, then the migrations, then `Done`.
 
@@ -62,6 +83,10 @@ does nothing.
 
 Later pushes to `main` deploy by themselves once CI is green. On each start, the container brings
 the database schema up to date before it serves anything (ADR 0022).
+
+**From the real deploy: the Blueprint is on Manual sync.** Code changes deploy after CI passes, but
+a change to `render.yaml` itself (an environment value, the domain, the plan) does nothing until
+you open Render → **Blueprints** → the Blueprint → **Manual sync**, and apply it.
 
 To change the database URL later: Render → the service → **Environment** → edit `DATABASE_URL` →
 **Save, rebuild and deploy**.
@@ -114,7 +139,9 @@ the krishcodes.dev one (ADR 0022 says why).
 ## 6. Vercel: the dashboard at samarthansathi.krishcodes.dev
 
 **Which Vercel project.** A Vercel project called `samarthan-sathi` is already connected to this
-repository: PRs get a "Vercel" check from it. Sign in at vercel.com with GitHub as
+repository: PRs get a "Vercel" check from it. **From the real deploy:** that project was reused
+(Root Directory set to `frontend`, the variable added, redeployed), so the delete-the-old-project
+branch below didn't apply. To check it for a fresh setup, sign in at vercel.com with GitHub as
 **krishcodes-dev** and look at the project list:
 
 - **`samarthan-sathi` is listed:** use it. Open it → **Settings**: set **Root Directory** to
@@ -157,8 +184,9 @@ build: after setting or changing it, go to **Deployments** → the latest one �
 Browsers only let the dashboard call the API if the API lists the dashboard's address.
 `render.yaml` already sets `CORS_ORIGINS` to `["https://samarthansathi.krishcodes.dev"]`, so
 there is nothing to do. If the dashboard's address ever changes, change that line in `render.yaml`
-(a JSON list of exact addresses, `https://` and no slash at the end) and let it deploy; a value
-typed in Render's dashboard is put back by the next Blueprint sync.
+(a JSON list of exact addresses, `https://` and no slash at the end), merge it, then run **Manual
+sync** on the Blueprint (section 3). A value typed in Render's dashboard is put back by the next
+Blueprint sync.
 
 If the dashboard says "Cannot reach server" but `/health` works in the browser, `CORS_ORIGINS` is
 the usual cause.
@@ -192,10 +220,12 @@ workflow does, and it prints the host and database name (never the password) bef
 ## 9. Cold starts
 
 Render's free plan stops the API after **15 minutes** with no visitors. The next visitor waits
-about **a minute** while it starts again (loading spaCy, checking migrations). During that minute
-the dashboard may show "Request timeout" or "Cannot reach server"; a refresh after a minute works.
-Neon also sleeps when idle and wakes in under a second. Before a demo or an interview, open
-`/health` a minute early.
+about **a minute** while it starts again (loading spaCy, checking migrations). The dashboard
+handles this: it starts in a "Connecting" state, shows "Waking the server…" when `/health` is slow
+or failing, retries for about two and a half minutes, and loads the queue as soon as the API
+answers; "Backend unreachable" appears only after the retries run out. The report form says a
+submit can take up to a minute after the server has been idle. Neon also sleeps when idle and
+wakes in under a second. Before a demo or an interview, open `/health` a minute early.
 
 **Never add an uptime pinger** (UptimeRobot, a cron job hitting `/health`, anything else that
 keeps the API awake). Every minute the API is awake, Neon's database is awake too. Neon Free gives
@@ -226,3 +256,10 @@ Expected: `30 200` and `1 429`. Then, within the same minute:
 
 If the phone is refused too, every visitor is being counted as one: tell Claude, and send the
 output above.
+
+**From the real deploy:** with `TRUSTED_PROXY_HOPS=1` the first run gave `31 200`: the limiter was
+counting Render's load-balancer addresses, not visitors. A temporary echo route showed the chain
+is `[client-sent…, client, Cloudflare edge, Render load balancer]`, so `render.yaml` now sets 3
+(ADR 0023 has the evidence). After that change the check gave `30 200`, `1 429`, and both follow-up
+requests were refused. If it ever goes back to all 200s, or mixed 200s and 429s after the 31st,
+Render's proxy chain has changed: measure it again before changing the number.

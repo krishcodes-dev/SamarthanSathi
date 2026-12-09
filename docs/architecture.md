@@ -9,7 +9,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 | Component | Where | What it does |
 |---|---|---|
-| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), dashboard (`/dashboard`) and a 404 page for anything else. Dashboard: request queue, "Simulate Request" intake form with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
+| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), report page (`/report`), dashboard (`/dashboard`) and a 404 page for anything else; shared styles (buttons, cards, chips, fields, focus ring) in `src/index.css`. On load the dashboard waits for the API, retrying while a sleeping free server wakes (`connectBackend` in `useStore.ts`). Dashboard: request queue, "New report" form (the same form as `/report`) with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
 | API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
 | Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/` and `/health`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
@@ -119,7 +119,12 @@ erDiagram
 
 ## Deployment
 
-ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
+ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since 2026-12-09:
+
+- Dashboard: https://samarthansathi.krishcodes.dev (Vercel project `samarthan-sathi`)
+- API: https://api.samarthansathi.krishcodes.dev, also https://samarthansathi-api.onrender.com
+  (Render service `samarthansathi-api`)
+- Database: Neon Free, Singapore, reset nightly at 03:00 IST by `.github/workflows/demo-reset.yml`
 
 | Piece | Where | Config |
 |---|---|---|
@@ -134,14 +139,14 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| NLP scored on the dev set only (docs/nlp.md; 80 of 100 dev messages Claude-drafted, so likely optimistic); the frozen test-set score is pending; typos of more than one letter, and places outside the gazetteer get no coordinates offline | 4.5 |
-| Deployment configured but not live yet (docs/deploy.md) | 5B |
+| NLP much weaker on held-out messages than on dev (need type 55% vs 89%, urgency exact 31% vs 81%; docs/nlp.md); rules frozen until a new held-out set exists (ADR 0021); typos of more than one letter, and places outside the gazetteer get no coordinates offline | 6+ |
+| Cold starts: the free API sleeps after 15 idle minutes and takes about a minute to wake; the dashboard waits and retries (`connectBackend` in `useStore.ts`) | accepted |
 | TLS to Neon doesn't verify the server certificate (`ssl=require` / `sslmode=require`, as Neon's string asks), and `channel_binding` is dropped by the URL conversion; fix with `verify-full` (ADR 0022) | 7.4 |
 | The nightly reset stops if the repository has no activity for 60 days (GitHub disables scheduled workflows in public repos); re-enable with `gh workflow enable demo-reset.yml` (docs/deploy.md) | accepted |
-| Rate-limit counters are per process and reset on restart; Render's `X-Forwarded-For` behaviour is undocumented and checked by hand after the first deploy (ADR 0023) | 7.4 |
+| Rate-limit counters are per process and reset on restart; the client address relies on Render's proxy chain staying three hops (measured, undocumented by Render; ADR 0023, recheck with docs/deploy.md §10) | 7.4 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |
-| Intake is a dashboard form only (no public page, Telegram or WhatsApp) | 8 |
+| Intake is the report form only (`/report` and the dashboard's "New report"); no Telegram or WhatsApp | 8 |
 
 ## Target
 
