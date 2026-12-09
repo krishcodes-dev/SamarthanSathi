@@ -326,6 +326,25 @@ def resource_quantity(text: str, need: str | None) -> int | None:
 QUALITATIVE_QUANTITIES = ("multiple", "many", "several", "few", "couple")
 
 
+def _names_a_need(text: str) -> bool:
+    """Any need keyword, or any sign the message doesn't deny, in the unmasked text."""
+    text = normalize(text)
+    return any(
+        find(text, RESOURCE_TYPE_KEYWORDS.get(need, []), negatable=False)
+        or find(text, NEED_SIGNS.get(need, []))
+        for need in NEED_PRIORITY
+    )
+
+
+def is_non_request_message(text: str) -> bool:
+    """
+    Shaped like a non-request (a question, thanks, news or an offer, asking for nothing; see
+    intent.py) and naming no need. Safety rule: a message with any danger sign or need keyword is
+    never a non-request, whatever its shape, so an emergency asked as a question is still scored.
+    """
+    return is_non_request(text) and not _names_a_need(text)
+
+
 def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
     """
     The primary and secondary need, and a confidence. Primary and secondary follow NEED_PRIORITY
@@ -551,7 +570,7 @@ def extract_entities(text: str) -> EntityExtraction:
     need_type = primary_need
     flags: list[str] = []
     # A message that asks for nothing has no need (labelling guide); urgency scores it U5.
-    if is_non_request(text):
+    if is_non_request_message(text):
         need_type = None
         flags.append(NON_REQUEST_FLAG)
     elif need_type is None:

@@ -23,7 +23,7 @@ Metrics (`backend/eval/metrics.py`; the scoring rules are ADR 0018):
 | Need type accuracy | gold requests | predicted need type = gold; no prediction counts as `none` |
 | Need type macro-F1 | gold requests | mean of per-class F1 over the need types in the gold labels |
 | Need type confusion | gold requests | counts of gold × predicted |
-| Non-request precision / recall | all rows | positive class: `is_request = no`; predicted positive: the validator refused the message |
+| Non-request precision / recall | all rows | positive class: `is_request = no`; predicted positive: the validator refused the message, or it was stored with the `not_a_request` flag (4B review) |
 | Location hit | gold requests with a gazetteer place or `none` | same gazetteer name, or predicted coordinates within 1 km of the gold landmark; `none` is hit only if nothing is extracted |
 | Location text match | gold requests with a place outside the gazetteer | one text contains the other, ignoring case and spacing |
 | Quantity exact | gold requests | predicted quantity = gold (blank = blank) |
@@ -91,7 +91,7 @@ reason in the code. Final metrics-only JSON: `backend/eval/metrics/dev-final.jso
 |---|---|---|---|---|---|---|---|---|---|
 | Baseline (unchanged pipeline) | 37/90 | 0.42 | 0/1 / 0/10 | 44/55 | 10/35 | 62/90 | 20/100 | 38/100 | 28/50 |
 | 1. Urgency keywords: whole words, negation and past/forecast cues, more life-threatening signs (English, Hindi, Hinglish) | 37/90 | 0.42 | 0/1 / 0/10 | 44/55 | 10/35 | 62/90 | 35/100 | 61/100 | 8/50 |
-| 2. Non-requests detected and refused (U5) | 37/90 | 0.42 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 38/100 | 63/100 | 8/50 |
+| 2. Non-requests detected, scored U5 (refused at the time; stored and flagged after the 4B review) | 37/90 | 0.42 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 38/100 | 63/100 | 8/50 |
 | 3. Every request at least U3; at most U4 when the sender says it can wait | 37/90 | 0.42 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 71/100 | 89/100 | 0/50 |
 | 4. Need type by the guide: whole words, negation-aware signs, place names and flood water masked, guide order, `other`; semantic fallback dropped | 78/90 | 0.87 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 73/100 | 90/100 | 0/50 |
 | 5. One dropped letter tolerated in 6+ letter keywords | 79/90 | 0.86 | 10/10 / 10/10 | 44/55 | 10/35 | 62/90 | 77/100 | 94/100 | 0/50 |
@@ -110,8 +110,11 @@ What each fix answers:
    stroke and heart signs, live wires and fumes, rising water, and their Hindi and Hinglish
    forms. Critical misses: 28 → 8.
 2. **Non-requests** (`app/services/intent.py`). A question, weather chat, thanks or an offer of
-   help, with no request verb and no danger sign, is flagged `not_a_request`, scores U5, and is
-   refused by the API with a 400 (docs/api.md).
+   help, with no request verb and no danger sign, is flagged `not_a_request` and scores U5. After
+   the 4B review it is stored, not refused (docs/api.md), and a safety rule applies: a message
+   naming any need keyword or danger sign is never a non-request, whatever its shape. That rule
+   costs 3 dev non-requests (thanks for food, an offer of food packets, a question about donating
+   clothes), which are now stored as U3 requests.
 3. **Request floor.** The guide's U3 is "real hardship, help today", and the dev labels put every
    request that doesn't say it can wait at U3 or above. A request now scores at least U3 and
    drops to U4 only when the sender says it can wait ("not urgent", "by tomorrow") and nothing in

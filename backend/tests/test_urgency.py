@@ -13,10 +13,19 @@ import pytest
 from app.services.extraction import extract_entities
 from app.services.urgency import URGENCY_LEVELS, calculate_urgency, score_keywords
 
+# The 4B review's safety rule: a message naming any need keyword is never a non-request, whatever
+# its shape. These two old information requests name one ("shelter", "water tanker"), so they are
+# now scored as requests. Values unchanged; a question for Krish in the 4B report.
+SAFETY_RULE_CONFLICT = "old non-request expectation conflicts with the 4B safety rule; see report"
+
 
 def level_of(text: str) -> str:
     """'U1' from 'U1 - Critical'. Uses the keyword extractor, as the old scripts did."""
     return calculate_urgency(text, extract_entities(text)).level.split()[0]
+
+
+def wrong_today(*args: str | None) -> pytest.MarkDecorator:
+    return pytest.param(*args, marks=pytest.mark.xfail(strict=True, reason=SAFETY_RULE_CONFLICT))
 
 
 # (message, acceptable levels). "U1 or U2" in the script becomes "U1|U2".
@@ -32,7 +41,7 @@ URGENCY_CASES = [
     ("Need 50 blankets for 15 families affected by heavy rains. Kurla area.", "U3"),
     ("Food required for 100 people in shelter. Contact: 9876543210", "U3"),
     ("Need 10 blankets for tonight, location near Powai lake", "U3"),
-    ("Looking for information about shelter availability in Mumbai", "U5"),
+    wrong_today("Looking for information about shelter availability in Mumbai", "U5"),
     ("5 injured. Malad station. 9876543210", "U1|U2"),
     ("Medical help needed. 3 children. Dadar.", "U2"),
     ("Please please help!!! We are so desperate and scared!!! Need blankets please!!!", "U3"),
@@ -51,7 +60,7 @@ VERIFICATION_CASES = [
     ("help flood area powai", "rescue", "U1"),
     ("3 children unconscious", "medical", "U1"),
     ("50 blankets needed near Malad", "blankets", "U3"),
-    ("looking for water tanker info", None, "U5"),
+    wrong_today("looking for water tanker info", None, "U5"),
 ]
 
 

@@ -24,7 +24,8 @@ class Prediction:
     """
     What the pipeline produced for one message. `rejected` means the validator refused it (no
     request is stored); then every other field is empty and `urgency` is U5, the lowest priority,
-    because a refused message gets no priority at all.
+    because a refused message gets no priority at all. `flagged_non_request` means it was stored
+    with the `not_a_request` flag. Either one counts as a predicted non-request.
     """
 
     rejected: bool
@@ -33,6 +34,11 @@ class Prediction:
     location: str | None
     coordinates: tuple[float, float] | None
     urgency: str
+    flagged_non_request: bool = False
+
+    @property
+    def non_request(self) -> bool:
+        return self.rejected or self.flagged_non_request
 
 
 def rate(hits: int, n: int) -> dict:
@@ -131,7 +137,7 @@ def summarize(examples: Sequence[Example], preds: Sequence[Prediction]) -> dict:
     urgency_gold = [e.urgency or "" for e, _ in pairs]
     urgency_pred = [p.urgency for _, p in pairs]
     non_request_precision, non_request_recall = precision_recall(
-        [not e.is_request for e, _ in pairs], [p.rejected for _, p in pairs]
+        [not e.is_request for e, _ in pairs], [p.non_request for _, p in pairs]
     )
     critical = [(e, p) for e, p in pairs if e.urgency in CRITICAL_GOLD]
     misses = [(e, p) for e, p in critical if is_critical_miss(e.urgency or "", p.urgency)]

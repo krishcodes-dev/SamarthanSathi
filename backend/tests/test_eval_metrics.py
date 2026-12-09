@@ -187,3 +187,17 @@ def test_by_tag_slices_in_tag_order() -> None:
     assert tags["hinglish"]["need_type_accuracy"]["hits"] == 0
     assert tags["hinglish"]["n"] == 2
     assert tags["understatement"]["critical_miss_rate"]["hits"] == 1
+
+
+def test_a_flagged_non_request_counts_as_predicted_non_request() -> None:
+    examples = [
+        _example("q", tags=("non-request",), is_request=False, urgency="U5"),
+        _example("r", tags=("english",), urgency="U3"),
+    ]
+    preds = [
+        Prediction(False, None, None, None, None, "U5", flagged_non_request=True),
+        Prediction(False, "food", None, None, None, "U3"),
+    ]
+    s = summarize(examples, preds)
+    assert s["non_request_recall"]["value"] == 1.0
+    assert s["non_request_precision"]["value"] == 1.0

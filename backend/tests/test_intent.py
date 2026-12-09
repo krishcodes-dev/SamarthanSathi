@@ -1,9 +1,11 @@
-"""Non-request detection (app/services/intent.py), on sentences that aren't in the dev set."""
+"""Non-request detection, on sentences that aren't in the dev set."""
 
 import pytest
 
-from app.services.intent import is_non_request
-from app.services.validator import NOT_A_REQUEST, validate_crisis_message
+from app.services.extraction import extract_entities, is_non_request_message
+from app.services.intent import NON_REQUEST_FLAG
+from app.services.urgency import calculate_urgency
+from app.services.validator import validate_crisis_message
 
 
 @pytest.mark.parametrize(
@@ -15,26 +17,39 @@ from app.services.validator import NOT_A_REQUEST, validate_crisis_message
         "We can donate 50 bedsheets, whom should we contact?",
         "Aaj Thane mein baarish kitni hogi?",
         "Looking for information about tetanus shots",
+        "Is there a flood warning for Kurla tomorrow?",  # a forecast is not the danger itself
     ],
 )
-def test_non_requests(text: str) -> None:
-    assert is_non_request(text)
-    assert validate_crisis_message(text) == (False, [NOT_A_REQUEST])
+def test_non_requests_are_stored_flagged_and_scored_u5(text: str) -> None:
+    assert is_non_request_message(text)
+    extraction = extract_entities(text)
+    assert NON_REQUEST_FLAG in (extraction.flags or [])
+    assert extraction.need_type is None
+    assert calculate_urgency(text, extraction).level.startswith("U5")
+
+
+def test_a_non_request_is_not_refused() -> None:
+    assert validate_crisis_message("Thanks to the Sion volunteers, everyone is fine at our place")[
+        0
+    ]
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "Can you send a doctor to Parel? My uncle has a high fever",  # a question that asks
-        "Is anyone there? Grandpa is not responding",  # a question about a danger
-        "Doodh mil jayega kya bachchon ke liye?",  # Hindi: can we get milk for the kids?
-        "It is raining hard and we need tarpaulins at Wadala",  # weather inside a request
-        "Flood water is rising in our lane, is the road open?",
+        # Safety rule: an emergency asked as a question is a request.
+        "Is anyone coming? papa saans nahi le rahe",
+        "Can someone send a boat, water is at our chest",
+        "Anyone near Ghatkopar? my neighbour fainted and is not waking",
+        "Is the fire brigade on its way? smoke is filling the stairs",
+        # A need keyword alone is enough, whatever the shape.
+        "Will there be drinking water at the Wadala camp tomorrow?",
+        "Thanks, but the kids still have no food since morning",
+        # A question that asks.
+        "Can you send a doctor to Parel? My uncle has a high fever",
+        "Doodh mil jayega kya bachchon ke liye?",
     ],
 )
-def test_requests_that_look_like_chat(text: str) -> None:
-    assert not is_non_request(text)
-
-
-def test_a_forecast_is_not_the_danger_itself() -> None:
-    assert is_non_request("Is there a flood warning for Kurla tomorrow?")
+def test_question_shaped_emergencies_and_needs_are_requests(text: str) -> None:
+    assert not is_non_request_message(text)
+    assert NON_REQUEST_FLAG not in (extract_entities(text).flags or [])

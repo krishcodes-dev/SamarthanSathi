@@ -94,3 +94,18 @@ test('the feedback form stays when the dispatched resource drops out of the matc
     expect(await screen.findByText('No matching resources found nearby.')).toBeInTheDocument();
     expect(screen.getByText('How was this match?')).toBeInTheDocument();
 });
+
+test('a stored non-request shows a plain "not a request" label', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue')) {
+            return {
+                status: 200,
+                data: [queueItem({ need_type: null, flags: ['not_a_request'] })],
+            };
+        }
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    const label = await screen.findByText('not a request');
+    expect(label.querySelector('svg')).toBeNull();
+});

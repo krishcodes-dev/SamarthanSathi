@@ -2,7 +2,9 @@
 Is a message asking for help at all? (labelling guide, "Is it a request?")
 
 A non-request is a question for information, weather or news chat, thanks, or an offer to give
-help. The validator refuses it, and extraction flags it so urgency scores it U5.
+help. It is stored, not refused: extraction flags it `not_a_request` (only if it also names no
+need keyword or sign, see `extraction.is_non_request_message`), urgency scores it U5, and it sorts
+last in the queue.
 """
 
 from app.services.urgency import HIGH_URGENCY_KEYWORDS, LIFE_THREATENING_KEYWORDS, NON_REQUEST_FLAG
