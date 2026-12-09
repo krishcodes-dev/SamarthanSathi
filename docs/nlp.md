@@ -39,18 +39,46 @@ location, negation, non-request, understatement).
 Format and labelling rules: [`docs/nlp-labelling.md`](nlp-labelling.md). Checker:
 `make eval-check FILE=...`.
 
-- **Dev set** (`backend/eval/data/`): about 100 messages. Drafted candidates
-  (`dev_candidates.csv`, `source=claude-draft`) with need type, quantity and location pre-filled
-  for review, and messages Krish writes (`source=krish`). Krish labels every urgency. Used to find
-  and fix errors.
+- **Dev set** (`backend/eval/data/dev.csv`, sha256 `baa7b650…1378`): 100 messages. 80 were
+  drafted by Claude (`source=claude-draft`) with need type, quantity and location pre-filled, then
+  reviewed; 20 were written by Krish with help from Gemini (`source=krish`). **Every urgency was
+  labelled by Krish.** 90 requests and 10 non-requests; urgency U1 36, U2 14, U3 39, U4 1, U5 10.
+  Tags: English 68, Hinglish 32, vague quantity 21, no location 13, multi-need 11, negation 10,
+  non-request 10, understatement 9, typos 9. Used to find and fix errors; Claude Code never
+  edits a label.
 - **Reporter corrections are not imported** (`source=correction`) until real reporters use the
   app (Phase 8). The corrections stored today come from test runs, not from people in a crisis.
-- **Frozen test set:** about 50 messages written by Krish and friends only, kept outside the repo
-  until Phase 4.5, its sha256 recorded before scoring. Scored once, at the end.
+- **Frozen test set:** 50 messages written and labelled by Krish, kept outside the repo, its
+  sha256 recorded in `docs/gameplan.md` (v1.7). Scored once, in session 4C, on the baseline
+  commit (tag `nlp-baseline`) and on the final commit.
 
 ## Baseline
 
-_To be recorded in Phase 4B, on the labelled dev set, before any fix._
+The unchanged pipeline on the dev set (commit tagged `nlp-baseline`; metrics-only JSON:
+`backend/eval/metrics/dev-baseline.json`).
+
+| Metric | Dev baseline |
+|---|---|
+| Need type accuracy (requests) | 41% (37/90) |
+| Need type macro-F1 (requests) | 0.42 |
+| Non-request precision | 0% (0/1) |
+| Non-request recall | 0% (0/10) |
+| Location hit (gazetteer or none) | 80% (44/55) |
+| Location text match (outside the gazetteer) | 29% (10/35) |
+| Quantity exact (requests) | 69% (62/90) |
+| Urgency exact | 20% (20/100) |
+| Urgency within ±1 level | 38% (38/100) |
+| **Critical-miss rate** (gold U1/U2 → U4/U5) | **56% (28/50)** |
+
+Worst slices: understatement (critical misses 9/9, need type 0/9), Hinglish (critical misses
+12/16, need type 7/29), typos (need type 2/9, location 0/4).
+
+The largest error groups: urgency scored too low for routine needs (32 of 39 gold U3 scored U4 or
+U5) and for emergencies described without an English danger keyword (the 28 critical misses);
+no need type found (22 requests); "water" or "pani" describing a flood read as a water request
+(19); no quantity found (26 requests; unit nouns such as tankers, boats and tempos, "a"/"an", and
+the per-person head-count rule); no non-request detected (0/10); place names lost after Hinglish
+postpositions or in lower case, and fuzzy matches to the wrong landmark.
 
 ## Fixes
 
