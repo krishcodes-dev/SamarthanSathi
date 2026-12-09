@@ -1,6 +1,7 @@
 """The labelled-CSV checker and the eval harness's refusal of unlabelled files."""
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -167,3 +168,68 @@ def test_eval_runs_offline_and_deterministically(
     assert report["all"]["n"] == 2
     assert [r["gold"]["id"] for r in report["rows"]] == ["dev-001", "dev-002"]
     assert "Critical-miss rate" in capsys.readouterr().out
+
+
+# The sealed-split tests use only a throwaway fixture written here; no real test-set file exists.
+def _fixture(tmp_path: Path) -> Path:
+    return _write(tmp_path / "sealed_fixture.csv", [_row()])
+
+
+def test_test_split_refuses_before_reading_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _fixture(tmp_path)
+
+    def must_not_read(_path: Path) -> None:
+        raise AssertionError("rows were read before the seal was checked")
+
+    monkeypatch.setattr(run, "check_file", must_not_read)
+    assert run.main(["--split", "test", str(path)]) == 1
+    assert run.main(["--split", "test", "--expected-sha256", "0" * 64, str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "the test split needs EXPECTED_SHA256" in out
+    assert f"expected {'0' * 64}" in out
+
+
+def test_test_split_runs_when_the_sha256_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "RESULTS_DIR", tmp_path / "results")
+    path = _fixture(tmp_path)
+    sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert run.main(["--split", "test", "--expected-sha256", sha256.upper(), str(path)]) == 0
+
+
+def test_metrics_only_json_has_no_text_or_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "RESULTS_DIR", tmp_path / "results")
+    texts = ["Need 2 ambulances near Andheri station", "Kal school khule rahenge?"]
+    path = _write(
+        tmp_path / "dev.csv",
+        [
+            _row(text=texts[0]),
+            _row(
+                id="dev-002",
+                text=texts[1],
+                tags="hinglish, non-request",
+                is_request="no",
+                need_type="",
+                quantity="",
+                location="none",
+                urgency="U1",  # gold U1 for chat: predicted low, so a listed critical miss
+            ),
+        ],
+    )
+    out = tmp_path / "metrics.json"
+    assert run.main(["--split", "dev", "--metrics-out", str(out), str(path)]) == 0
+    full = (tmp_path / "results" / "dev-dev.json").read_text()
+    assert texts[1] in full  # the full report does hold text: that's why it's gitignored
+    assert [m["id"] for m in json.loads(full)["all"]["critical_misses"]] == ["dev-002"]
+    written = out.read_text()
+    assert not any(text in written for text in texts)
+    metrics = json.loads(written)
+    assert set(metrics) == {"split", "file", "sha256", "all", "by_tag"}
+    assert "critical_misses" not in metrics["all"]
+    assert all("critical_misses" not in s for s in metrics["by_tag"].values())
+    assert metrics["all"]["n"] == 2

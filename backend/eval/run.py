@@ -4,7 +4,10 @@
 Offline and read-only: Nominatim is switched off, nothing connects to the database, and the same
 file always gives the same numbers. Prints a Markdown summary and writes the full report, with every
 row's prediction, to backend/eval/results/<split>-<file name>.json (gitignored: it holds message
-texts).
+texts). `--metrics-out` also writes the numbers alone, with no text and no rows, for committing.
+
+The test split is sealed (gameplan 4.5): it runs only with `--expected-sha256` matching the file,
+checked before any row is read.
 """
 
 import os
@@ -48,13 +51,40 @@ def predict(text: str) -> Prediction:
     )
 
 
+def metrics_only(report: dict) -> dict:
+    """The report without message text or per-row data: safe to commit."""
+
+    def numbers(summary: dict) -> dict:
+        return {k: v for k, v in summary.items() if k != "critical_misses"}
+
+    return {
+        "split": report["split"],
+        "file": report["file"],
+        "sha256": report["sha256"],
+        "all": numbers(report["all"]),
+        "by_tag": {tag: numbers(s) for tag, s in report["by_tag"].items()},
+    }
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--split", choices=SPLITS, required=True)
+    parser.add_argument("--expected-sha256", help="required for the test split")
+    parser.add_argument("--metrics-out", type=Path, help="also write a metrics-only JSON here")
     parser.add_argument("file", type=Path)
     args = parser.parse_args(argv)
     if get_settings().GEOCODING_EXTERNAL_ENABLED:
         raise RuntimeError("external geocoding must be off for an eval run")
+
+    # The seal: hash the bytes and compare before anything parses a row.
+    sha256 = hashlib.sha256(args.file.read_bytes()).hexdigest()
+    expected = (args.expected_sha256 or "").strip().lower()
+    if args.split == "test" and not expected:
+        sys.stdout.write("Refusing: the test split needs EXPECTED_SHA256 (gameplan 4.5).\n")
+        return 1
+    if expected and expected != sha256:
+        sys.stdout.write(f"Refusing: the file's sha256 is {sha256}, expected {expected}.\n")
+        return 1
 
     checked = check_file(args.file)
     if checked.errors or checked.todo:
@@ -67,7 +97,7 @@ def main(argv: list[str]) -> int:
     report = {
         "split": args.split,
         "file": args.file.name,
-        "sha256": hashlib.sha256(args.file.read_bytes()).hexdigest(),
+        "sha256": sha256,
         "all": summarize(examples, preds),
         "by_tag": by_tag(examples, preds),
         "rows": [
@@ -80,6 +110,9 @@ def main(argv: list[str]) -> int:
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     sys.stdout.write(to_markdown(report))
     sys.stdout.write(f"\nFull report: {out}\n")
+    if args.metrics_out:
+        args.metrics_out.write_text(json.dumps(metrics_only(report), indent=2) + "\n")
+        sys.stdout.write(f"Metrics only: {args.metrics_out}\n")
     return 0
 
 

@@ -11,7 +11,10 @@ extract, resolve the location, score urgency), the same pipeline as submit minus
 storage. It runs offline: Nominatim is off (`GEOCODING_EXTERNAL_ENABLED=false`) and nothing
 connects to the database, so the same file always gives the same numbers. It prints a Markdown
 summary and writes a JSON report with every row's prediction to `backend/eval/results/`
-(gitignored).
+(gitignored: it holds message text). `METRICS_OUT=path` also writes the numbers alone, with no
+message text and no rows; that file is what gets committed for the baseline and the final score.
+`SPLIT=test` refuses to run unless `EXPECTED_SHA256` is given and matches the file's sha256,
+checked before any row is read.
 
 Metrics (`backend/eval/metrics.py`; the scoring rules are ADR 0018):
 

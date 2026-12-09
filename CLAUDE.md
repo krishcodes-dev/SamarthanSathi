@@ -60,7 +60,8 @@ make test               # pytest with coverage, on samarthansathi_test
 cd frontend && npm test # Vitest (also npm run typecheck, npm run lint)
 make gen-api            # regenerate frontend/src/api/schema.ts after any API change (CI checks it)
 make eval-check FILE=…  # check a labelled CSV (docs/nlp-labelling.md)
-make eval SPLIT=dev FILE=…  # score the NLP on a labelled CSV, offline (docs/nlp.md)
+make eval SPLIT=dev FILE=…  # score the NLP on a labelled CSV, offline (docs/nlp.md); METRICS_OUT=path
+                        # writes a committable metrics-only JSON; SPLIT=test needs EXPECTED_SHA256
 make format             # ruff format + prettier
 make lint               # ruff check, eslint and tsc: gates, also in pre-commit and CI
 ```

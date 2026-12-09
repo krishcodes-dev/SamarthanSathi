@@ -50,9 +50,13 @@ eval-check:
 	cd backend && .venv/bin/python -m eval.dataset "$(abspath $(FILE))"
 
 # Scores the NLP pipeline on a labelled CSV, offline, with no database: make eval SPLIT=dev FILE=...
+# METRICS_OUT=path also writes the numbers alone (no message text) for committing.
+# SPLIT=test runs only with EXPECTED_SHA256 matching the file (gameplan 4.5).
 eval:
 	@test -n "$(FILE)" || { echo "Usage: make eval SPLIT=dev FILE=path/to/file.csv"; exit 2; }
-	cd backend && .venv/bin/python -m eval.run --split $(SPLIT) "$(abspath $(FILE))"
+	cd backend && .venv/bin/python -m eval.run --split $(SPLIT) \
+		$(if $(EXPECTED_SHA256),--expected-sha256 $(EXPECTED_SHA256)) \
+		$(if $(METRICS_OUT),--metrics-out "$(abspath $(METRICS_OUT))") "$(abspath $(FILE))"
 
 build-frontend:
 	cd frontend && npm run build

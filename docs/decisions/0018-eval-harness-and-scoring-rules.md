@@ -34,8 +34,11 @@ unseen.
   `other_needs` are labelled but not scored yet: the pipeline produces one need and a text
   affected count. Phase 4.4 may score them.
 - **The frozen test set** is written by humans only and kept outside the repo until Phase 4.5.
-  Its sha256 is recorded before it is scored. Every report records the input file's sha256.
+  Its sha256 is recorded before it is scored. Every report records the input file's sha256, and
+  `make eval SPLIT=test` refuses to run unless `EXPECTED_SHA256` matches it, before reading a row.
   `.gitignore` ignores `backend/eval/results/` and `backend/eval/data/test*`.
+- **What gets committed:** a metrics-only JSON (`METRICS_OUT`: no message text, no per-row data,
+  no critical-miss listing). The full report stays local.
 
 ## Consequences
 
