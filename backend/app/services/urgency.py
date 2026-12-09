@@ -34,8 +34,20 @@ URGENCY_LEVELS = {
 }
 
 
+# A message that reaches scoring as a request (not flagged `not_a_request`) is at least U3: the
+# labelling guide's "real hardship, help today". Only the sender saying it can wait lowers it.
+REQUEST_FLOOR = URGENCY_LEVELS["U3"]["threshold"]
+# The sender says it can wait (guide: U4). Believed only when nothing in the message is serious.
+CAN_WAIT_CUES = ["not urgent", "no hurry", "no rush", "can wait", "by tomorrow", "next week"]
+CAN_WAIT_CAP = URGENCY_LEVELS["U3"]["threshold"] - 1
+# Needs that are serious on their own, so "not urgent" isn't believed for them.
+SERIOUS_NEEDS = ("medical", "rescue")
+
+
 # ===== KEYWORD CATEGORIES =====
 
+# One life-threatening sign is enough for U1 with any need type.
+LIFE_THREAT_POINTS = 70
 # Life-threatening signs (+70 once). Grouped by why each one means a life is at risk now.
 LIFE_THREATENING_KEYWORDS = [
     # Not responsive or not breathing: minutes matter.
@@ -300,8 +312,8 @@ def score_keywords(text: str) -> tuple[int, list[str]]:
 
     life = find(text, LIFE_THREATENING_KEYWORDS)
     if life:
-        score += 70  # Boosted for critical safety
-        reasoning.append(f"⚠️  Life-threatening keyword: '{life[0]}' (+70)")
+        score += LIFE_THREAT_POINTS
+        reasoning.append(f"⚠️  Life-threatening keyword: '{life[0]}' (+{LIFE_THREAT_POINTS})")
 
     high_urgency_count = len(find(text, HIGH_URGENCY_KEYWORDS))
     if high_urgency_count > 0:
@@ -452,8 +464,16 @@ def calculate_urgency(text: str, extraction: EntityExtraction) -> UrgencyAnalysi
     total_score += understatement_bonus
     reasoning.extend(understatement_reasoning)
 
-    # 5. Cap at 100
-    total_score = min(total_score, 100)
+    # 5. At least U3 for a request, at most 100; at most U4 when the sender says it can wait.
+    total_score = min(max(total_score, REQUEST_FLOOR), 100)
+    can_wait = has_any(normalize(text), CAN_WAIT_CUES, negatable=False)
+    if (
+        can_wait
+        and keyword_score < LIFE_THREAT_POINTS
+        and extraction.need_type not in SERIOUS_NEEDS
+    ):
+        total_score = min(total_score, CAN_WAIT_CAP)
+        reasoning.append("🕒 The sender says it can wait (capped at U4)")
 
     # 6. Determine urgency level
     if total_score >= 80:

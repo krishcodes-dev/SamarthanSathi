@@ -14,6 +14,12 @@ from app.services.urgency import URGENCY_LEVELS, calculate_urgency, score_keywor
 RETUNE = "urgency rules retuned against the labelled set in Phase 4.4"
 
 
+# The old script's expectation disagrees with the labelled dev set, where every request that
+# doesn't say it can wait is U3 or above ("Need help please, anyone?" is U3). Kept, unchanged, as a
+# question for Krish in the Phase 4B report.
+LABEL_CONFLICT = "expectation conflicts with the labelled dev set (requests are U3+); see 4B report"
+
+
 def level_of(text: str) -> str:
     """'U1' from 'U1 - Critical'. Uses the keyword extractor, as the old scripts did."""
     return calculate_urgency(text, extract_entities(text)).level.split()[0]
@@ -33,13 +39,17 @@ URGENCY_CASES = [
     ("Multiple injured bleeding badly in accident near Bandra station", "U1"),
     wrong_today("Fire in building, 20 families need evacuation urgently. Malad West.", "U2"),
     wrong_today("Flood trapped 8 people on terrace, rescue needed asap +919998887776", "U2"),
-    wrong_today("Need 50 blankets for 15 families affected by heavy rains. Kurla area.", "U3"),
-    wrong_today("Food required for 100 people in shelter. Contact: 9876543210", "U3"),
+    ("Need 50 blankets for 15 families affected by heavy rains. Kurla area.", "U3"),
+    ("Food required for 100 people in shelter. Contact: 9876543210", "U3"),
     wrong_today("Need 10 blankets for tonight, location near Powai lake", "U4"),
     ("Looking for information about shelter availability in Mumbai", "U5"),
     ("5 injured. Malad station. 9876543210", "U1|U2"),
     ("Medical help needed. 3 children. Dadar.", "U2"),
-    ("Please please help!!! We are so desperate and scared!!! Need blankets please!!!", "U4|U5"),
+    pytest.param(
+        "Please please help!!! We are so desperate and scared!!! Need blankets please!!!",
+        "U4|U5",
+        marks=pytest.mark.xfail(strict=True, reason=LABEL_CONFLICT),
+    ),
 ]
 
 
@@ -54,7 +64,7 @@ VERIFICATION_CASES = [
     ("fire bandra", "rescue", "U1"),
     ("help flood area powai", "rescue", "U1"),
     ("3 children unconscious", "medical", "U1"),
-    wrong_today("50 blankets needed near Malad", "blankets", "U3"),
+    ("50 blankets needed near Malad", "blankets", "U3"),
     ("looking for water tanker info", None, "U5"),
 ]
 
@@ -123,3 +133,19 @@ def test_keywords_are_whole_words() -> None:
     # "know" used to count as the time-sensitive "now".
     _score, reasoning = score_keywords("We know the address of the community hall")
     assert not any("Time-sensitive" in r for r in reasoning)
+
+
+def test_a_request_is_at_least_u3() -> None:
+    assert level_of("Need 20 buckets at the community hall in Wadala") == "U3"
+
+
+def test_can_wait_lowers_to_u4() -> None:
+    assert level_of("No hurry, we need 10 plastic chairs at the school by tomorrow") == "U4"
+
+
+def test_can_wait_is_not_believed_for_a_medical_need() -> None:
+    assert level_of("Not urgent, but my father's heart medicines have run out, need a doctor") in {
+        "U1",
+        "U2",
+        "U3",
+    }
