@@ -35,14 +35,14 @@ make eval-check FILE=backend/eval/data/dev_candidates.csv
 
 | Need type | Means | Examples |
 |---|---|---|
-| `rescue` | Someone is trapped or in immediate physical danger and has to be got out: collapse, fire, rising water, stuck lift, live wire. **Fire always counts as rescue.** | "3 people trapped in the lift", "aag lagi hai", "we're on the roof, water rising" |
+| `rescue` | Someone is trapped, in immediate physical danger, or missing, and has to be found or got out: collapse, fire, rising water, stuck lift, live wire. **Fire and missing people always count as rescue.** | "3 people trapped in the lift", "aag lagi hai", "can't reach my brother since the flood" |
 | `medical` | Injury, illness or medical supplies: ambulance, doctor, medicine, oxygen, wheelchairs. | "need an ambulance", "insulin finished", "baby has high fever" |
 | `water` | Drinking water: bottles, tanker. | "paani khatam", "water tanker needed" |
 | `food` | Meals, rations, milk, baby food. | "50 food packets", "khana chahiye" |
 | `shelter` | A place to stay, tents, tarpaulins, a roof. | "15 families need somewhere to sleep", "need tents" |
 | `blankets` | Blankets, dry or warm clothes. | "30 kambal chahiye", "dry clothes for the kids" |
 | `transport` | A vehicle to move people or things when nobody is trapped. | "need a tempo to shift 25 people to the camp" |
-| `other` | A real request that fits none of the above: a missing person, sandbags, sanitary pads, a fallen electric pole, or a request that doesn't say what is needed. | "can't reach my brother", "need sandbags", "help please" |
+| `other` | A real request that fits none of the above: sandbags, sanitary pads, a fallen electric pole, or a request that doesn't say what is needed. | "need sandbags", "help please" |
 
 **Several needs in one message.** `need_type` is the one that comes first in this order:
 

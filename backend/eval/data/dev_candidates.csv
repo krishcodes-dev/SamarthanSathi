@@ -23,7 +23,7 @@ dev-021,"Not bleeding, but my ankle is swollen after a fall near Churchgate Stat
 dev-022,"No one is injured, but we have had no food since last night. 12 people at the Byculla municipal school",claude-draft,"english, negation",yes,food,,12,12,Byculla,,per-person need: quantity = head-count
 dev-023,Fire is out now and nobody is trapped. Need 20 blankets for the families who lost their things in Govandi,claude-draft,"english, negation",yes,blankets,,20,,Govandi,,
 dev-024,Not urgent: our area near Mulund Station needs a water tanker by tomorrow,claude-draft,"english, negation",yes,water,,1,,Mulund Station,,
-dev-025,"Please help, not able to reach my brother, he was at Thane Station when the flood came",claude-draft,english,yes,other,,,1,Thane Station,,missing person: no need type fits
+dev-025,"Please help, not able to reach my brother, he was at Thane Station when the flood came",claude-draft,english,yes,rescue,,,1,Thane Station,,missing person counts as rescue
 dev-026,"Need help please, anyone?",claude-draft,"english, no-location, vague-quantity",yes,other,,,,none,,need not stated
 dev-027,Need 5 wheelchairs for the elderly at the relief camp,claude-draft,"english, no-location",yes,medical,,5,,none,,medical equipment
 dev-028,"We are 8 people stuck on the roof, water everywhere, please send a boat",claude-draft,"english, no-location",yes,rescue,,1,8,none,,
