@@ -1,24 +1,20 @@
 import { Link } from 'react-router-dom';
+import usePageTitle from '../utils/usePageTitle';
 
 export default function NotFound() {
+    usePageTitle('Page not found');
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-6 text-center">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Page not found</h1>
-            <p className="text-gray-500 mb-6">There's nothing at this address.</p>
+        <main className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
+            <h1 className="mb-2 text-2xl font-semibold text-gray-900">Page not found</h1>
+            <p className="mb-6 text-gray-600">There's nothing at this address.</p>
             <div className="flex gap-3">
-                <Link
-                    to="/"
-                    className="px-4 py-2 bg-white border border-gray-200 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
+                <Link to="/" className="btn-secondary">
                     Home
                 </Link>
-                <Link
-                    to="/dashboard"
-                    className="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-800"
-                >
+                <Link to="/dashboard" className="btn-primary">
                     Dashboard
                 </Link>
             </div>
-        </div>
+        </main>
     );
 }

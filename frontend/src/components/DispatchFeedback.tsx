@@ -44,87 +44,76 @@ export default function DispatchFeedback({
         if (onComplete) onComplete();
     };
 
+    const stars = (name: string, title: string, value: number, set: (n: number) => void) => (
+        <fieldset className="mb-3">
+            <legend className="label">{name}</legend>
+            <div className="flex">
+                {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                        key={star}
+                        type="button"
+                        className={`h-11 w-11 rounded-lg text-2xl hover:bg-gray-100 ${star <= value ? 'text-amber-500' : 'text-gray-300'}`}
+                        onClick={() => set(star)}
+                        title={title}
+                        aria-label={`${name}: ${star} of 5`}
+                        aria-pressed={star <= value}
+                    >
+                        ★
+                    </button>
+                ))}
+            </div>
+        </fieldset>
+    );
+
     return (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-4 animate-fade-in">
-            <div className="flex justify-between items-start mb-2">
-                <h4 className="text-sm font-semibold text-blue-800">How was this match?</h4>
-                <button onClick={handleSkip} className="text-gray-400 hover:text-gray-600 text-xs">
+        <section className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+            <div className="flex items-start justify-between gap-2">
+                <h5 className="text-sm font-semibold text-gray-900">How was this match?</h5>
+                <button onClick={handleSkip} className="btn-ghost -mr-2 -mt-2" aria-label="Close">
                     ✕
                 </button>
             </div>
-
-            <p className="text-xs text-blue-600 mb-3">
-                Your feedback helps improve future recommendations.
-            </p>
+            <p className="mb-3 text-xs text-gray-600">Optional: it helps judge the rules.</p>
 
             <form onSubmit={handleSubmit}>
-                {/* Extraction Rating */}
-                <div className="mb-3">
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-                        Extraction Accuracy
-                    </label>
-                    <div className="flex gap-1">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                            <button
-                                key={star}
-                                type="button"
-                                className={`text-xl transition-colors ${star <= extractionRating ? 'text-yellow-400' : 'text-gray-300'}`}
-                                onClick={() => setExtractionRating(star)}
-                                title="Rate extraction quality"
-                            >
-                                ★
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                {stars(
+                    'Extraction accuracy',
+                    'Rate extraction quality',
+                    extractionRating,
+                    setExtractionRating,
+                )}
+                {stars(
+                    'Resource matching',
+                    'Rate matching quality',
+                    matchingRating,
+                    setMatchingRating,
+                )}
 
-                {/* Matching Rating */}
-                <div className="mb-3">
-                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-                        Resource Matching
-                    </label>
-                    <div className="flex gap-1">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                            <button
-                                key={star}
-                                type="button"
-                                className={`text-xl transition-colors ${star <= matchingRating ? 'text-yellow-400' : 'text-gray-300'}`}
-                                onClick={() => setMatchingRating(star)}
-                                title="Rate matching quality"
-                            >
-                                ★
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Optional Comment */}
+                <label htmlFor={`comment-${requestId}`} className="label">
+                    Comment
+                </label>
                 <textarea
+                    id={`comment-${requestId}`}
                     value={comments}
                     onChange={(e) => setComments(e.target.value)}
-                    placeholder="Optional comments on AI performance..."
-                    className="w-full text-xs p-2 border border-gray-300 rounded mb-2 focus:ring-1 focus:ring-blue-500 outline-none resize-none"
+                    placeholder="Optional comments on the match..."
+                    className="field mb-3 resize-none"
                     rows={2}
                 />
 
-                {/* Actions */}
-                <div className="flex gap-2 justify-end">
-                    <button
-                        type="button"
-                        onClick={handleSkip}
-                        className="px-3 py-1 text-xs text-gray-500 hover:text-gray-700"
-                    >
+                <div className="flex justify-end gap-2">
+                    <button type="button" onClick={handleSkip} className="btn-ghost">
                         Skip
                     </button>
                     <button
                         type="submit"
                         disabled={(!extractionRating && !matchingRating) || submitting}
-                        className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="btn-primary"
                     >
                         {submitting ? 'Sending...' : 'Submit Feedback'}
                     </button>
                 </div>
             </form>
-        </div>
+        </section>
     );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import api, { type PreviewResponse, type SubmitCorrections } from '../api/client';
 import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
-import { Megaphone, CheckCircle, XCircle, Send, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, Send, Loader2 } from 'lucide-react';
 
 // Only the fields the reporter filled in; nothing filled in means there's nothing to correct.
 function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrections | undefined {
@@ -93,11 +93,7 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
     };
 
     return (
-        <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-5 mb-6">
-            <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2 text-sm uppercase tracking-wide">
-                <Megaphone size={16} className="text-blue-600" /> Report a Crisis
-            </h3>
-
+        <div>
             {/* Confirmation Dialog (Preview Gate) */}
             {previewData && (
                 <ConfirmationDialog
@@ -108,65 +104,66 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
             )}
 
             {successMessage && !previewData && (
-                <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-md text-green-700 text-sm flex items-center gap-2 font-medium">
-                    <CheckCircle size={16} /> {successMessage}
-                </div>
+                <p
+                    role="status"
+                    className="notice mb-4 border-green-200 bg-green-50 font-medium text-green-700"
+                >
+                    <CheckCircle size={16} aria-hidden="true" className="mt-0.5" /> {successMessage}
+                </p>
             )}
 
             {error && (
-                <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
-                    <h4 className="font-bold text-red-800 text-sm mb-2 flex items-center gap-2">
-                        <XCircle size={16} /> Submission Failed
-                    </h4>
-                    <p className="text-sm text-red-700 mb-2 font-medium">{error}</p>
+                <div role="alert" className="notice mb-4 border-red-200 bg-red-50 text-red-700">
+                    <XCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                    <span>
+                        <strong>Submission Failed.</strong> {error}
+                    </span>
                 </div>
             )}
 
             <form onSubmit={handleSubmit}>
-                <div className="mb-4">
-                    <textarea
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Describe the crisis situation... (e.g., 'Fire at Andheri Station, need ambulance')"
-                        className="w-full h-28 p-4 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-black focus:border-black transition-all resize-none shadow-sm"
-                        disabled={isSubmitting}
-                    />
-                    <div className="flex justify-between mt-2 px-1">
-                        <span
-                            className={`text-xs font-medium ${
-                                message.length > 500
-                                    ? 'text-red-500'
-                                    : message.length > 0 && message.length < 10
-                                      ? 'text-orange-500'
-                                      : 'text-gray-400'
-                            }`}
-                        >
-                            {message.length} chars
-                        </span>
-                        <span className="text-xs text-gray-400">Min 10 chars</span>
-                    </div>
+                <label htmlFor="report-message" className="label">
+                    What is happening, and where?
+                </label>
+                <textarea
+                    id="report-message"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Describe the crisis: what is needed, how many, and the nearest landmark (e.g. 'Need 2 ambulances at Andheri Station')"
+                    aria-describedby="report-message-hint"
+                    className="field h-32 resize-none"
+                    disabled={isSubmitting}
+                />
+                <div
+                    id="report-message-hint"
+                    className="mt-1 flex justify-between text-xs text-gray-600"
+                >
+                    <span className={message.length > 500 ? 'text-red-700' : undefined}>
+                        {message.length} characters
+                    </span>
+                    <span>At least 10</span>
                 </div>
 
                 {slow && (
-                    <p role="status" className="mb-3 text-xs text-gray-500 text-right">
+                    <p role="status" className="mt-3 text-sm text-gray-600">
                         Still working: this can take up to a minute after the server has been idle.
                     </p>
                 )}
 
-                <div className="flex justify-end">
+                <div className="mt-4 flex justify-end">
                     <button
                         type="submit"
                         disabled={isSubmitting || !message.trim()}
-                        className="bg-black text-white font-medium py-2.5 px-6 rounded-lg hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:shadow-lg active:scale-95 flex items-center justify-center gap-2 text-sm"
+                        className="btn-primary w-full sm:w-auto"
                     >
                         {isSubmitting ? (
                             <>
-                                <Loader2 size={14} className="animate-spin" />
+                                <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                                 Analyzing...
                             </>
                         ) : (
                             <>
-                                <Send size={14} /> Submit Report
+                                <Send size={16} aria-hidden="true" /> Submit Report
                             </>
                         )}
                     </button>

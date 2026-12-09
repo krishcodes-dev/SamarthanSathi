@@ -7,7 +7,10 @@ export default function NotificationToast() {
     if (notifications.length === 0) return null;
 
     return (
-        <div className="fixed top-24 right-6 z-50 flex flex-col gap-3 pointer-events-none">
+        <div
+            role="status"
+            className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col items-end gap-3"
+        >
             {notifications.map((notif) => (
                 <ToastItem
                     key={notif.id}
@@ -26,8 +29,6 @@ function ToastItem({
     notif: { type: string; message: string };
     onClose: () => void;
 }) {
-    // Auto-dismiss logic handled in store usually, but we can add exit animation logic if needed
-
     const config: Record<
         string,
         { icon: LucideIcon; bg: string; border: string; text: string; iconColor: string }
@@ -60,7 +61,7 @@ function ToastItem({
 
     return (
         <div
-            className={`pointer-events-auto min-w-[320px] max-w-sm p-4 rounded-lg shadow-lg border border-gray-100 ${style.bg} ${style.border} flex items-start gap-3 animate-slide-in-right`}
+            className={`pointer-events-auto w-full max-w-sm p-4 rounded-lg shadow-lg border border-gray-100 ${style.bg} ${style.border} flex items-start gap-3`}
         >
             <div className={`mt-0.5 ${style.iconColor}`}>
                 <Icon size={20} />
@@ -70,7 +71,7 @@ function ToastItem({
             </div>
             <button
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
+                className="-m-3 p-3 text-gray-500 hover:text-gray-700"
                 aria-label="Close notification"
             >
                 <X size={16} />

@@ -27,3 +27,20 @@ test.each(['/', '/dashboard', '/no-such-page'])('the public-demo notice is shown
         "Public demo · data resets every night · please don't enter real personal information",
     );
 });
+
+test.each([
+    ['/', 'Crisis request triage for Mumbai · SamarthanSathi'],
+    ['/report', 'Report a need · SamarthanSathi'],
+    ['/dashboard', 'Dispatcher dashboard · SamarthanSathi'],
+    ['/no-such-page', 'Page not found · SamarthanSathi'],
+])('%s has its own page title', (path, title) => {
+    fakeApi(() => ({ status: 200, data: [] }));
+    renderAt(path);
+    expect(document.title).toBe(title);
+});
+
+test('the report page has the labelled report form', () => {
+    renderAt('/report');
+    expect(screen.getByRole('heading', { level: 1, name: 'Report a need' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/What is happening/)).toBeInTheDocument();
+});

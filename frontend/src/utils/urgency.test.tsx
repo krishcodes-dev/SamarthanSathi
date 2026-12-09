@@ -24,7 +24,7 @@ test.each([
     ['U1 - Critical', 'U1 Critical', 'bg-red-100'],
     ['U4 - Low', 'U4 Low', 'bg-blue-100'],
 ])('the badge styles %s from its code', (level, label, bg) => {
-    render(<UrgencyBadge level={level} score={10} />);
+    render(<UrgencyBadge level={level} />);
     expect(screen.getByText(label).parentElement).toHaveClass(bg);
 });
 
