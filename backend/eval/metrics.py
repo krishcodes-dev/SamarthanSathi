@@ -17,6 +17,10 @@ LOCATION_HIT_RADIUS_KM = 1.0  # gameplan 4.3: within 1 km of the landmark counts
 NO_PREDICTION = "none"  # the label for "the pipeline gave nothing" in confusion matrices
 CRITICAL_GOLD = ("U1", "U2")  # life now, serious harm soon (the guide's rubric)
 CRITICAL_MISS_PRED = ("U4", "U5")  # predicted low enough that a dispatcher would not act soon
+# ADR 0020: an emergency is gold U1/U2, caught when predicted U1/U2; over-triage is a gold U3–U5
+# message predicted U1, which takes the top of the queue from a real emergency.
+EMERGENCY = ("U1", "U2")
+NOT_EMERGENCY = ("U3", "U4", "U5")
 
 
 @dataclass(frozen=True)
@@ -124,6 +128,14 @@ def free_text_hit(gold: str, pred_name: str | None) -> bool:
     return g in p or p in g
 
 
+def _caught(
+    pairs: Sequence[tuple[Example, Prediction]], gold_in: Sequence[str], pred_in: Sequence[str]
+) -> dict:
+    """Of the messages whose gold level is in gold_in, how many were predicted in pred_in."""
+    chosen = [p for e, p in pairs if e.urgency in gold_in]
+    return rate(sum(p.urgency in pred_in for p in chosen), len(chosen))
+
+
 def summarize(examples: Sequence[Example], preds: Sequence[Prediction]) -> dict:
     """Every metric for one slice of the dataset."""
     pairs = list(zip(examples, preds, strict=True))
@@ -161,6 +173,9 @@ def summarize(examples: Sequence[Example], preds: Sequence[Prediction]) -> dict:
         "urgency_within_one": within_one(urgency_gold, urgency_pred),
         "urgency_confusion": confusion_matrix(urgency_gold, urgency_pred),
         "critical_miss_rate": rate(len(misses), len(critical)),
+        "emergency_recall": _caught(pairs, EMERGENCY, EMERGENCY),
+        "u1_recall": _caught(pairs, ("U1",), ("U1",)),
+        "over_triage": _caught(pairs, NOT_EMERGENCY, ("U1",)),
         "critical_misses": [
             {
                 "id": e.id,
@@ -223,6 +238,9 @@ def to_markdown(report: dict) -> str:
         f"| Urgency exact | {_pct(a['urgency_exact'])} |",
         f"| Urgency within ±1 level | {_pct(a['urgency_within_one'])} |",
         f"| **Critical-miss rate** (gold U1/U2 → U4/U5) | {_pct(a['critical_miss_rate'])} |",
+        f"| Emergency recall (gold U1/U2 → U1/U2) | {_pct(a['emergency_recall'])} |",
+        f"| U1 recall (gold U1 → U1) | {_pct(a['u1_recall'])} |",
+        f"| Over-triage (gold U3–U5 → U1) | {_pct(a['over_triage'])} |",
         "",
         "## Critical misses",
         "",
@@ -247,8 +265,8 @@ def to_markdown(report: dict) -> str:
         "## By tag",
         "",
         "| Tag | n | Need acc | Non-req recall | Location hit | Quantity | Urgency exact | ±1 | "
-        "Critical miss |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "Critical miss | Emergency recall | U1 recall | Over-triage |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for tag, s in report["by_tag"].items():
         cells = [
@@ -259,6 +277,9 @@ def to_markdown(report: dict) -> str:
             s["urgency_exact"],
             s["urgency_within_one"],
             s["critical_miss_rate"],
+            s["emergency_recall"],
+            s["u1_recall"],
+            s["over_triage"],
         ]
         lines.append(f"| {tag} | {s['n']} | " + " | ".join(_pct(c) for c in cells) + " |")
     return "\n".join(lines) + "\n"

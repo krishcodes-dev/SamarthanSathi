@@ -30,6 +30,9 @@ Metrics (`backend/eval/metrics.py`; the scoring rules are ADR 0018):
 | Urgency exact, within ±1 | all rows | a refused message is predicted U5 |
 | Urgency confusion | all rows | counts of gold × predicted level |
 | **Critical-miss rate** | gold U1/U2 | share predicted U4/U5; every miss is listed with its id and text |
+| Emergency recall (ADR 0020) | gold U1/U2 | share predicted U1/U2 |
+| U1 recall (ADR 0020) | gold U1 | share predicted U1 |
+| Over-triage (ADR 0020) | gold U3–U5 | share predicted U1 (lower is better) |
 
 Every metric is also reported per tag (English, Hinglish, typos, multi-need, vague quantity, no
 location, negation, non-request, understatement).

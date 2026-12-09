@@ -189,6 +189,26 @@ def test_by_tag_slices_in_tag_order() -> None:
     assert tags["understatement"]["critical_miss_rate"]["hits"] == 1
 
 
+def test_emergency_recall_u1_recall_and_over_triage_by_hand() -> None:
+    examples = [
+        _example("a", tags=("english",), urgency="U1"),
+        _example("b", tags=("english",), urgency="U1"),
+        _example("c", tags=("english",), urgency="U2"),
+        _example("d", tags=("english",), urgency="U3"),
+        _example("e", tags=("english",), urgency="U4"),
+    ]
+    preds = [
+        Prediction(False, None, None, None, None, level) for level in ("U1", "U2", "U3", "U1", "U4")
+    ]
+    s = summarize(examples, preds)
+    # Gold U1/U2: a, b, c; predicted U1/U2: a, b -> 2/3.
+    assert s["emergency_recall"] == {"hits": 2, "n": 3, "value": 2 / 3}
+    # Gold U1: a, b; predicted U1: a -> 1/2.
+    assert s["u1_recall"]["hits"] == 1 and s["u1_recall"]["n"] == 2
+    # Gold U3-U5: d, e; predicted U1: d -> 1/2.
+    assert s["over_triage"]["hits"] == 1 and s["over_triage"]["n"] == 2
+
+
 def test_a_flagged_non_request_counts_as_predicted_non_request() -> None:
     examples = [
         _example("q", tags=("non-request",), is_request=False, urgency="U5"),
