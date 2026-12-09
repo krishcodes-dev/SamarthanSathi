@@ -14,7 +14,7 @@ reorder, add or delete columns.
 |---|---|
 | `id` | Already filled. Leave it alone. New rows: the next number, like `dev-102`. |
 | `text` | The message, exactly as someone would send it. Typos and all. Use a fake phone number like 9876543210, never a real one. |
-| `source` | Who wrote the message: `claude-draft`, `krish`, `friend-1`, `friend-2` … (one number per friend), or `correction` (taken from a reporter's correction in the app). |
+| `source` | Who wrote the message: `claude-draft`, `krish`, `friend-1`, `friend-2` … (one number per friend), or `correction` (a reporter's correction in the app; **not used until real reporters exist**, Phase 8: today's corrections are test-run data). |
 | `tags` | What makes the message hard. Several are fine, separated by commas. See [Tags](#tags). |
 | `is_request` | `yes` if someone is asking for help, `no` if not. See [Is it a request?](#is-it-a-request) |
 | `need_type` | The main need. One of the eight [need types](#need-types). Blank when `is_request` is `no`. |

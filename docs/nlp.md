@@ -38,8 +38,10 @@ Format and labelling rules: [`docs/nlp-labelling.md`](nlp-labelling.md). Checker
 
 - **Dev set** (`backend/eval/data/`): about 100 messages. Drafted candidates
   (`dev_candidates.csv`, `source=claude-draft`) with need type, quantity and location pre-filled
-  for review, reporter corrections from the app (`source=correction`), and messages Krish writes
-  (`source=krish`). Krish labels every urgency. Used to find and fix errors.
+  for review, and messages Krish writes (`source=krish`). Krish labels every urgency. Used to find
+  and fix errors.
+- **Reporter corrections are not imported** (`source=correction`) until real reporters use the
+  app (Phase 8). The corrections stored today come from test runs, not from people in a crisis.
 - **Frozen test set:** about 50 messages written by Krish and friends only, kept outside the repo
   until Phase 4.5, its sha256 recorded before scoring. Scored once, at the end.
 
