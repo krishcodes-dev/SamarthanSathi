@@ -10,6 +10,9 @@ Accurate to the current code. Later phases update this file when the contract ch
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
   A 2xx always means the action happened.
+- Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, and 10 for
+  the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
 
@@ -19,14 +22,14 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 |---|---|---|---|---|---|---|
 | GET | `/` | `main.py → root` | — | `{message, docs, health}` | 200 | — |
 | GET | `/health` | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
-| POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422 | Runs the pipeline in a worker thread; stores nothing |
-| POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
+| POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
+| POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
 | GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS. `dispatched_quantity` is always 0. `extraction` and `urgency_analysis` are the stored JSON payloads (typed `object`) until Phase 6 |
 | GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend |
 | GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `ResourceMatchResponse[]` | 200, 400, 404, 422 | Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips resources with no stock or marked UNAVAILABLE, and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
-| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the request's extracted quantity, else 1), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422 | 404: unknown request or unknown resource. 409: the resource has less stock than `quantity`. Logs a `resource_dispatched` event. Never sets RESOLVED or updates `availability_status` (Phase 6) |
-| POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422 | 404 for an unknown `request_id` |
-| POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422 | Same. The dashboard posts here after a dispatch |
+| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the request's extracted quantity, else 1), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | 404: unknown request or unknown resource. 409: the resource has less stock than `quantity`. Logs a `resource_dispatched` event. Never sets RESOLVED or updates `availability_status` (Phase 6) |
+| POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
+| POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
 400 from preview and submit means the validator rejected the text; the reasons are joined into the
 message: `{"detail": "Invalid crisis message: Potential spam content detected; ..."}`.
@@ -36,6 +39,10 @@ offer of help) is **not** refused: it is stored with `need_type` null, the extra
 danger sign it doesn't deny is never treated this way, however it is phrased; a need keyword makes
 an information question, thanks or offer a request only together with a request verb ("send",
 "need", "chahiye", "bhejo") (Phase 4.4).
+
+### Contract changes in Phase 5A
+
+- The five write routes can answer `429` (rate limits, above). No request or response shape changed.
 
 ### Contract changes in Phase 4B
 

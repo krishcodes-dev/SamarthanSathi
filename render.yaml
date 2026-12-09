@@ -1,0 +1,31 @@
+# Render Blueprint for the API (gameplan 5.2, ADR 0022). Setup steps: docs/deploy.md.
+services:
+  - type: web
+    name: samarthansathi-api
+    runtime: docker
+    plan: free
+    region: singapore # nearest Render region to Mumbai; keep the Neon project in Singapore too
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    # Same site as the dashboard (ADR 0022). DNS: a CNAME at Namecheap (docs/deploy.md).
+    domains:
+      - api.samarthansathi.krishcodes.dev
+    branch: main
+    autoDeployTrigger: checksPass # deploy each push to main once CI is green
+    envVars:
+      # Neon's connection string, pasted in the Render dashboard; never in this file.
+      - key: DATABASE_URL
+        sync: false
+      - key: ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: GEOCODING_EXTERNAL_ENABLED
+        value: "true"
+      # The dashboard's address, a JSON list.
+      - key: CORS_ORIGINS
+        value: '["https://samarthansathi.krishcodes.dev"]'
+      # Render's proxy appends the client address to X-Forwarded-For (ADR 0023).
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

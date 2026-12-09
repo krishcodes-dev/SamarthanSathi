@@ -1,0 +1,44 @@
+name: Demo reset
+
+# Empties the public demo database and seeds the 33 resources again (gameplan 5.3).
+# Nightly, and by hand from the Actions tab ("Run workflow") or `gh workflow run demo-reset.yml`.
+on:
+  schedule:
+    - cron: "30 21 * * *" # 21:30 UTC = 03:00 IST
+  workflow_dispatch:
+
+# Never two resets at once.
+concurrency: demo-reset
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      # The demo database (Neon's connection string as is). Set with `gh secret set DEMO_DATABASE_URL`.
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Skip if DEMO_DATABASE_URL is not set
+        if: env.DATABASE_URL == ''
+        working-directory: .
+        run: echo "::notice::DEMO_DATABASE_URL is not set, so there is no demo database to reset."
+      - uses: actions/checkout@v4
+        if: env.DATABASE_URL != ''
+      - uses: actions/setup-python@v5
+        if: env.DATABASE_URL != ''
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - if: env.DATABASE_URL != ''
+        run: pip install -r requirements.txt
+      - name: Migrate, empty and re-seed
+        if: env.DATABASE_URL != ''
+        env:
+          DEMO_RESET_CONFIRM: "yes"
+        run: python reset_demo.py

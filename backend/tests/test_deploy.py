@@ -1,0 +1,190 @@
+"""Deployment (Phase 5A): hosted database URLs, rate limits on writes, and the nightly demo reset.
+
+Every URL here is made up: no real host, user or password.
+"""
+
+import pytest
+from sqlalchemy import func, select
+from starlette.requests import Request
+
+from app.core import rate_limit
+from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
+from app.core.database import Base
+from app.core.rate_limit import RateLimit, client_ip
+from app.models.crisis import CrisisRequest, DispatchLog, Resource
+from app.models.feedback import UserFeedback
+from reset_demo import TABLES, confirmed, describe_target, reset
+from seed_resources import RESOURCES
+from tests.factories import create_request, create_resource
+
+API = "/api/v1"
+HOST = "ep-made-up-123.ap-southeast-1.aws.example.tech"
+CREDENTIALS = "demo_owner:s3cr%40t"  # made up  # pragma: allowlist secret
+NEON_STYLE = f"postgresql://{CREDENTIALS}@{HOST}/demo?sslmode=require&channel_binding=require"
+
+# ----- database URLs -----
+
+
+def test_a_neon_style_url_becomes_an_asyncpg_url_with_ssl():
+    assert (
+        to_asyncpg_url(NEON_STYLE) == f"postgresql+asyncpg://{CREDENTIALS}@{HOST}/demo?ssl=require"
+    )
+
+
+def test_the_alembic_url_is_psycopg2_with_sslmode():
+    expected = f"postgresql+psycopg2://{CREDENTIALS}@{HOST}/demo?sslmode=require"
+    assert to_psycopg2_url(to_asyncpg_url(NEON_STYLE)) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://someone@localhost:5432/samarthansathi_dev",
+        "postgresql+asyncpg://someone@localhost/samarthansathi_dev",
+    ],
+)
+def test_a_local_asyncpg_url_is_unchanged(url):
+    assert to_asyncpg_url(url) == url
+
+
+def test_postgres_scheme_is_accepted():
+    assert to_asyncpg_url("postgres://u@db.example.test/x") == (
+        "postgresql+asyncpg://u@db.example.test/x"
+    )
+
+
+def test_a_non_postgres_url_is_refused():
+    with pytest.raises(ValueError, match="PostgreSQL"):
+        Settings(DATABASE_URL="mysql://u@db.example.test/x")
+
+
+def test_settings_store_the_asyncpg_form():
+    assert Settings(DATABASE_URL=NEON_STYLE).DATABASE_URL == to_asyncpg_url(NEON_STYLE)
+
+
+# ----- client address -----
+
+
+def make_request(peer: str, forwarded: str | None = None) -> Request:
+    headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
+    return Request({"type": "http", "headers": headers, "client": (peer, 1234)})
+
+
+def test_without_a_trusted_proxy_the_socket_peer_counts():
+    assert client_ip(make_request("10.0.0.1", "1.2.3.4"), trusted_proxy_hops=0) == "10.0.0.1"
+
+
+def test_behind_one_proxy_the_rightmost_forwarded_address_counts():
+    # The client sent "6.6.6.6" itself; the proxy appended the address it really saw.
+    request = make_request("10.0.0.1", "6.6.6.6, 203.0.113.7")
+    assert client_ip(request, trusted_proxy_hops=1) == "203.0.113.7"
+
+
+def test_a_missing_forwarded_header_falls_back_to_the_peer():
+    assert client_ip(make_request("10.0.0.1"), trusted_proxy_hops=1) == "10.0.0.1"
+
+
+# ----- the limiter -----
+
+
+async def test_the_limit_allows_exactly_n_calls_per_window():
+    limit = RateLimit(limit=2)
+    request = make_request("10.0.0.1")
+    await limit(request)
+    await limit(request)
+    with pytest.raises(Exception) as excinfo:
+        await limit(request)
+    assert excinfo.value.status_code == 429
+    assert 1 <= int(excinfo.value.headers["Retry-After"]) <= rate_limit.WINDOW_SECONDS
+
+
+async def test_each_address_has_its_own_count():
+    limit = RateLimit(limit=1)
+    await limit(make_request("10.0.0.1"))
+    await limit(make_request("10.0.0.2"))  # a different client is not blocked
+
+
+async def test_a_new_window_starts_the_count_again(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: clock[0])
+    limit = RateLimit(limit=1)
+    await limit(make_request("10.0.0.1"))
+    clock[0] += rate_limit.WINDOW_SECONDS
+    await limit(make_request("10.0.0.1"))
+
+
+@pytest.mark.parametrize(
+    ("limit", "path", "body"),
+    [
+        (rate_limit.preview_limit, "/requests/preview", {"raw_text": "Need water at Bandra"}),
+        (rate_limit.submit_limit, "/requests/submit", {"raw_text": "Need water at Bandra"}),
+        (rate_limit.feedback_limit, "/feedback/user", {"is_correct": True}),
+        (rate_limit.feedback_limit, "/feedback/dispatcher", {}),
+    ],
+)
+async def test_write_routes_answer_429_with_the_error_contract(client, limit, path, body):
+    # Over the limit, the limiter answers before the body is even used.
+    for _ in range(limit.limit):
+        await limit(make_request("127.0.0.1"))
+    response = await client.post(f"{API}{path}", json=body)
+    assert response.status_code == 429
+    assert set(response.json()) == {"detail"} and "Too many requests" in response.json()["detail"]
+    assert "retry-after" in response.headers
+
+
+async def test_dispatch_is_rate_limited(client):
+    for _ in range(rate_limit.dispatch_limit.limit):
+        await rate_limit.dispatch_limit(make_request("127.0.0.1"))
+    url = f"{API}/requests/00000000-0000-0000-0000-000000000001/dispatch/"
+    response = await client.post(url + "00000000-0000-0000-0000-000000000002")
+    assert response.status_code == 429
+
+
+async def test_reads_are_not_rate_limited(client):
+    for limit in rate_limit.ALL_LIMITS:
+        for _ in range(limit.limit):
+            await limit(make_request("127.0.0.1"))
+    assert (await client.get(f"{API}/requests/queue")).status_code == 200
+
+
+def test_every_limit_is_listed_for_the_test_reset():
+    named = {v for v in vars(rate_limit).values() if isinstance(v, RateLimit)}
+    assert named == set(rate_limit.ALL_LIMITS)
+
+
+# ----- the demo reset -----
+
+
+@pytest.mark.parametrize(
+    ("environ", "allowed"),
+    [({}, False), ({"DEMO_RESET_CONFIRM": "no"}, False), ({"DEMO_RESET_CONFIRM": "yes"}, True)],
+)
+def test_the_reset_needs_explicit_confirmation(environ, allowed):
+    assert confirmed(environ) is allowed
+
+
+def test_the_reset_target_is_described_without_credentials():
+    described = describe_target(NEON_STYLE)
+    assert described == f"host={HOST} port=5432 database=demo"
+    assert "s3cr" not in described and "demo_owner" not in described
+
+
+def test_the_reset_empties_every_table_the_app_has():
+    # A new table must be added to TABLES (or deliberately left out here).
+    assert set(TABLES) == set(Base.metadata.tables)
+
+
+async def test_the_reset_leaves_only_the_seeded_resources(db_session):
+    extra = await create_resource(db_session, provider_name="made up shelter")
+    request = await create_request(db_session)
+    db_session.add(UserFeedback(request_id=request.id, is_correct=True))
+    db_session.add(DispatchLog(request_id=request.id, resource_id=extra.id, dispatched_quantity=1))
+    await db_session.flush()
+
+    await reset(db_session)  # inside the test's transaction, rolled back afterwards
+
+    async def total(model) -> int:
+        return await db_session.scalar(select(func.count()).select_from(model))
+
+    assert await total(Resource) == len(RESOURCES) == 33
+    assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]

@@ -34,6 +34,8 @@ backend/
   alembic/versions/        migrations (0001_baseline, 0002, 0003); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
+  reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
+  Dockerfile               the production image (Render); scripts/smoke.sh tests a running API
   eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
                            data/ holds dev.csv and test.csv (spent, never modify); metrics/ holds
                            the committed metrics-only JSONs; results/ is gitignored
@@ -45,7 +47,8 @@ frontend/
   src/store/useStore.ts    Zustand store
   src/pages/, src/components/, src/utils/   TypeScript (strict); tests sit next to the code (*.test.tsx)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
-docs/                      gameplan, architecture, api, nlp, nlp-labelling, ADRs (docs/decisions/)
+render.yaml                Render Blueprint for the API; frontend/vercel.json is the SPA rewrite
+docs/                      deploy (runbook), gameplan, architecture, api, nlp, nlp-labelling, ADRs (docs/decisions/)
 .reports/                  local-only audit and phase reports (gitignored)
 ```
 
@@ -67,6 +70,7 @@ make eval SPLIT=dev FILE=…  # score the NLP on a labelled CSV, offline (docs/n
                         # writes a committable metrics-only JSON; SPLIT=test needs EXPECTED_SHA256
 make format             # ruff format + prettier
 make lint               # ruff check, eslint and tsc: gates, also in pre-commit and CI
+docker build -t samarthansathi-api backend   # the production image (CI's docker job runs it)
 ```
 
 Local PostgreSQL is Homebrew; `docker-compose.yml` is the alternative. Settings come from

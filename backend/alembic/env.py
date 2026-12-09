@@ -9,7 +9,7 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Import Base and models
-from app.core.config import get_settings
+from app.core.config import get_settings, to_psycopg2_url
 from app.core.database import Base
 from app.models import CrisisRequest, DispatchLog, Resource  # noqa: F401
 
@@ -17,12 +17,10 @@ from app.models import CrisisRequest, DispatchLog, Resource  # noqa: F401
 # access to the values within the .ini file in use.
 config = context.config
 
-# Set sqlalchemy.url from environment variable
-# Convert async drivers to sync for Alembic
-db_url = get_settings().DATABASE_URL
-# Convert async drivers to sync
-db_url = db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
-config.set_main_option("sqlalchemy.url", db_url)
+# sqlalchemy.url from DATABASE_URL, as a sync psycopg2 URL. "%" is doubled because the config
+# parser treats it as interpolation (a URL-encoded password contains "%").
+db_url = to_psycopg2_url(get_settings().DATABASE_URL)
+config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

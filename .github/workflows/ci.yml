@@ -85,3 +85,67 @@ jobs:
         env:
           PYTHON: python
       - run: git diff --exit-code frontend/src/api/schema.ts
+
+  docker:
+    # The production image (gameplan 5.1): builds, migrates on start, serves the whole dashboard flow,
+    # and stays under Render Free's 512 MB.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres # throwaway CI container  # pragma: allowlist secret
+          POSTGRES_DB: samarthansathi_demo
+        # 5433 on the runner: docker-compose.yml's database takes 5432 later in this job.
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s
+          --health-retries 10
+    env:
+      IMAGE: samarthansathi-api
+      # The URL as a host like Neon gives it (plain postgresql://, sslmode), so the conversion runs.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5433/samarthansathi_demo?sslmode=disable # pragma: allowlist secret
+      # Fail above this: leaves 62 MiB of headroom under Render Free's 512 MiB.
+      MEMORY_LIMIT_MIB: 450
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: |
+          docker build -t "$IMAGE" backend
+          docker image inspect "$IMAGE" --format 'Image size: {{.Size}} bytes'
+      - name: Start it (migrations run at startup)
+        run: |
+          # --memory: Render Free's limit, so running out of memory here kills it as Render would.
+          docker run -d --name api --network host --memory 512m -e PORT=8000 \
+            -e DATABASE_URL -e GEOCODING_EXTERNAL_ENABLED=false "$IMAGE"
+          for i in $(seq 90); do
+            curl -sf http://localhost:8000/health && exit 0
+            sleep 2
+          done
+          docker logs api
+          exit 1
+      - name: Seed (in its own container, so its memory isn't counted)
+        run: docker run --rm --network host -e DATABASE_URL "$IMAGE" python seed_resources.py
+      - name: Smoke flow (preview, submit, queue, matches, dispatch, feedback, /health)
+        run: backend/scripts/smoke.sh http://localhost:8000
+      - name: Peak memory
+        run: |
+          peak=$(docker exec api sh -c \
+            'cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes')
+          peak_mib=$((peak / 1048576))
+          echo "Peak memory: ${peak_mib} MiB (limit ${MEMORY_LIMIT_MIB} MiB)"
+          echo "Peak memory: ${peak_mib} MiB" >> "$GITHUB_STEP_SUMMARY"
+          test "$peak_mib" -le "$MEMORY_LIMIT_MIB"
+      - name: Container logs
+        if: always()
+        run: docker logs api 2>&1 | tail -50
+      - name: docker-compose.yml's database comes up healthy
+        run: |
+          docker compose up -d --wait
+          # The init script must have created the test database beside the dev one.
+          dbs=$(docker compose exec -T postgres psql -U postgres -Atc \
+            "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE 'samarthansathi_%'")
+          echo "$dbs"
+          test "$dbs" = "samarthansathi_dev samarthansathi_test"
+          docker compose down -v

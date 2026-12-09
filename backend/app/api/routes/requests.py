@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import dispatch_limit, submit_limit
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
@@ -40,6 +41,7 @@ MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per 
     status_code=status.HTTP_201_CREATED,
     summary="Submit a new crisis request",
     description="Validates, extracts entities, scores urgency, and stores a crisis request",
+    dependencies=[Depends(submit_limit)],
 )
 async def submit_crisis_request(
     request_data: CrisisRequestCreate, db: AsyncSession = Depends(get_db)
@@ -262,6 +264,7 @@ async def get_resource_matches(
     status_code=status.HTTP_201_CREATED,
     summary="Dispatch a resource to a request",
     description="Create a dispatch log and update request/resource statuses",
+    dependencies=[Depends(dispatch_limit)],
 )
 async def dispatch_resource(
     request_id: uuid.UUID,

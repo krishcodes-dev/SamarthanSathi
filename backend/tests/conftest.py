@@ -22,6 +22,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
+from app.core.rate_limit import ALL_LIMITS
 
 TEST_DB_NAME = "samarthansathi_test"
 DEV_DB_NAME = "samarthansathi_dev"  # backend/.env names this one; tests swap it for TEST_DB_NAME
@@ -89,6 +90,14 @@ def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits() -> None:
+    """Every test starts with empty rate-limit counters: the suite sends far more than a minute's
+    worth of requests from one address."""
+    for limit in ALL_LIMITS:
+        limit.reset()
 
 
 @pytest.fixture(scope="session", autouse=True)
