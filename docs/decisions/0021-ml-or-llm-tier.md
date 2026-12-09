@@ -1,8 +1,8 @@
 # 0021. Whether to add an ML or LLM tier to the NLP
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-09, after the Phase 4 review), to be carried out after v1 is live
 - **Date:** 2026-12-09
-- **Gameplan ref:** Phase 4.5; D5 (ADR 0005), D8 (ADR 0008)
+- **Gameplan ref:** Phase 4.5; D5 (ADR 0005), D8 (ADR 0008), D10 (ADR 0010)
 
 ## Context
 
@@ -73,7 +73,10 @@ extraction), with the labelling guide as the prompt:
   stay as the result whenever the call fails.
 - Memory: an HTTP client only, so it fits in 512 MB.
 
-## Decision (proposed)
+## Decision
+
+**Timing:** after v1 is live (gameplan D10, ship v1 early; ADR 0010). Until then the NLP rules
+stay frozen and nothing below starts.
 
 Do not add either tier to the live pipeline now. Instead:
 
