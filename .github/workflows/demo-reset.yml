@@ -27,9 +27,9 @@ jobs:
         if: env.DATABASE_URL == ''
         working-directory: .
         run: echo "::notice::DEMO_DATABASE_URL is not set, so there is no demo database to reset."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.DATABASE_URL != ''
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: env.DATABASE_URL != ''
         with:
           python-version: "3.11"
