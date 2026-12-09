@@ -19,7 +19,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "eval"]
+known-first-party = ["app", "eval", "reset_demo", "seed_resources", "tests"]
 # The package, not backend/alembic/ (migrations); otherwise the sort depends on the working directory.
 known-third-party = ["alembic"]
 

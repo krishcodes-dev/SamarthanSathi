@@ -17,13 +17,13 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from seed_resources import RESOURCES, seed_statement
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
+from seed_resources import RESOURCES, seed_statement
 
 logger = logging.getLogger("reset_demo")
 # Its own level: alembic.ini sets the root logger to WARN during the migration step.

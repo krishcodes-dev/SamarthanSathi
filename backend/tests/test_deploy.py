@@ -4,8 +4,6 @@ Every URL here is made up: no real host, user or password.
 """
 
 import pytest
-from reset_demo import TABLES, confirmed, describe_target, reset
-from seed_resources import RESOURCES
 from sqlalchemy import func, select
 from starlette.requests import Request
 
@@ -15,6 +13,8 @@ from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
 from app.models.crisis import CrisisRequest, DispatchLog, Resource
 from app.models.feedback import UserFeedback
+from reset_demo import TABLES, confirmed, describe_target, reset
+from seed_resources import RESOURCES
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
