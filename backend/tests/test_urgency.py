@@ -11,13 +11,12 @@ import pytest
 from app.services.extraction import extract_entities
 from app.services.urgency import URGENCY_LEVELS, calculate_urgency, score_keywords
 
-RETUNE = "urgency rules retuned against the labelled set in Phase 4.4"
-
-
-# The old script's expectation disagrees with the labelled dev set, where every request that
-# doesn't say it can wait is U3 or above ("Need help please, anyone?" is U3). Kept, unchanged, as a
-# question for Krish in the Phase 4B report.
-LABEL_CONFLICT = "expectation conflicts with the labelled dev set (requests are U3+); see 4B report"
+# After the Phase 4.4 retune these old expectations still disagree with the labelled dev set:
+# fire and people trapped by a flood are U1 there, and every request that doesn't say it can wait is
+# U3 or above ("Need help please, anyone?" is U3). Kept, unchanged, as questions for Krish in the
+# Phase 4B report.
+LABEL_CONFLICT = "expectation conflicts with the labelled dev set; see the 4B report"
+RETUNE = LABEL_CONFLICT
 
 
 def level_of(text: str) -> str:
@@ -92,7 +91,8 @@ def test_level_is_the_band_of_the_score(text: str) -> None:
     assert urgency.level == f"{code} - {URGENCY_LEVELS[code]['name']}"
 
 
-@pytest.mark.xfail(strict=True, reason="negation handled in Phase 4.4")
+# The negation is handled ("nobody is bleeding" adds nothing); U3 is the request floor.
+@pytest.mark.xfail(strict=True, reason=LABEL_CONFLICT)
 def test_negation_does_not_raise_urgency() -> None:
     text = "Need 5 blankets at Dadar, nobody is bleeding or injured"
     assert level_of(text) in {"U4", "U5"}
