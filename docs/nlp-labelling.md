@@ -56,10 +56,15 @@ Put the rest in `other_needs`. Only count a need the message asks for or clearly
 
 ## Quantity and affected count
 
-- **`quantity`** is the number of **units** of the main need that the message asks for: ambulances,
-  food packets, blankets, tankers, boats. "a" or "an" counts as 1 ("need an ambulance" → 1).
+- **`quantity`** is the number of **units to send** for the main need: ambulances, food packets,
+  blankets, tankers, boats. "a" or "an" counts as 1 ("need an ambulance" → 1).
 - **`affected_count`** is the number of **people** affected.
-- Don't turn one into the other. "Food for 20 people" gives quantity blank and affected count 20.
+- **Per-person needs (food, water, blankets):** when the message gives only a head-count and no
+  units, quantity equals the head-count. "Food for 20 people" → quantity 20, affected count 20.
+- **Every other need:** a head-count is not a quantity. "5 people injured, send help" → quantity
+  blank, affected count 5. "8 of us on the roof" → quantity blank, affected count 8.
+- If the message gives units, use them, even for a per-person need: "a water tanker for 200
+  people" → quantity 1, affected count 200.
 - Vague words ("some", "lots of", "a few", "several") → leave it blank and add the tag
   `vague-quantity`.
 - Families or households instead of people → leave `affected_count` blank and write
@@ -69,8 +74,11 @@ Put the rest in `other_needs`. Only count a need the message asks for or clearly
 | Message | quantity | affected_count |
 |---|---|---|
 | "Need 2 ambulances, a bus hit three people" | 2 | 3 |
-| "Kurla West mein 20 logon ko khana chahiye" | blank | 20 |
-| "Water tanker needed, 200 people without water" | 1 | 200 |
+| "Kurla West mein 20 logon ko khana chahiye" (food, per person) | 20 | 20 |
+| "Blankets for around 25 kids" (blankets, per person) | 25 | 25 |
+| "We are 8 people stuck on the roof" (rescue, not per person) | blank | 8 |
+| "Medicines for 30 kids with fever" (medical, not per person) | blank | 30 |
+| "Water tanker needed, 200 people without water" (units given) | 1 | 200 |
 | "Need some blankets, patients waiting in the rain" | blank | blank |
 | "Need 10 tents and 40 blankets" | 10 | blank |
 | "40 families need water" | blank | blank (notes: 40 families) |

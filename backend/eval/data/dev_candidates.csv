@@ -20,7 +20,7 @@ dev-018,Dadi has been feeling a little dizzy since the morning and now she canno
 dev-019,"Small issue, water is at our waist inside the house in Kurla, my old father cannot walk. We'll manage I think",claude-draft,"english, understatement",yes,rescue,,,1,Kurla,,Kurla without East/West: free text
 dev-020,"Baby is very quiet since morning and feels very hot, not drinking milk. Malad East",claude-draft,"english, understatement",yes,medical,,,1,Malad East,,
 dev-021,"Not bleeding, but my ankle is swollen after a fall near Churchgate Station, need someone to look at it",claude-draft,"english, negation",yes,medical,,,1,Churchgate Station,,
-dev-022,"No one is injured, but we have had no food since last night. 12 people at the Byculla municipal school",claude-draft,"english, negation",yes,food,,,12,Byculla,,
+dev-022,"No one is injured, but we have had no food since last night. 12 people at the Byculla municipal school",claude-draft,"english, negation",yes,food,,12,12,Byculla,,per-person need: quantity = head-count
 dev-023,Fire is out now and nobody is trapped. Need 20 blankets for the families who lost their things in Govandi,claude-draft,"english, negation",yes,blankets,,20,,Govandi,,
 dev-024,Not urgent: our area near Mulund Station needs a water tanker by tomorrow,claude-draft,"english, negation",yes,water,,1,,Mulund Station,,
 dev-025,"Please help, not able to reach my brother, he was at Thane Station when the flood came",claude-draft,english,yes,other,,,1,Thane Station,,missing person: no need type fits
@@ -30,7 +30,7 @@ dev-028,"We are 8 people stuck on the roof, water everywhere, please send a boat
 dev-029,"Oxygen cylinder needed urgently, patient's level is dropping. Contact 98765 43210",claude-draft,"english, no-location",yes,medical,,1,1,none,,
 dev-030,Need sanitary pads and soap for 40 women in the camp,claude-draft,"english, no-location",yes,other,,,40,none,,
 dev-031,"Bhai jaldi ambulance bhejo, Dadar station ke paas accident hua hai, ek aadmi behosh hai",claude-draft,hinglish,yes,medical,,1,1,Dadar Station,,
-dev-032,"Kurla West mein pani bhar gaya hai, 20 logon ko khana chahiye",claude-draft,hinglish,yes,food,,,20,Kurla West,,"20 is people, not food units"
+dev-032,"Kurla West mein pani bhar gaya hai, 20 logon ko khana chahiye",claude-draft,hinglish,yes,food,,20,20,Kurla West,,per-person need: quantity = head-count
 dev-033,"Ghar mein paani ghus gaya, hum log chhat pe phase hue hain, Malad West, 5 log hain",claude-draft,hinglish,yes,rescue,,,5,Malad West,,
 dev-034,"Peene ka paani khatam ho gaya hai, Dharavi mein 100 log hain, tanker bhejo please",claude-draft,hinglish,yes,water,,1,100,Dharavi,,
 dev-035,"Mere papa ko saans lene mein thodi takleef ho rahi hai, Ghatkopar East",claude-draft,"hinglish, understatement",yes,medical,,,1,Ghatkopar East,,"breathing trouble, said mildly"
@@ -54,7 +54,7 @@ dev-052,pls hlp 3 ppl trappd in lift bldg near ghatkoper station power gone,clau
 dev-053,"watr needed for 40 famlies at wadala, no suply since 2 dys",claude-draft,"english, typos",yes,water,,,,Wadala,,"40 families, no head count"
 dev-054,fod pakets 100 requred at kurla stn relief camp,claude-draft,"english, typos",yes,food,,100,,Kurla Station,,
 dev-055,"bleding badly from leg, cut by glass, juhu tara road",claude-draft,"english, typos",yes,medical,,,1,Juhu,,Juhu Tara Road is in Juhu
-dev-056,"blankts nd dry clothes for kids, chembur camp, around 25 kids",claude-draft,"english, typos",yes,blankets,,,25,Chembur,,
+dev-056,"blankts nd dry clothes for kids, chembur camp, around 25 kids",claude-draft,"english, typos",yes,blankets,,25,25,Chembur,,per-person need: quantity = head-count
 dev-057,my dad isnt wakng up pls send docter mahim,claude-draft,"english, typos, understatement",yes,medical,,,1,Mahim,,
 dev-058,"tempo chahiye urgnt, 15 log ko kalina se shift karna hai",claude-draft,"hinglish, typos",yes,transport,,1,15,Kalina,,
 dev-059,"Need food, water and medicines for about 60 people at the Worli Koliwada community hall",claude-draft,"english, multi-need",yes,medical,"water, food",,60,Worli Koliwada,,
@@ -76,7 +76,7 @@ dev-074,"Forwarded: high tide warning at 4:30 pm today, avoid Marine Drive and J
 dev-075,Where is the nearest relief camp to Kurla?,claude-draft,"english, non-request",no,,,,,Kurla,,information request
 dev-076,"Our society collected 200 food packets, where should we drop them?",claude-draft,"english, non-request, no-location",no,,,,,none,,"an offer of help, not a request"
 dev-077,"Help chahiye jaldi, mummy gir gayi aur uth nahi pa rahi",claude-draft,"hinglish, no-location",yes,medical,,,1,none,,
-dev-078,"Hum 10 log hain, 2 din se khana nahi mila",claude-draft,"hinglish, no-location",yes,food,,,10,none,,
+dev-078,"Hum 10 log hain, 2 din se khana nahi mila",claude-draft,"hinglish, no-location",yes,food,,10,10,none,,per-person need: quantity = head-count
 dev-079,"Aag lagi hai, dhuan bahut hai, bachche andar hain!!",claude-draft,"hinglish, no-location, vague-quantity",yes,rescue,,,,none,,
 dev-080,"Need insulin and BP tablets, my grandfather's medicines got washed away. Not an emergency yet",claude-draft,"english, negation, no-location",yes,medical,,,1,none,,
 dev-081,"Medical emergency at Bandra Station, need 2 ambulances immediately",correction,english,yes,medical,,2,,Dadar Station,,"reporter corrected location Bandra Station -> Dadar Station, but the text says Bandra Station: looks like a demo; check"
