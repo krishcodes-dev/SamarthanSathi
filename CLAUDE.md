@@ -27,7 +27,7 @@ backend/
   app/models/              SQLAlchemy models: crisis.py, feedback.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
-                           hybrid_extraction, semantic, location, geocoding, urgency, matching, validator
+                           hybrid_extraction, intent, location, geocoding, urgency, matching, validator
   app/utils/               geo.py (haversine), logger.py
   alembic/versions/        migrations (0001_baseline, 0002, 0003); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api

@@ -13,6 +13,8 @@ from phonenumbers import NumberParseException
 
 from app.schemas.crisis import EntityExtraction
 from app.services.intent import NON_REQUEST_FLAG, is_non_request
+from app.services.location import MUMBAI_LANDMARKS
+from app.utils.text import find, normalize
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +26,8 @@ except OSError:
     nlp = None
 
 
-# Resource type keywords mapping with Hindi/Hinglish
+# Things a message asks for, by need type. Matched as whole words and never negated: "no food since
+# last night" asks for food.
 RESOURCE_TYPE_KEYWORDS = {
     "medical": [
         "doctor",
@@ -39,14 +42,12 @@ RESOURCE_TYPE_KEYWORDS = {
         "oxygen",
         "ventilator",
         "icu",
-        "injured",
-        "injury",
-        "wound",
-        "bleeding",
-        "unconscious",
-        "dawa",
+        "insulin",
+        "tablets",
+        "wheelchair",
+        "wheelchairs",
+        "dawa",  # Hindi: medicine
         "dawai",
-        "hospital",
         "daktar",
     ],
     "food": [
@@ -57,26 +58,23 @@ RESOURCE_TYPE_KEYWORDS = {
         "bread",
         "grain",
         "ration",
-        "hunger",
-        "hungry",
-        "starving",
-        "nutrition",
-        "khana",
+        "milk",
+        "khana",  # Hindi: food
         "khaana",
         "bhojan",
         "roti",
         "dal",
         "chawal",
+        "doodh",  # Hindi: milk
     ],
     "water": [
         "water",
         "drinking water",
         "tanker",
+        "tankers",
         "bottle",
         "bottles",
-        "thirsty",
-        "dehydrated",
-        "paani",
+        "paani",  # Hindi: water
         "pani",
         "jal",
     ],
@@ -84,47 +82,22 @@ RESOURCE_TYPE_KEYWORDS = {
         "shelter",
         "tent",
         "tents",
+        "tarpaulin",
+        "tarpaulins",
         "accommodation",
-        "room",
-        "house",
-        "roof",
         "temporary housing",
-        "homeless",
+        "place to stay",
+        "rehne ki jagah",  # Hindi: place to stay
     ],
     "rescue": [
-        # Core rescue terms
         "rescue",
-        "trapped",
-        "stuck",
-        "stranded",
-        # Collapse terms
-        "collapse",
-        "collapsed",
-        "collapsing",
-        "caved in",
-        "building collapse",
-        "building collapsed",
-        "structure collapse",
-        # Fire terms
-        "fire",
-        "fires",
-        "burning",
-        "burnt",
-        "smoke",
         "fire brigade",
         "fire department",
         "firefighters",
-        # Flood terms
-        "flood",
-        "flooded",
-        "flooding",
-        "floodwater",
-        # Natural disasters
-        "earthquake",
-        "landslide",
-        "tree fell",
-        "debris",
-        "rubble",
+        "evacuation",  # getting people out of danger; a plain move is transport
+        "evacuate",
+        "boat",  # asked for to get people out of water
+        "boats",
     ],
     "transport": [
         "transport",
@@ -132,19 +105,145 @@ RESOURCE_TYPE_KEYWORDS = {
         "bus",
         "car",
         "truck",
-        "evacuation",
-        "evacuate",
+        "tempo",  # small goods carrier, the usual hired vehicle in Mumbai
+        "van",
+        "vans",
+        "shift",  # Indian English: move people or goods
         "move",
+        "taken to",  # asking for people to be carried somewhere
+        "take them to",
+        "le jaane",  # Hindi: to take (somewhere)
     ],
     "blankets": [
         "blanket",
         "blankets",
         "warm clothes",
+        "dry clothes",
         "clothing",
         "clothes",
-        "kambal",
+        "kambal",  # Hindi: blanket
+        "kapde",  # Hindi: clothes
+    ],
+    "other": [
+        "sandbag",
+        "sandbags",
+        "sanitary",
+        "soap",
+        "diapers",
     ],
 }
+
+# Signs that show a need without naming a resource. Negation-aware: "no one is injured" is not a
+# medical need, "the fire is out" is not a rescue.
+NEED_SIGNS = {
+    "medical": [
+        "injured",
+        "injury",
+        "hurt",
+        "wound",
+        "bleeding",
+        "khoon",  # Hindi: blood
+        "zakhmi",  # Hindi: injured
+        "unconscious",
+        "behosh",  # Hindi: unconscious
+        "not responding",
+        "not waking",
+        "can't wake",
+        "cannot wake",
+        "uth nahi",  # Hindi: can't get up / won't wake
+        "breathing",
+        "saans",  # Hindi: breath
+        "chest",
+        "stroke",
+        "seizure",
+        "seizures",
+        "cannot speak",
+        "can't speak",
+        "dizzy",
+        "fever",
+        "bukhar",  # Hindi: fever
+        "pain",
+        "dard",  # Hindi: pain
+        "broken",
+        "fracture",
+        "swollen",
+        "swelling",
+        "toot",  # Hindi: broken
+        "sick",
+        "bimar",  # Hindi: ill
+        "diabetic",
+        "coughing",
+    ],
+    "rescue": [
+        "trapped",
+        "stuck",
+        "phase",  # Hindi: trapped
+        "phasa",
+        "phasi",
+        "fasa",
+        "fase",
+        "fasi",
+        "chipak",  # Hindi: stuck to (a live wire)
+        "bachao",  # Hindi: save us
+        "collapse",
+        "collapsed",
+        "caved in",
+        "fire",
+        "aag",  # Hindi: fire
+        "smoke",
+        "dhuan",  # Hindi: smoke
+        "burning",
+        "flood",
+        "flooded",
+        "flooding",
+        "earthquake",
+        "landslide",
+        "tree fell",
+        "debris",
+        "rubble",
+        "gas leak",
+        "chemical",
+        "chemicals",
+        "fumes",
+        "roof",  # people who climbed to safety
+        "terrace",
+        "chhat",
+        "balcony",
+        "balconies",
+        "missing",  # guide: a missing person is rescue
+        "can't reach",
+        "not able to reach",
+    ],
+}
+
+# A request that names no need is `other` (guide); low, so it is flagged unclear_need_type.
+OTHER_NEED_CONFIDENCE = 0.3
+# Guide: with several needs, the primary is the first in this order.
+NEED_PRIORITY = ("rescue", "medical", "water", "food", "shelter", "blankets", "transport", "other")
+# Water that describes a flood is not a request for drinking water: "water rising", "pani bhar
+# gaya", "under water", "through the water".
+FLOOD_WATER = re.compile(
+    r"\b(?:flood\s*water|(?:in|through|under)\s+(?:the\s+)?water"
+    r"|water\s+(?:is\s+|has\s+)?(?:rising|risen|entered|everywhere|reached|at|up\s+to|level)"
+    r"|(?:pani|paani)\s+(?:\w+\s+){0,3}?(?:bhar|ghus|badh|aa\s+raha))"
+)
+# "the night shelter", "at the shelter": an existing place, not a request for shelter.
+NAMED_SHELTER = re.compile(r"\bthe\s+(?:\w+\s+)?shelter\b")
+# "No ambulance needed": a resource the message says it doesn't need.
+NOT_NEEDED = re.compile(r"\bno\s+(?:\w+\s+){1,2}?(?:needed|required)\b")
+# A place name is not a need: "Sion Hospital" is a location, not a medical request.
+LANDMARK_NAMES = re.compile(
+    r"\b(?:" + "|".join(re.escape(n.lower()) for n in MUMBAI_LANDMARKS) + r")\b"
+)
+
+
+def _need_text(text: str) -> str:
+    """The message with place names, flood descriptions and declined resources masked out."""
+    text = normalize(text)
+    for pattern in (LANDMARK_NAMES, FLOOD_WATER, NOT_NEEDED, NAMED_SHELTER):
+        text = pattern.sub(" | ", text)
+    return text
+
 
 # Quantity patterns for different contexts
 QUANTITY_PATTERNS = {
@@ -170,42 +269,22 @@ QUALITATIVE_QUANTITIES = ("multiple", "many", "several", "few", "couple")
 
 def extract_need_types(text: str) -> tuple[str | None, str | None, float]:
     """
-    Extract primary and secondary need types from text.
-
-    Args:
-        text: Raw crisis message text
-
-    Returns:
-        Tuple of (primary_need: str | None, secondary_need: str | None, confidence: float)
+    The primary and secondary need, and a confidence. Primary and secondary follow NEED_PRIORITY
+    (labelling guide), not keyword counts. Confidence grows with the evidence for the primary.
     """
-    text_lower = text.lower()
-
-    # Count matches for each resource type
-    match_scores = {}
-    for resource_type, keywords in RESOURCE_TYPE_KEYWORDS.items():
-        matches = sum(1 for keyword in keywords if keyword in text_lower)
-        if matches > 0:
-            match_scores[resource_type] = matches
-
-    if not match_scores:
+    text = _need_text(text)
+    evidence = {
+        need: find(text, RESOURCE_TYPE_KEYWORDS.get(need, []), negatable=False)
+        + find(text, NEED_SIGNS.get(need, []))
+        for need in NEED_PRIORITY
+    }
+    needs = [need for need in NEED_PRIORITY if evidence[need]]
+    if not needs:
         return None, None, 0.0
-
-    # Sort by match count
-    sorted_types = sorted(match_scores.items(), key=lambda x: x[1], reverse=True)
-
-    # Primary need
-    primary_type = sorted_types[0][0]
-    primary_matches = sorted_types[0][1]
-
-    # Secondary need (if significantly different from primary)
-    secondary_type = None
-    if len(sorted_types) > 1 and sorted_types[1][1] >= 1:
-        secondary_type = sorted_types[1][0]
-
-    # Calculate confidence based on primary matches
-    confidence = min(0.5 + (primary_matches * 0.15), 1.0)
-
-    return primary_type, secondary_type, confidence
+    primary = needs[0]
+    secondary = needs[1] if len(needs) > 1 else None
+    confidence = min(0.5 + len(evidence[primary]) * 0.15, 1.0)
+    return primary, secondary, confidence
 
 
 def extract_quantities(text: str) -> dict:
@@ -380,6 +459,9 @@ def extract_entities(text: str) -> EntityExtraction:
     if is_non_request(text):
         need_type = None
         flags.append(NON_REQUEST_FLAG)
+    elif need_type is None:
+        need_type = "other"  # guide: a request that doesn't say what is needed
+        need_confidence = OTHER_NEED_CONFIDENCE
 
     return EntityExtraction(
         need_type=need_type,

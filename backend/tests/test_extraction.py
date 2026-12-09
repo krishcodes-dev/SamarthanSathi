@@ -8,7 +8,7 @@ phone number (if there is one) is found. Need-type and location labels come in P
 
 import pytest
 
-from app.services.extraction import extract_entities
+from app.services.extraction import extract_entities, extract_need_types
 from app.services.validator import validate_crisis_message
 
 # (message, phone number as extracted, or None if the message has none)
@@ -87,7 +87,35 @@ def test_explicit_quantity_is_extracted() -> None:
     assert extract_entities("Need 50 blankets near Andheri station").quantity == 50
 
 
-@pytest.mark.xfail(strict=True, reason="word-boundary keyword matching in Phase 4.4")
 def test_keywords_match_whole_words_only() -> None:
     # "icu" is inside "difficult" and "ration" inside "operation": both used to count.
     assert extract_entities("The rescue operation is difficult").need_type == "rescue"
+
+
+# Need-type rules from Phase 4.4, on sentences that aren't in the dev set.
+@pytest.mark.parametrize(
+    ("text", "need", "secondary"),
+    [
+        # Flood water is not a request for drinking water.
+        ("Water has entered our ground floor, we need tents for tonight", "shelter", None),
+        # A place name is not a need.
+        ("Need 20 food packets near Cooper Hospital", "food", None),
+        # A declined resource doesn't count.
+        ("No doctor needed, just send 10 blankets", "blankets", None),
+        # "the ... shelter" is a place.
+        ("Send dry clothes to the school shelter in Wadala", "blankets", None),
+        # Several needs: the guide's order, not keyword counts.
+        ("Need food, food and more food, and one ambulance", "medical", "food"),
+        # A denied injury is not a medical need; a resource is never negated.
+        ("Koi zakhmi nahi hai, khana nahi mila", "food", None),
+        # Missing people are rescue.
+        ("My neighbour has been missing since last night", "rescue", None),
+        ("Need a van for 6 elderly people going to their relatives", "transport", None),
+    ],
+)
+def test_need_type_rules(text: str, need: str, secondary: str | None) -> None:
+    assert extract_need_types(text)[:2] == (need, secondary)
+
+
+def test_a_request_with_no_need_named_is_other() -> None:
+    assert extract_entities("Please send whatever you can to Wadala").need_type == "other"
