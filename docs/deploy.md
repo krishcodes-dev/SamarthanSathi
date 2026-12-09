@@ -113,7 +113,19 @@ the krishcodes.dev one (ADR 0022 says why).
 
 ## 6. Vercel: the dashboard at samarthansathi.krishcodes.dev
 
-1. Sign in at vercel.com with GitHub, click **Add New** → **Project**, import the repository.
+**Which Vercel project.** A Vercel project called `samarthan-sathi` is already connected to this
+repository: PRs get a "Vercel" check from it. Sign in at vercel.com with GitHub as
+**krishcodes-dev** and look at the project list:
+
+- **`samarthan-sathi` is listed:** use it. Open it → **Settings**: set **Root Directory** to
+  `frontend` (step 2) and add the variable (step 3), then carry on from step 4 (redeploy rather
+  than deploy).
+- **It isn't listed:** it belongs to the older **ethancodes-6969** account. Create a new project
+  from this repository (steps 1–8 below). Once the new project serves
+  samarthansathi.krishcodes.dev (step 8), sign out, sign in to vercel.com as ethancodes-6969, open
+  `samarthan-sathi` → **Settings** → **Delete Project**, so PRs stop getting a second Vercel check.
+
+1. Click **Add New** → **Project**, import the repository.
 2. **Root Directory:** `frontend`. Framework: Vite (detected).
 3. Under **Environment Variables** add `VITE_API_BASE_URL` with the value
 
@@ -131,6 +143,10 @@ the krishcodes.dev one (ADR 0022 says why).
 7. Back in Vercel's **Domains** page, click **Refresh** / **Verify** until the domain shows as valid;
    Vercel then issues its HTTPS certificate.
 8. Open https://samarthansathi.krishcodes.dev/dashboard. The queue should load.
+
+Until the domain is verified, the `….vercel.app` address Vercel gives the project loads the page
+but shows API errors ("Cannot reach server"). That's expected: CORS lets only
+https://samarthansathi.krishcodes.dev call the API. Use the krishcodes.dev address.
 
 **Vite builds `VITE_API_BASE_URL` into the page.** Changing it in Vercel does nothing until a new
 build: after setting or changing it, go to **Deployments** → the latest one → **⋯** →
@@ -159,6 +175,17 @@ gh run watch
 
 (It can only be run by hand once the workflow is on `main`.)
 
+**GitHub turns the nightly schedule off after 60 days with no activity in the repository** (no
+pushes, PRs or merges; this is a public repo). To spot it: GitHub → **Actions** → **Demo reset**
+shows a banner saying the workflow is disabled, and the last nightly run is old. To turn it back
+on:
+
+```bash
+gh workflow enable demo-reset.yml
+```
+
+or click **Enable workflow** on that page.
+
 The reset script refuses to touch anything unless `DEMO_RESET_CONFIRM=yes` is set, which only the
 workflow does, and it prints the host and database name (never the password) before it starts.
 
@@ -170,9 +197,16 @@ the dashboard may show "Request timeout" or "Cannot reach server"; a refresh aft
 Neon also sleeps when idle and wakes in under a second. Before a demo or an interview, open
 `/health` a minute early.
 
-## 10. Optional: check the rate limits after the first deploy
+**Never add an uptime pinger** (UptimeRobot, a cron job hitting `/health`, anything else that
+keeps the API awake). Every minute the API is awake, Neon's database is awake too. Neon Free gives
+100 CU-hours a month, about 400 hours at 0.25 CU, and a month is about 730 hours: an API kept awake
+all month runs them out, and then **Neon suspends the database until the next month**. Render's own
+health checks only run while the API is awake anyway (it sleeps 15 minutes after the last visitor),
+so they don't keep it up and are fine.
 
-The API allows each visitor 30 previews a minute. This checks that it tells visitors apart
+## 10. Required: check the rate limits after the first deploy
+
+Do this once the API domain works (section 5); it is part of finishing the deploy. The API allows each visitor 30 previews a minute. This checks that it tells visitors apart
 correctly behind Render's proxy (ADR 0023). It only previews, so it stores nothing.
 
 ```bash

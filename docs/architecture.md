@@ -136,6 +136,8 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
 | NLP scored on the dev set only (docs/nlp.md; 80 of 100 dev messages Claude-drafted, so likely optimistic); the frozen test-set score is pending; typos of more than one letter, and places outside the gazetteer get no coordinates offline | 4.5 |
 | Deployment configured but not live yet (docs/deploy.md) | 5B |
+| TLS to Neon doesn't verify the server certificate (`ssl=require` / `sslmode=require`, as Neon's string asks), and `channel_binding` is dropped by the URL conversion; fix with `verify-full` (ADR 0022) | 7.4 |
+| The nightly reset stops if the repository has no activity for 60 days (GitHub disables scheduled workflows in public repos); re-enable with `gh workflow enable demo-reset.yml` (docs/deploy.md) | accepted |
 | Rate-limit counters are per process and reset on restart; Render's `X-Forwarded-For` behaviour is undocumented and checked by hand after the first deploy (ADR 0023) | 7.4 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |
