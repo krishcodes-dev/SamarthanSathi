@@ -282,6 +282,33 @@ Test set per tag (baseline → final):
 
 The two critical misses left (test-032, test-041) are both scored U5 by the non-request rule.
 
+### Overlap with the dev set
+
+Found in 4C, after scoring: **test-001 to test-008 are exact copies of dev-001 to dev-008**, same
+text and same labels (the dev copies are Claude drafts; the test copies say `source=krish`). The
+rules were tuned on those 8 messages, so they are not unseen. The test file is unchanged (it is
+sealed) and the table above is as scored. Every metric on the other 42 messages, from the same two
+runs (rows dropped, nothing scored again):
+
+| Metric | Test baseline (42) | Test final (42) |
+|---|---|---|
+| Need type accuracy (requests) | 10/31 (32%) | 17/31 (55%) |
+| Need type macro-F1 (requests) | 0.27 | 0.47 |
+| Non-request precision | 2/2 (100%) | 4/5 (80%) |
+| Non-request recall | 2/11 (18%) | 4/11 (36%) |
+| Location hit (gazetteer or none) | 5/10 (50%) | 6/10 (60%) |
+| Location text match (outside the gazetteer) | 3/21 (14%) | 12/21 (57%) |
+| Quantity exact (requests) | 26/31 (84%) | 27/31 (87%) |
+| Urgency exact | 7/42 (17%) | 13/42 (31%) |
+| Urgency within ±1 level | 16/42 (38%) | 31/42 (74%) |
+| **Critical misses** (gold U1/U2 → U4/U5) | **21/30 (70%)** | **2/30 (7%)** |
+| Emergency recall (gold U1/U2 → U1/U2) | 5/30 (17%) | 18/30 (60%) |
+| U1 recall (gold U1 → U1) | 2/20 (10%) | 6/20 (30%) |
+| Over-triage (gold U3–U5 → U1, lower is better) | 1/12 (8%) | 1/12 (8%) |
+
+On the 8 copies the final pipeline gets every need type right and 6/8 urgencies exact, so the
+42-message numbers are the honest ones for unseen messages.
+
 ### The dev-to-test gap
 
 The fixes are real on unseen messages: critical misses fell from 21/33 to 2/33, emergency recall
@@ -294,7 +321,8 @@ recall 81% → 35%, non-request recall 100% → 36%. The reasons, most important
    dev errors. The test set says the same things in other words, and a keyword list only knows the
    words it was given. The baselines show this is overfitting, not a harder test set: the untuned
    pipeline scores about the same on both (need type 41% vs 44%, critical misses 56% vs 64%,
-   urgency exact 20% vs 18%). Only the tuned pipeline opens the gap.
+   urgency exact 20% vs 18%; on the 42 messages not copied from dev the test set is somewhat
+   harder: 32%, 70%, 17%). The tuned pipeline opens a far wider gap than that.
 2. **80 of the 100 dev messages were Claude drafts**; the test set was written by the author.
    Drafted messages are more uniform: one need, one danger word, a clean place name. The test
    messages are more like real ones: forwards, two-error typos, dangers described rather than
@@ -306,7 +334,9 @@ recall 81% → 35%, non-request recall 100% → 36%. The reasons, most important
    test-049 U2) count in the critical-miss and emergency denominators. On the 39 requests alone,
    the final pipeline scores urgency exact 18/39, within ±1 32/39, critical misses 1/30 and
    emergency recall 21/30. The headline numbers above are as scored, with the labels as written.
-4. **Small numbers.** One test row is 2 points overall, 3 points of emergency recall and 4 of U1
+4. **Eight test messages are dev messages** (see "Overlap with the dev set"), which flatters
+   the test-final numbers a little: they are slightly lower on the other 42.
+5. **Small numbers.** One test row is 2 points overall, 3 points of emergency recall and 4 of U1
    recall. The direction of every change is clear; the exact percentages are not precise.
 
 Where the final pipeline fails on test (ids only; the set is in the repo):
@@ -362,8 +392,8 @@ differ from the guide's order (test-029, 039 food over water).
   thanks, updates, offers and warnings in the queue, and one of them scored U1.
 - **Only the main need is extracted.** A message asking for several things gets one need type,
   chosen by a fixed order that doesn't always match what the sender most needs.
-- **50 test messages from one author.** One row moves overall rates by 2 points and U1 recall by
-  4. There is no Hinglish typo slice and no second writer.
+- **42 unseen test messages from one author** (8 of the 50 are dev copies). One row moves overall
+  rates by 2 points and U1 recall by 4. There is no Hinglish typo slice and no second writer.
 - **The rules are frozen against the test set.** It is committed (`backend/eval/data/test.csv`)
   and has now been read, so it can't measure a later rule change. Any further NLP work needs a new
   held-out set written by someone who hasn't seen the rules, sealed the same way. Whether to add an

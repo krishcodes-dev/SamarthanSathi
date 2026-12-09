@@ -19,7 +19,10 @@ what the rules fixed and what they can't:
 | Non-request recall | 10/10 | 2/11 | 4/11 |
 | Urgency exact | 81/100 | 9/50 | 19/50 |
 
-The gap between dev and test is wording, not difficulty: the untuned baseline scores about the
+Eight test messages turned out to be copies of dev messages; on the other 42, the final pipeline
+scores critical misses 2/30, emergency recall 18/30, U1 recall 6/20 and need type 17/31.
+
+The gap between dev and test is mostly wording, not difficulty: the untuned baseline scores about the
 same on both sets, and the tuned rules score far higher on the set they were tuned on. The test
 failures are the ones a keyword list can't fix:
 
