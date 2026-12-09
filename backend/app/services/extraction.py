@@ -455,6 +455,8 @@ HINGLISH_PLACE = re.compile(
 ENGLISH_PLACE = re.compile(
     r"\b(?:at|near|in|from|to)\s+(?:the\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})"
 )
+# Guide: for transport the location is the pickup point: "from Chandivali to Sion Hospital".
+PICKUP_PLACE = re.compile(r"\bfrom\s+(?:the\s+)?(\w+(?:\s+\w+){0,2}?)(?=\s+(?:to|till)\b|[,.]|$)")
 # All-lowercase SMS: "near ghatkoper station", "to sakinaka". Not "in", which is too common.
 LOWERCASE_PLACE = re.compile(
     r"\b(?:at|near|from|to)\s+([a-z]+(?:\s+(?:station|naka|east|west|hospital))?)\b"
@@ -494,13 +496,26 @@ def _gazetteer_place(text: str) -> str | None:
     return min(hits)[2] if hits else None
 
 
-def extract_location_spacy(text: str) -> tuple[str | None, float, list[str] | None]:
+def extract_location_spacy(
+    text: str, need: str | None = None
+) -> tuple[str | None, float, list[str] | None]:
     """
     The place the message names, its confidence, and any other candidates.
 
-    Order (gameplan 4.4): a gazetteer name anywhere in the message; then free text from Hinglish
-    postpositions, English prepositions, a sign-off at the end, and spaCy's place entities.
+    Order (gameplan 4.4): for transport, the pickup point after "from"; then a gazetteer name
+    anywhere in the message; then free text from Hinglish postpositions, English prepositions, a
+    sign-off at the end, and spaCy's place entities.
     """
+    if need == "transport":
+        pickup = PICKUP_PLACE.search(text)
+        if pickup and _is_place(pickup.group(1)):
+            place = pickup.group(1)
+            known = _gazetteer_place(place)
+            return (
+                (known, GAZETTEER_CONFIDENCE, None)
+                if known
+                else (place, FREE_TEXT_CONFIDENCE, None)
+            )
     known = _gazetteer_place(text)
     if known:
         return known, GAZETTEER_CONFIDENCE, None
@@ -529,13 +544,12 @@ def extract_entities(text: str) -> EntityExtraction:
     """
     # Extract each entity type
     primary_need, secondary_need, need_confidence = extract_need_types(text)
-    location, location_confidence, location_alternatives = extract_location_spacy(text)
     phone = extract_phone(text)
 
     # Determine which need to report as primary
     # If we have both primary and secondary, store secondary in a note
     need_type = primary_need
-    flags = ["multiple_location_candidates"] if location_alternatives else []
+    flags: list[str] = []
     # A message that asks for nothing has no need (labelling guide); urgency scores it U5.
     if is_non_request(text):
         need_type = None
@@ -544,6 +558,9 @@ def extract_entities(text: str) -> EntityExtraction:
         need_type = "other"  # guide: a request that doesn't say what is needed
         need_confidence = OTHER_NEED_CONFIDENCE
     quantities = extract_quantities(text, need_type)
+    location, location_confidence, location_alternatives = extract_location_spacy(text, need_type)
+    if location_alternatives:
+        flags.insert(0, "multiple_location_candidates")
 
     return EntityExtraction(
         need_type=need_type,

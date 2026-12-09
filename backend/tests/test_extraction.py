@@ -129,6 +129,7 @@ def test_a_request_with_no_need_named_is_other() -> None:
         ("Bhai Tembipada mein 30 log phase hain", "tembipada"),  # Hinglish postposition
         ("Dawai chahiye, mere papa bimar hain, Nahur Village", "Nahur Village"),  # sign-off
         ("send 5 tents to ambernath, 20 log hain", "ambernath"),  # lowercase SMS
+        ("Need a bus from Dharavi to the camp near Sion Hospital", "Dharavi"),  # transport pickup
     ],
 )
 def test_location_rules(text: str, place: str) -> None:
