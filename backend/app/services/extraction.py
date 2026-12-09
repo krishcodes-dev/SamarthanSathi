@@ -26,8 +26,8 @@ except OSError:
     nlp = None
 
 
-# Things a message asks for, by need type. Matched as whole words and never negated: "no food since
-# last night" asks for food.
+# Things a message asks for, by need type. Matched as whole words and never negated: "no food for
+# two days" asks for food.
 RESOURCE_TYPE_KEYWORDS = {
     "medical": [
         "doctor",
@@ -133,7 +133,7 @@ RESOURCE_TYPE_KEYWORDS = {
     ],
 }
 
-# Signs that show a need without naming a resource. Negation-aware: "no one is injured" is not a
+# Signs that show a need without naming a resource. Negation-aware: "nobody got hurt" is not a
 # medical need, "the fire is out" is not a rescue.
 NEED_SIGNS = {
     "medical": [
@@ -211,8 +211,9 @@ NEED_SIGNS = {
         "balcony",
         "balconies",
         "missing",  # guide: a missing person is rescue
-        "can't reach",
-        "not able to reach",
+        "can't reach",  # can't contact someone who was in danger: a missing person
+        "cannot reach",
+        "unable to reach",
     ],
 }
 
@@ -227,7 +228,7 @@ FLOOD_WATER = re.compile(
     r"|water\s+(?:is\s+|has\s+)?(?:rising|risen|entered|everywhere|reached|at|up\s+to|level)"
     r"|(?:pani|paani)\s+(?:\w+\s+){0,3}?(?:bhar|ghus|badh|aa\s+raha))"
 )
-# "the night shelter", "at the shelter": an existing place, not a request for shelter.
+# "the school shelter", "at the shelter": an existing place, not a request for shelter.
 NAMED_SHELTER = re.compile(r"\bthe\s+(?:\w+\s+)?shelter\b")
 # "No ambulance needed": a resource the message says it doesn't need.
 NOT_NEEDED = re.compile(r"\bno\s+(?:\w+\s+){1,2}?(?:needed|required)\b")
@@ -457,24 +458,24 @@ FREE_TEXT_CONFIDENCE = 0.6
 # SMS shorthand for place words: "kurla stn" is Kurla Station.
 PLACE_ABBREVIATIONS = {"stn": "station", "rly": "railway"}
 # Words that are never a place, though spaCy or a pattern may tag them: Hinglish verbs and SMS
-# shorthand that sit where a place would ("jaldi fire brigade bhejo", "trapped in lift bldg").
+# shorthand that sit where a place would ("doctor bhejo", "stuck in the bldg").
 NOT_A_PLACE = frozenset(
     {"bhejo", "bhejiye", "karo", "aao", "chahiye", "hai", "hain", "pls", "plz", "bldg", "ghar"}
     | {"please", "help", "urgent", "mumbai", "india"}
     # Parts of a home or a day take the same postpositions as places: "building mein", "2 din se".
     | {"building", "floor", "lift", "basement", "camp", "camps", "railway", "din", "raat", "kids"}
 )
-# Hinglish puts the place before a postposition: "Sakinaka mein", "Dadar station ke paas",
-# "Kandivali station pe", "kalina se". One or two words, then an optional place noun.
+# Hinglish puts the place before a postposition: "Tembipada mein", "Nahur station ke paas",
+# "Ambernath pe", "chunabhatti se". One or two words, then an optional place noun.
 HINGLISH_PLACE = re.compile(
     r"\b([a-z]+(?:\s+(?:station|camp|naka|east|west))?)\s+"
     r"(?:mein|mai|ke\s+paas|ke\s+pass|ke\s+bahar|pe|par|se)\b"
 )
-# English prepositions before a capitalised place: "at Versova", "at the Worli Koliwada hall".
+# English prepositions before a capitalised place: "at Tembipada", "at the Nahur Colony hall".
 ENGLISH_PLACE = re.compile(
     r"\b(?:at|near|in|from|to)\s+(?:the\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})"
 )
-# Guide: for transport the location is the pickup point: "from Chandivali to Sion Hospital".
+# Guide: for transport the location is the pickup point: "from Tembipada to KEM Hospital".
 PICKUP_PLACE = re.compile(r"\bfrom\s+(?:the\s+)?(\w+(?:\s+\w+){0,2}?)(?=\s+(?:to|till)\b|[,.]|$)")
 # All-lowercase SMS: "near ghatkoper station", "to sakinaka". Not "in", which is too common.
 LOWERCASE_PLACE = re.compile(

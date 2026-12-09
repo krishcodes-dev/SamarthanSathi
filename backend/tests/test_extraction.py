@@ -109,6 +109,7 @@ def test_keywords_match_whole_words_only() -> None:
         ("Koi zakhmi nahi hai, khana nahi mila", "food", None),
         # Missing people are rescue.
         ("My neighbour has been missing since last night", "rescue", None),
+        ("We are unable to reach grandma since the storm hit Uran", "rescue", None),
         ("Need a van for 6 elderly people going to their relatives", "transport", None),
     ],
 )

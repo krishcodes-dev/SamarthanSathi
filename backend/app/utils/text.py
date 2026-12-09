@@ -3,9 +3,9 @@ Keyword matching for the NLP rules: whole words only, and aware of negation.
 
 Every list of keywords in the services is matched through `find` / `has_any`, so a phrase counts
 only as a whole word ("icu" never matches inside "difficult"). Signs of danger are also dropped
-when the message denies them ("nobody is bleeding", "khoon nahi beh raha") or says they are over
-("the fire is out"). Resources are matched with `negatable=False`: "no food since last night"
-asks for food.
+when the message denies them ("nobody is bleeding", "koi ghayal nahi") or says they are over
+("the fire is out"). Resources are matched with `negatable=False`: "no food for two days" asks
+for food.
 """
 
 import re
@@ -19,7 +19,7 @@ NEGATION_BEFORE = frozenset(
 )
 # "no one" is two words; it is folded to one token before the window is read.
 MULTIWORD_NEGATION = {"no one": "nobody"}
-# Hindi puts the negation after the noun or verb: "koi zakhmi nahi hai", "khoon nahi beh raha".
+# Hindi puts the negation after the noun or verb: "koi ghayal nahi", "dard nahi ho raha".
 NEGATION_AFTER = frozenset({"nahi", "nahin"})
 # How far a cue reaches: "nobody is bleeding or injured" has it four words before "injured".
 NEGATION_WINDOW_BEFORE = 4
