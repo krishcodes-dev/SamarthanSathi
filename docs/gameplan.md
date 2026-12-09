@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.6 · 2026-12-09 (after the Phase 4A review)
+> Version 1.7 · 2026-12-09 (test set sealed)
 
 ---
 
@@ -162,15 +162,17 @@ Run as sessions, each with its own branch and PR: **3A** backend (the ruff part 
 
 **Goal:** honest numbers, and the worst failures fixed.
 
-Run as sessions: **4A** builds the guide, the dataset format, the dev candidates and the eval harness, with no NLP changes. **Krish** then labels the dev set and collects the test set. **4B** records the baseline, makes the 4.4 fixes and scores the test set (4.5).
+Run as sessions: **4A** builds the guide, the dataset format, the dev candidates and the eval harness, with no NLP changes. **Krish** then labels the dev set and writes the test set. **4B** records the dev baseline and makes the 4.4 fixes. **4C** scores the test set (4.5) on both the baseline commit and the final commit, so the test set is opened only once, at the end.
 
 **The test set is sealed.** It is written by humans only (Krish and friends), never drafted or read by Claude Code, kept outside the repo until 4.5, and its sha256 is recorded in this file before anything is scored.
+
+**Test set fingerprint:** sha256 `39794bbe0a1231f464045906c12c9b68e0336adcd86770eabae58ca06644a582` · 50 messages · written and labelled by Krish · kept outside the repo, read-only. Any other hash means the file changed, and it must not be scored.
 
 | Step | What |
 |---|---|
 | 4.1 | Labelling guide (`docs/nlp-labelling.md`): definitions of need types, quantity vs affected count, location, and a U1–U5 rubric with examples. |
 | 4.2 | Labelled dataset (`backend/eval/data/`), about 150 messages: clean English, Hinglish, typos, multiple needs, vague quantities, no location, negation ("not bleeding"), non-requests and understatement. Split into a dev set (~100) and a **frozen test set (~50)** that is scored only at the end. **Krish labels urgency himself.** Record where each message came from. Reporter corrections stored since Phase 3B (`reporter_corrections`) are a source of labelled examples. |
-| 4.3 | `make eval` (scoring rules fixed in ADR 0018 before any label existed): need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record a baseline on both sets. |
+| 4.3 | `make eval` (scoring rules fixed in ADR 0018 before any label existed): need-type accuracy and macro-F1; location hit rate (right landmark, or within 1 km); quantity exact match; urgency exact and within ±1 level; and **critical-miss rate** (true U1/U2 predicted as U4/U5). Record the dev baseline in 4B. The test baseline is computed in 4C by scoring the baseline commit. |
 | 4.4 | Fixes driven by dev-set errors: token or word-boundary matching (no substrings), a negation window, the semantic fallback when no keyword matches, gazetteer-first location with Hinglish postpositions ("mein", "ke paas"), Hinglish quantities ("20 logon"), multi-need extraction, and simpler urgency constants (remove anything the eval doesn't justify). |
 | 4.5 | Final score on the frozen test set, after checking its sha256 against this file. Results go in `docs/nlp.md` (before/after, known limitations), with a metrics-only JSON (no message text) committed for the baseline and the final score. Then decide in a new ADR whether an ML/LLM tier is worth it. |
 
@@ -346,6 +348,10 @@ flowchart LR
 | 2026-12-09 | A message the validator refuses is scored as U5 | A refused emergency must count as a critical miss |
 | 2026-12-09 | The demo correction (dev-081) is dropped; reporter corrections are imported only once real reporters exist (Phase 8) | Today's corrections are test-run data |
 | 2026-12-09 | Eval result files stay gitignored; a metrics-only JSON is committed for the baseline and the final score | Results contain message text; the numbers must still be reproducible |
+| 2026-12-09 | Dev set labelled by Krish: 80 Claude drafts plus 20 of his own messages, written with help from Gemini; urgency labelled by Krish on every row | Provenance recorded in `docs/nlp.md` |
+| 2026-12-09 | Test set sealed: 50 messages written and labelled by Krish, sha256 `39794bbe…a582` | Section 6, Phase 4 |
+| 2026-12-09 | Phase 4 gets a third session: 4C scores the test set once, on the baseline commit and on the final commit | The test set stays unopened until every fix is done |
+| 2026-12-09 | Claude Code never edits Krish's labels; a label it disagrees with goes in the report as a question | The labels are the ground truth |
 
 ---
 
