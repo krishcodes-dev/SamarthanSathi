@@ -8,8 +8,10 @@ BIN := $(VENV)/bin
 # The app itself reads DATABASE_URL from backend/.env.
 DB_NAME ?= samarthansathi_dev
 TEST_DB_NAME ?= samarthansathi_test
+# Eval split: dev, or test (Phase 4.5 only).
+SPLIT ?= dev
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test eval-check \
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test eval eval-check \
 	db-create db-drop db-migrate db-seed db-reset
 
 help:
@@ -46,6 +48,11 @@ test:
 eval-check:
 	@test -n "$(FILE)" || { echo "Usage: make eval-check FILE=path/to/file.csv"; exit 2; }
 	cd backend && .venv/bin/python -m eval.dataset "$(abspath $(FILE))"
+
+# Scores the NLP pipeline on a labelled CSV, offline, with no database: make eval SPLIT=dev FILE=...
+eval:
+	@test -n "$(FILE)" || { echo "Usage: make eval SPLIT=dev FILE=path/to/file.csv"; exit 2; }
+	cd backend && .venv/bin/python -m eval.run --split $(SPLIT) "$(abspath $(FILE))"
 
 build-frontend:
 	cd frontend && npm run build

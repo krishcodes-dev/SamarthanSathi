@@ -51,6 +51,11 @@ test.db
 *.log
 logs/
 
+# Eval output holds message texts. The frozen test set lives outside the repo until Phase 4.5;
+# these patterns stop a copy of it being committed by accident.
+backend/eval/results/
+backend/eval/data/test*
+
 # Testing
 .pytest_cache/
 .coverage

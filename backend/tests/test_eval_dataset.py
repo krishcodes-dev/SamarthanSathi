@@ -1,10 +1,12 @@
-"""The labelled-CSV checker."""
+"""The labelled-CSV checker and the eval harness's refusal of unlabelled files."""
 
 import csv
+import json
 from pathlib import Path
 
 import pytest
 
+from eval import run
 from eval.dataset import COLUMNS, check_file, check_rows, parse_row
 
 DEV_CANDIDATES = Path(__file__).resolve().parents[1] / "eval" / "data" / "dev_candidates.csv"
@@ -126,3 +128,42 @@ def test_committed_candidates_have_no_errors() -> None:
     result = check_file(DEV_CANDIDATES)
     assert result.errors == []
     assert all(e.urgency is None for e in result.examples)  # Krish labels urgency
+
+
+def test_eval_refuses_blank_urgency(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = _write(
+        tmp_path / "dev.csv", [_row(), _row(id="dev-002", text="Food at Dadar", urgency="")]
+    )
+    assert run.main(["--split", "dev", str(path)]) == 1
+    assert "Urgency still to label on 1 row(s): 3 (dev-002)" in capsys.readouterr().out
+
+
+def test_eval_runs_offline_and_deterministically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "RESULTS_DIR", tmp_path / "results")
+    path = _write(
+        tmp_path / "dev.csv",
+        [
+            _row(),
+            _row(
+                id="dev-002",
+                text="Is it going to rain tomorrow?",
+                tags="non-request",
+                is_request="no",
+                need_type="",
+                quantity="",
+                location="none",
+                urgency="U5",
+            ),
+        ],
+    )
+    out = tmp_path / "results" / "dev-dev.json"
+    assert run.main(["--split", "dev", str(path)]) == 0
+    first = out.read_text()
+    assert run.main(["--split", "dev", str(path)]) == 0
+    assert out.read_text() == first
+    report = json.loads(first)
+    assert report["all"]["n"] == 2
+    assert [r["gold"]["id"] for r in report["rows"]] == ["dev-001", "dev-002"]
+    assert "Critical-miss rate" in capsys.readouterr().out
