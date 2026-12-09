@@ -9,7 +9,7 @@ disagree, the case is a strict xfail: Phase 4 retunes urgency against a labelled
 import pytest
 
 from app.services.extraction import extract_entities
-from app.services.urgency import URGENCY_LEVELS, calculate_urgency
+from app.services.urgency import URGENCY_LEVELS, calculate_urgency, score_keywords
 
 RETUNE = "urgency rules retuned against the labelled set in Phase 4.4"
 
@@ -91,3 +91,40 @@ def test_level_is_the_band_of_the_score(text: str) -> None:
 def test_negation_does_not_raise_urgency() -> None:
     text = "Need 5 blankets at Dadar, nobody is bleeding or injured"
     assert level_of(text) in {"U4", "U5"}
+
+
+# Life-threatening signs added in Phase 4.4, on sentences that aren't in the dev set.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "My aunt is behosh on the kitchen floor",
+        "Uncle has chest pain and is sweating a lot",
+        "A live wire has fallen on the footpath outside the school",
+        "Chachi ko saans nahi aa rahi",
+        "Black smoke is coming out of the godown next door",
+        "Grandpa is not responding when we call him",
+    ],
+)
+def test_life_threatening_signs(text: str) -> None:
+    score, reasoning = score_keywords(text)
+    assert any("Life-threatening" in r for r in reasoning)
+    assert score >= 70
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nobody is trapped, we only need tents for tonight",
+        "The fire is out now, the family needs clothes",
+        "After the flood the shop needs cleaning supplies",
+    ],
+)
+def test_denied_or_past_dangers_are_not_life_threatening(text: str) -> None:
+    _score, reasoning = score_keywords(text)
+    assert not any("Life-threatening" in r for r in reasoning)
+
+
+def test_keywords_are_whole_words() -> None:
+    # "know" used to count as the time-sensitive "now".
+    _score, reasoning = score_keywords("We know the address of the community hall")
+    assert not any("Time-sensitive" in r for r in reasoning)
