@@ -51,9 +51,12 @@ Format and labelling rules: [`docs/nlp-labelling.md`](nlp-labelling.md). Checker
   edits a label.
 - **Reporter corrections are not imported** (`source=correction`) until real reporters use the
   app (Phase 8). The corrections stored today come from test runs, not from people in a crisis.
-- **Frozen test set:** 50 messages written and labelled by Krish, kept outside the repo, its
-  sha256 recorded in `docs/gameplan.md` (v1.7). Scored once, in session 4C, on the baseline
-  commit (tag `nlp-baseline`) and on the final commit.
+- **Test set** (`backend/eval/data/test.csv`, sha256 `39794bbe…a582`, the value sealed in
+  `docs/gameplan.md`): 50 messages written and labelled by Krish (`source=krish`), kept outside
+  the repo until it was scored once, in session 4C, on the baseline commit (tag `nlp-baseline`)
+  and on the final commit. Committed afterwards, byte for byte. 39 requests and 11 non-requests;
+  urgency U1 23, U2 10, U3 9, U4 4, U5 4. Tags: English 35, Hinglish 15, typos 5 (the other
+  slices, such as understatement and multi-need, are described in its notes but not tagged).
 
 ## Baseline
 
@@ -239,7 +242,101 @@ above uses Krish's values. To settle after the test-set scoring in 4C:
 
 ## Final test-set score
 
-_Phase 4.5: before/after on the frozen test set, with its sha256._
+Phase 4.5, session 4C. The test file's sha256 was checked against the value sealed in
+`docs/gameplan.md` (`39794bbe0a1231f464045906c12c9b68e0336adcd86770eabae58ca06644a582`) before
+any row was read, and `make eval SPLIT=test` checked it again. Each pipeline was scored once:
+
+- **Test baseline:** the `nlp-baseline` commit's `backend/app`, run from a temporary git worktree
+  with the current eval harness, as the dev baseline was rescored. The harness imports a flag name
+  from `app/services/intent.py`, which the baseline doesn't have, so the worktree copy defined the
+  same string itself; the baseline never emits that flag. That worktree reproduced the committed
+  `dev-baseline.json` exactly before the test set was scored.
+- **Test final:** main at `6c9ad89`.
+
+Metrics-only JSONs: `backend/eval/metrics/test-baseline.json` and `test-final.json` (every
+metric of ADR 0018 and ADR 0020, overall and per tag; `file` is the name the set had when scored).
+
+| Metric | Dev baseline | Dev final | Test baseline | Test final |
+|---|---|---|---|---|
+| Need type accuracy (requests) | 37/90 (41%) | 80/90 (89%) | 17/39 (44%) | 25/39 (64%) |
+| Need type macro-F1 (requests) | 0.42 | 0.89 | 0.44 | 0.65 |
+| Non-request precision | 0/1 (0%) | 10/10 (100%) | 2/2 (100%) | 4/5 (80%) |
+| Non-request recall | 0/10 (0%) | 10/10 (100%) | 2/11 (18%) | 4/11 (36%) |
+| Location hit (gazetteer or none) | 44/55 (80%) | 55/55 (100%) | 12/17 (71%) | 13/17 (76%) |
+| Location text match (outside the gazetteer) | 10/35 (29%) | 32/35 (91%) | 4/22 (18%) | 13/22 (59%) |
+| Quantity exact (requests) | 62/90 (69%) | 86/90 (96%) | 32/39 (82%) | 35/39 (90%) |
+| Urgency exact | 20/100 (20%) | 81/100 (81%) | 9/50 (18%) | 19/50 (38%) |
+| Urgency within ±1 level | 38/100 (38%) | 96/100 (96%) | 20/50 (40%) | 38/50 (76%) |
+| **Critical misses** (gold U1/U2 → U4/U5) | **28/50 (56%)** | **0/50 (0%)** | **21/33 (64%)** | **2/33 (6%)** |
+| Emergency recall (gold U1/U2 → U1/U2) | 11/50 (22%) | 44/50 (88%) | 7/33 (21%) | 21/33 (64%) |
+| U1 recall (gold U1 → U1) | 9/36 (25%) | 29/36 (81%) | 4/23 (17%) | 8/23 (35%) |
+| Over-triage (gold U3–U5 → U1, lower is better) | 5/50 (10%) | 2/50 (4%) | 2/17 (12%) | 2/17 (12%) |
+
+Test set per tag (baseline → final):
+
+| Tag | n | Need acc | Urgency exact | ±1 | Critical misses | Emergency recall | U1 recall |
+|---|---|---|---|---|---|---|---|
+| english | 35 | 13/28 → 19/28 | 7/35 → 13/35 | 16/35 → 28/35 | 11/22 → 0/22 | 6/22 → 15/22 | 3/15 → 3/15 |
+| hinglish | 15 | 4/11 → 6/11 | 2/15 → 6/15 | 4/15 → 10/15 | 10/11 → 2/11 | 1/11 → 6/11 | 1/8 → 5/8 |
+| typos | 5 | 2/5 → 4/5 | 0/5 → 1/5 | 1/5 → 5/5 | 2/5 → 0/5 | 1/5 → 5/5 | 0/4 → 0/4 |
+
+The two critical misses left (test-032, test-041) are both scored U5 by the non-request rule.
+
+### The dev-to-test gap
+
+The fixes are real on unseen messages: critical misses fell from 21/33 to 2/33, emergency recall
+rose from 7/33 to 21/33, and every headline metric improved except non-request precision (2/2 →
+4/5) and over-triage (2/17 both times). But the final
+pipeline is much worse on test than on dev: need type 89% → 64%, urgency exact 81% → 38%, U1
+recall 81% → 35%, non-request recall 100% → 36%. The reasons, most important first:
+
+1. **The rules were tuned on dev.** Every keyword, phrase and cue added in 4.4 came from reading
+   dev errors. The test set says the same things in other words, and a keyword list only knows the
+   words it was given. The baselines show this is overfitting, not a harder test set: the untuned
+   pipeline scores about the same on both (need type 41% vs 44%, critical misses 56% vs 64%,
+   urgency exact 20% vs 18%). Only the tuned pipeline opens the gap.
+2. **80 of the 100 dev messages were Claude drafts**; the test set was written by the author.
+   Drafted messages are more uniform: one need, one danger word, a clean place name. The test
+   messages are more like real ones: forwards, two-error typos, dangers described rather than
+   named, several needs at once, understatement phrased in new ways, and news, warnings and
+   thanks that mention dangers without asking for anything.
+3. **Labelling differences outside the NLP.** The guide says a non-request is always U5; 7 of the
+   11 test non-requests are labelled U1–U4 (test-034, 037, 038, 041, 042, 045, 049), so the
+   pipeline can't score them exactly even when it gets them right, and two of them (test-041 U2,
+   test-049 U2) count in the critical-miss and emergency denominators. On the 39 requests alone,
+   the final pipeline scores urgency exact 18/39, within ±1 32/39, critical misses 1/30 and
+   emergency recall 21/30. The headline numbers above are as scored, with the labels as written.
+4. **Small numbers.** One test row is 2 points overall, 3 points of emergency recall and 4 of U1
+   recall. The direction of every change is clear; the exact percentages are not precise.
+
+Where the final pipeline fails on test (ids only; the set is in the repo):
+
+- **U1 scored U2 (9 rows: test-001, 009, 011, 015, 016, 019, 022, 023, 026).** U1 needs a
+  life-threatening keyword; without one, need-type and high-urgency points stop at U2. These
+  dangers are worded in ways the list doesn't hold, or with more than one typo.
+- **Emergencies scored U3 (10 rows: test-012, 020, 031, 033, 034, 048 gold U1; test-025, 036,
+  043, 049 gold U2).** No danger sign and no serious need found, so the request floor (U3) is all
+  they get. Several are vulnerable people (infants, seniors, someone on a home medical device);
+  the vulnerable-people keywords were removed in 4.4 because they changed no dev level.
+- **Non-requests read as requests (7 of 11).** Thanks, relief updates, offers, warnings, rumour
+  corrections and complaints that mention a need or a danger are kept as requests by the 4B safety
+  rule; a thank-you that mentions a rescue scored U1 (test-040). The reverse also happens once: a
+  real need phrased as a question was flagged as a non-request and scored U5 (test-032).
+- **Need type (14 of 39 wrong).** Multi-need messages where the author's primary differs from the
+  guide's order (test-027, 029, 039, 048), medical vs rescue (test-018, 019, 021, 024), needs no
+  keyword covers (test-012, 020, 035, 036), flood water read as a water request (test-033), and
+  the question flagged as a non-request (test-032).
+- **Location (9 of 22 text matches wrong).** Hinglish time words and common nouns taken as
+  the place, and multi-word places before a Hinglish postposition not found at all.
+
+**The NLP rules are now frozen against this test set.** No change was made to `backend/app` in
+4C, and none will be made on the strength of these results: any later change to the rules makes
+these test numbers stale, and the test set can no longer measure it honestly. A future change
+needs a new held-out set (see Known limitations).
+
+Label questions from the test set, for Krish (labels unchanged, scores use them as written):
+non-requests labelled other than U5 (the ids in point 3 above), and multi-need primaries that
+differ from the guide's order (test-029, 039 food over water).
 
 ## Known limitations
 
@@ -255,5 +352,19 @@ _Phase 4.5: before/after on the frozen test set, with its sha256._
   measure agreement.
 - **80 of the 100 dev messages were drafted by Claude** (Krish wrote the other 20, with help from
   Gemini). Drafted messages are likely easier and more uniform than real ones, and every fix was
-  tuned on them, so the dev scores above are probably higher than real-world ones. The
-  human-written test set (Phase 4.5) is the honest number.
+  tuned on them, so the dev scores above are higher than real-world ones. The human-written test
+  set is the honest number, and it is much lower (see "The dev-to-test gap").
+- **Urgency is a keyword list with a floor.** U1 needs a listed life-threatening sign. A danger
+  described in other words, or misspelt twice, reaches U2 at most, and a serious need with no
+  listed sign gets the U3 floor. On test, 15 of 23 U1 messages scored U2 or U3.
+- **Non-request detection is weak on real messages** (4/11 on test). The safety rule that keeps
+  any message with a need or danger word as a request protects emergencies, but it also keeps
+  thanks, updates, offers and warnings in the queue, and one of them scored U1.
+- **Only the main need is extracted.** A message asking for several things gets one need type,
+  chosen by a fixed order that doesn't always match what the sender most needs.
+- **50 test messages from one author.** One row moves overall rates by 2 points and U1 recall by
+  4. There is no Hinglish typo slice and no second writer.
+- **The rules are frozen against the test set.** It is committed (`backend/eval/data/test.csv`)
+  and has now been read, so it can't measure a later rule change. Any further NLP work needs a new
+  held-out set written by someone who hasn't seen the rules, sealed the same way. Whether to add an
+  ML or LLM tier is ADR 0021.
