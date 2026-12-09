@@ -1,0 +1,17 @@
+# Only what the API needs at runtime goes into the image.
+.venv/
+**/__pycache__/
+*.py[cod]
+.env
+.env.*
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.log
+tests/
+eval/
+scripts/
+requirements-dev.txt
+pytest.ini
+Dockerfile
+.dockerignore

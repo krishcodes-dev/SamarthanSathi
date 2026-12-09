@@ -1,4 +1,4 @@
-# Local PostgreSQL for anyone without Homebrew Postgres; matches the CI service in Phase 2.
+# Local PostgreSQL for anyone without Homebrew Postgres. CI brings it up once per run (docker job).
 #   docker compose up -d            (creates samarthansathi_dev and samarthansathi_test)
 #   make db-migrate db-seed         (reads DATABASE_URL from backend/.env)
 # backend/.env: DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/samarthansathi_dev
