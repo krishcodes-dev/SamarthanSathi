@@ -8,7 +8,7 @@ from app.models.crisis import (
     Resource,
     ResourceType,
 )
-from app.models.feedback import DispatcherFeedback, UserFeedback
+from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 
 __all__ = [
     "CrisisRequest",
@@ -18,5 +18,6 @@ __all__ = [
     "ResourceType",
     "AvailabilityStatus",
     "UserFeedback",
+    "ReporterCorrection",
     "DispatcherFeedback",
 ]

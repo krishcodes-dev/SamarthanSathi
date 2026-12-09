@@ -50,8 +50,9 @@ async def test_health_checks_spacy_and_database(client):
     assert response.json()["dependencies"] == {"spacy": "loaded", "database": "connected"}
 
 
-async def test_v1_health(client):
-    assert (await client.get(f"{API}/health")).status_code == 200
+async def test_v1_health_alias_is_gone(client):
+    # Phase 3.7h: the dashboard calls /health, so the /api/v1 alias was removed.
+    assert (await client.get(f"{API}/health")).status_code == 404
 
 
 # ----- the full flow -----

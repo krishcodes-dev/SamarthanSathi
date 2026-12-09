@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it is today** (after Phase 3A: PostgreSQL, migrations, tests and CI, backend fixes), followed
+This describes the system **as it is today** (after Phase 3B: PostgreSQL, migrations, tests and CI, backend fixes, a typed frontend), followed
 by known gaps and the target architecture from `docs/gameplan.md` §8. Later phases update it.
 
 ## Current system
@@ -9,16 +9,18 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 | Component | Where | What it does |
 |---|---|---|
-| Dispatcher dashboard | `frontend/src` (React 18, Vite, Zustand, Tailwind, axios) | Landing page (`/`) and dashboard (`/dashboard`): request queue, "Simulate Request" intake form, match list, dispatch, feedback |
+| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), dashboard (`/dashboard`) and a 404 page for anything else. Dashboard: request queue, "Simulate Request" intake form with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
+| API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
+| Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/` and `/health`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
-| Pipeline | `services/pipeline.py → analyze_message` | Validate, extract (location resolved once), score. Preview and submit run it in a worker thread (`run_in_threadpool`), so spaCy and Nominatim never block the event loop |
+| Pipeline | `services/pipeline.py → analyze_message`, `analyze_submission` | Validate, extract (location resolved once), score; submit then applies the reporter's corrections (`apply_corrections`: same resolver for a corrected place, urgency scored again; ADR 0017). Preview and submit run it in a worker thread (`run_in_threadpool`), so spaCy and Nominatim never block the event loop |
 | Validator | `services/validator.py` | Spam keywords, length 10–500, crisis-keyword check |
 | Extraction | `services/hybrid_extraction.py` → `extraction.py`, `semantic.py` | Need type (keyword counts, spaCy-vector fallback), quantity (regex), location (spaCy NER, regex fallback; extra candidates are flagged), phone (`phonenumbers`). One spaCy model (`extraction.nlp`), shared by `semantic.py` |
 | Geocoding | `services/geocoding.py`, `services/location.py` | Fuzzy match against 50 hard-coded Mumbai landmarks; OSM Nominatim fallback behind `GEOCODING_EXTERNAL_ENABLED` (3 s timeout, at most 1 request/s via geopy's `RateLimiter`, `lru_cache` of 512 answers; failures aren't cached) |
 | Urgency scorer | `services/urgency.py` | Keyword and need-type points, people multiplier, bonuses → score 0–100 → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
-| Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; one function served at `/health` and `/api/v1/health` |
+| Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; served at `/health` only (the dashboard and the platform's probe both call it) |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env` |
 | Seed | `seed_resources.py → seed_resources` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |
@@ -45,6 +47,8 @@ flowchart LR
   UI -->|POST /requests/id/dispatch/rid| DSP["dispatch<br/>SELECT ... FOR UPDATE"] --> RDB
   DSP --> LOGS[("dispatch_logs")]
   UI -->|POST /feedback/user| FB[("feedback_user")]
+  SB --> RC[("reporter_corrections")]
+  UI -->|POST /feedback/dispatcher| FD[("feedback_dispatcher")]
 ```
 
 ```mermaid
@@ -58,10 +62,10 @@ sequenceDiagram
   UI->>API: POST /api/v1/requests/preview
   API->>NLP: validate, extract, geocode, score (worker thread)
   API-->>UI: extraction + urgency (not stored)
-  D->>UI: Correct / Incorrect
-  UI->>API: POST /api/v1/requests/submit (pipeline runs again)
-  API->>DB: INSERT crisis_requests
-  UI->>API: POST /api/v1/feedback/user
+  D->>UI: Correct, or Incorrect with a need type and/or place
+  UI->>API: POST /api/v1/requests/submit {raw_text, corrections?} (pipeline runs again)
+  API->>DB: INSERT crisis_requests (corrected values) [+ reporter_corrections (originals)]
+  UI->>API: POST /api/v1/feedback/user (confirmed previews only)
   UI->>API: GET /api/v1/requests/queue
   D->>UI: Find Resources
   UI->>API: GET /api/v1/requests/{id}/matches
@@ -72,6 +76,9 @@ sequenceDiagram
   API->>DB: SELECT resource FOR UPDATE WHERE quantity >= N
   API->>DB: quantity -= N, INSERT dispatch_logs, status NEW to IN_PROGRESS, COMMIT
   API-->>UI: 201, 404 if the resource doesn't exist, 409 if stock is insufficient
+  UI->>API: GET /api/v1/requests/queue and /requests/{id}/matches (refresh)
+  D->>UI: rate the match
+  UI->>API: POST /api/v1/feedback/dispatcher
 ```
 
 The dispatch lock prevents double-dispatch: 20 concurrent single-unit dispatches against stock 5
@@ -80,7 +87,7 @@ five rounds per run, on committed rows and separate connections.
 
 ### Data model
 
-Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unused feedback columns. Ids and foreign keys are native PostgreSQL
+Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unused feedback columns; `0003` adds `reporter_corrections`. Ids and foreign keys are native PostgreSQL
 `UUID`; analysis payloads are `JSONB`; every timestamp is `timestamptz` defaulting to `now()`.
 
 | Table | Columns | Constraints and indexes | Notes |
@@ -90,6 +97,7 @@ Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unu
 | `dispatch_logs` | `id`, `request_id` FK, `resource_id` FK (both ON DELETE CASCADE), `dispatched_quantity`, `dispatched_at`, `notes` | `CHECK (dispatched_quantity > 0)`; indexes on `request_id`, `resource_id`, `dispatched_at` | |
 | `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | |
 | `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | |
+| `reporter_corrections` | `request_id` (PK, FK), `corrected` JSONB, `original_extraction` JSONB, `original_urgency` JSONB, `created_at` | one row per corrected request | Labelled data for Phase 4: join `crisis_requests.raw_text` (ADR 0017) |
 
 Enums are stored by value (`in_progress`), the same strings the API returns (`enum_values` in
 `models/crisis.py` is passed as SQLAlchemy's `values_callable`).
@@ -102,15 +110,15 @@ erDiagram
   resources ||--o{ dispatch_logs : has
   crisis_requests ||--o{ feedback_user : has
   crisis_requests ||--o{ feedback_dispatcher : has
+  crisis_requests ||--o| reporter_corrections : has
 ```
 
 ## Known gaps
 
 | Gap | Phase |
 |---|---|
-| Frontend contract bugs: dispatcher feedback hits a missing route; urgency level compared against `'U1'` instead of `'U1 - Critical'`; health still on `/api/v1/health`; no message for an empty match list | 3B |
-| eslint not yet a gate | 3 (after 3B) |
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
+| A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
 | NLP accuracy unmeasured; substring matching; semantic fallback skipped when no keyword matches; Hinglish locations and quantities missed | 4 |
 | Not deployed | 5 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |

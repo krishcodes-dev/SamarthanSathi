@@ -9,7 +9,7 @@ BIN := $(VENV)/bin
 DB_NAME ?= samarthansathi_dev
 TEST_DB_NAME ?= samarthansathi_test
 
-.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend test \
+.PHONY: help setup-backend setup-frontend dev-backend dev-frontend format lint build-frontend gen-api test \
 	db-create db-drop db-migrate db-seed db-reset
 
 help:
@@ -33,10 +33,10 @@ format:
 	$(BIN)/ruff format --config backend/pyproject.toml backend
 	cd frontend && npm run format
 
-# ruff check is a gate (also in pre-commit and CI); eslint only reports until its own gate lands.
+# Gates, also in pre-commit and CI: ruff check, eslint and the TypeScript check.
 lint:
 	$(BIN)/ruff check --config backend/pyproject.toml backend
-	-cd frontend && npm run lint
+	cd frontend && npm run lint && npm run typecheck
 
 # Runs against samarthansathi_test (create it with `make db-create`); the schema is migrated by the tests.
 test:
@@ -44,6 +44,10 @@ test:
 
 build-frontend:
 	cd frontend && npm run build
+
+# Regenerates frontend/src/api/schema.ts from the backend's OpenAPI schema (no database needed).
+gen-api:
+	cd frontend && npm run gen:api
 
 # Creates the dev and test databases if they don't exist yet.
 db-create:

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.schemas.crisis import (
-    CrisisRequestCreate,
+    CrisisMessage,
     RequestPreviewResponse,
 )
 from app.services.pipeline import InvalidMessage, analyze_message
@@ -22,7 +22,7 @@ router = APIRouter(tags=["Crisis Requests"])
     description="Analyze text without storing. Used for user confirmation.",
 )
 async def preview_crisis_request(
-    request_data: CrisisRequestCreate,
+    request_data: CrisisMessage,
 ) -> RequestPreviewResponse:
     """Validate, extract, geocode and score the message. Nothing is written."""
     try:

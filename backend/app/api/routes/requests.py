@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
+from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     CrisisRequestCreate,
     CrisisRequestQueueItem,
@@ -21,7 +22,7 @@ from app.schemas.crisis import (
     ResourceMatchResponse,
 )
 from app.services.matching import match_resources
-from app.services.pipeline import InvalidMessage, analyze_message
+from app.services.pipeline import InvalidMessage, analyze_submission
 from app.utils.geo import haversine_distance
 from app.utils.logger import log_dispatch, log_request_processing
 
@@ -51,21 +52,24 @@ async def submit_crisis_request(
     2. Extract entities (need type, location, quantity, contact)
     3. Resolve location to coordinates
     4. Calculate urgency score (U1-U5)
-    5. Store in database with structured outputs
+    5. Apply the reporter's corrections, if any (ADR 0017)
+    6. Store in database with structured outputs
 
     **Returns:** Complete crisis request with extraction and urgency analysis
     """
     raw_text = request_data.raw_text
 
-    # 1-4. Validate, extract, resolve the location once, score; off the event loop.
+    # 1-5. Validate, extract, resolve the location once, score, correct; off the event loop.
     try:
-        extraction, urgency = await run_in_threadpool(analyze_message, raw_text)
+        submission = await run_in_threadpool(analyze_submission, raw_text, request_data.corrections)
     except InvalidMessage as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid crisis message: {e}"
         ) from e
 
-    # 5. Store in database. The indexed columns copy values from the same objects as the JSON.
+    # 6. Store in database. The indexed columns copy values from the same objects as the JSON, so
+    # matching uses the corrected values.
+    extraction, urgency = submission.extraction, submission.urgency
     crisis_request = CrisisRequest(
         id=uuid.uuid4(),
         raw_text=raw_text,
@@ -80,6 +84,16 @@ async def submit_crisis_request(
     )
 
     db.add(crisis_request)
+    if submission.original is not None:
+        original_extraction, original_urgency = submission.original
+        db.add(
+            ReporterCorrection(
+                request=crisis_request,
+                corrected=request_data.corrections.model_dump(mode="json", exclude_none=True),
+                original_extraction=original_extraction.model_dump(exclude_none=True),
+                original_urgency=original_urgency.model_dump(exclude_none=True),
+            )
+        )
     await db.commit()
     await db.refresh(crisis_request)
 

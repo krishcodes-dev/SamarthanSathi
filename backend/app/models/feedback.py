@@ -7,7 +7,7 @@ STRICT SPEC: Separated User and Dispatcher feedback models.
 import uuid
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -58,4 +58,33 @@ class DispatcherFeedback(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationship
+    request = relationship("CrisisRequest")
+
+
+class ReporterCorrection(Base):
+    """
+    What the reporter corrected on submit, kept as labelled data (ADR 0017). The request's
+    `extraction`, `urgency_analysis` and indexed columns hold the corrected values; this row keeps
+    what the pipeline produced before the correction. Raw text: join `crisis_requests`.
+    """
+
+    __tablename__ = "reporter_corrections"
+
+    request_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("crisis_requests.id"),
+        primary_key=True,
+        comment="One correction per request, made on submit",
+    )
+    corrected = Column(
+        JSONB, nullable=False, comment="The reporter's input: need_type and/or location"
+    )
+    original_extraction = Column(
+        JSONB, nullable=False, comment="EntityExtraction before the correction"
+    )
+    original_urgency = Column(
+        JSONB, nullable=False, comment="UrgencyAnalysis before the correction"
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
     request = relationship("CrisisRequest")

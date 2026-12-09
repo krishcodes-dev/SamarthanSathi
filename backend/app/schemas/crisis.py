@@ -5,12 +5,15 @@ These schemas define the API contract for request/response validation.
 """
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.models.crisis import RequestStatus
+from app.models.crisis import RequestStatus, ResourceType
+
+# Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
+MAX_CORRECTED_LOCATION_CHARS = 200
 
 # ===== ENTITY EXTRACTION SCHEMAS =====
 
@@ -109,8 +112,8 @@ class UrgencyAnalysis(BaseModel):
 # ===== CRISIS REQUEST SCHEMAS =====
 
 
-class CrisisRequestCreate(BaseModel):
-    """Schema for creating a new crisis request."""
+class CrisisMessage(BaseModel):
+    """A crisis message to analyse: the preview body, and the base of the submit body."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,8 +127,40 @@ class CrisisRequestCreate(BaseModel):
             "Contact: 9876543210"
         ],
     )
-    confirmed: bool | None = Field(False, description="Whether user confirmed the preview")
-    preview_id: str | None = Field(None, description="ID from the preview step")
+
+
+class CrisisRequestCreate(CrisisMessage):
+    """Schema for creating a new crisis request."""
+
+    corrections: "SubmitCorrections | None" = Field(
+        None, description="The reporter's corrections to the preview; omit when it was right"
+    )
+
+
+class SubmitCorrections(BaseModel):
+    """
+    The fields the confirmation dialog lets the reporter correct. Each one set replaces the
+    extracted value; the original extraction is stored alongside (ADR 0017).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    need_type: ResourceType | None = Field(None, description="The correct need type")
+    location: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=MAX_CORRECTED_LOCATION_CHARS
+            ),
+        ]
+        | None
+    ) = Field(None, description="The correct place, resolved like an extracted one")
+
+    @model_validator(mode="after")
+    def at_least_one(self) -> Self:
+        if self.need_type is None and self.location is None:
+            raise ValueError("corrections must set need_type or location")
+        return self
 
 
 class RequestPreviewResponse(BaseModel):

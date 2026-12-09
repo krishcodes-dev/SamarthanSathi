@@ -22,21 +22,24 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/routes/          requests.py, preview.py, feedback.py, health.py; /health is in app/api/health.py
+  app/api/routes/          requests.py, preview.py, feedback.py; /health is in app/api/health.py
   app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
   app/models/              SQLAlchemy models: crisis.py, feedback.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
                            hybrid_extraction, semantic, location, geocoding, urgency, matching, validator
   app/utils/               geo.py (haversine), logger.py
-  alembic/versions/        migrations (0001_baseline); every schema change is a new migration
+  alembic/versions/        migrations (0001_baseline, 0002, 0003); every schema change is a new migration
+  scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources
   tests/                   pytest: conftest.py (test DB, rollback per test, network blocked), factories,
                            unit, API and concurrency tests
 frontend/
-  src/api/client.js        axios client (VITE_API_BASE_URL, default http://localhost:8000/api/v1)
-  src/store/useStore.js    Zustand store
-  src/pages/, src/components/
+  src/api/client.ts        axios client (VITE_API_BASE_URL, default http://localhost:8000/api/v1)
+  src/api/schema.ts        generated from the OpenAPI schema (npm run gen:api); never edit by hand
+  src/store/useStore.ts    Zustand store
+  src/pages/, src/components/, src/utils/   TypeScript (strict); tests sit next to the code (*.test.tsx)
+  src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
 docs/                      gameplan, architecture, api, ADRs (docs/decisions/)
 .reports/                  local-only audit and phase reports (gitignored)
 ```
@@ -52,8 +55,10 @@ make dev-backend        # uvicorn on :8000
 make dev-frontend       # Vite on :5173, open /dashboard
 make db-migrate / db-seed / db-create / db-drop
 make test               # pytest with coverage, on samarthansathi_test
+cd frontend && npm test # Vitest (also npm run typecheck, npm run lint)
+make gen-api            # regenerate frontend/src/api/schema.ts after any API change (CI checks it)
 make format             # ruff format + prettier
-make lint               # ruff check (a gate, also in pre-commit and CI); eslint gate comes after Phase 3B
+make lint               # ruff check, eslint and tsc: gates, also in pre-commit and CI
 ```
 
 Local PostgreSQL is Homebrew; `docker-compose.yml` is the alternative. Settings come from
@@ -76,13 +81,15 @@ Python (backend):
 - Formatting: `ruff format` (line length 100). Lint config is in `backend/pyproject.toml`.
 
 Frontend:
+- TypeScript, `strict`. No `any` except at a commented boundary. API types come from the generated
+  `src/api/schema.ts` (via the aliases in `client.ts`), never hand-written.
 - Match the existing patterns: function components, Zustand for shared state, all HTTP calls go
-  through `src/api/client.js`, Tailwind for styling, lucide-react for icons.
+  through `src/api/client.ts`, Tailwind for styling, lucide-react for icons.
 - Formatting: prettier (`frontend/.prettierrc`).
 
 ## Testing
 
-From Phase 2 on, new logic ships with tests (pytest for the backend). Don't change an expected
+From Phase 2 on, new logic ships with tests (pytest for the backend, Vitest for the frontend). Don't change an expected
 value to hide a bug; mark known-wrong behaviour `xfail` with a reason instead.
 
 ## Workflow rules (gameplan §5)

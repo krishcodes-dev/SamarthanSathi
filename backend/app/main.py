@@ -75,7 +75,7 @@ async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
-# One health check, served at both /health (the platform's probe) and /api/v1/health.
+# One health check, at /health only: the platform's probe and the dashboard both call it there.
 app.include_router(health_router, tags=["Health"])
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
