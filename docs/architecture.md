@@ -123,9 +123,9 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
 
 | Piece | Where | Config |
 |---|---|---|
-| API | Render Free web service, Singapore, one instance | `render.yaml` (Blueprint), `backend/Dockerfile`: python:3.11-slim, spaCy model baked in, non-root user, one uvicorn worker on `$PORT`. The command runs `alembic upgrade head`, then uvicorn: migrations at startup because the free plan has no pre-deploy step, safe only with one instance. Health check `/health`. Deploys each push to `main` once CI passes |
+| API | Render Free web service, Singapore, one instance, at `https://api.samarthansathi.krishcodes.dev` (CNAME at Namecheap) | `render.yaml` (Blueprint), `backend/Dockerfile`: python:3.11-slim, spaCy model baked in, non-root user, one uvicorn worker on `$PORT`. The command runs `alembic upgrade head`, then uvicorn: migrations at startup because the free plan has no pre-deploy step, safe only with one instance. Health check `/health`. Deploys each push to `main` once CI passes |
 | Database | Neon Free, Singapore, direct (unpooled) connection | `DATABASE_URL` set in the Render dashboard; the same URL as the `DEMO_DATABASE_URL` GitHub secret for the nightly reset |
-| Dashboard | Vercel Hobby | `VITE_API_BASE_URL` (Vercel env var, built in); `frontend/vercel.json` rewrites every path to `index.html` |
+| Dashboard | Vercel Hobby, at `https://samarthansathi.krishcodes.dev` (CNAME at Namecheap); the API is on the same site, so Phase 7's refresh cookie is first-party (ADR 0022) | `VITE_API_BASE_URL` = `https://api.samarthansathi.krishcodes.dev/api/v1` (Vercel env var, built in at build time); `frontend/vercel.json` rewrites every path to `index.html` |
 | CI image check | `.github/workflows/ci.yml → docker` | Builds the image, runs it with `--memory 512m` against Postgres 18, seeds, runs `backend/scripts/smoke.sh`, fails above 450 MiB peak memory (cgroup `memory.peak`); also brings up `docker-compose.yml`'s database |
 
 ## Known gaps

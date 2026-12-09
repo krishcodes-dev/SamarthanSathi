@@ -24,6 +24,17 @@ never migrated. Neon hands out connection strings like
 - `render.yaml` is a Blueprint for one free web service (Docker runtime, Singapore, health check
   `/health`, deploys each push to `main` once CI passes). `render-build.sh` and `runtime.txt` are
   deleted.
+- **Addresses:** the dashboard is `https://samarthansathi.krishcodes.dev` (Vercel) and the API is
+  `https://api.samarthansathi.krishcodes.dev` (Render custom domain, in `render.yaml`), each one
+  CNAME record at Namecheap. `CORS_ORIGINS` lists only the dashboard's address.
+  **Why the API isn't left on `….onrender.com`:** `onrender.com` is on the Public Suffix List, so
+  each `x.onrender.com` is a site of its own, and a page on krishcodes.dev calling it is
+  *cross-site*. The refresh token planned for Phase 7 lives in an httpOnly cookie; set by an
+  onrender.com API for a krishcodes.dev page it would be a third-party cookie, which Safari blocks by
+  default (and other browsers are moving the same way). With both on krishcodes.dev the two are
+  *same-site* (cross-origin, so CORS still applies), and the cookie can be `SameSite=Lax`, a
+  first-party cookie every browser accepts. Render's Hobby workspace includes 2 custom domains;
+  this uses 1.
 - `DATABASE_URL` may be any PostgreSQL URL. Settings store it in asyncpg form (`to_asyncpg_url`:
   `sslmode` → `ssl`, `channel_binding` dropped); Alembic converts it to psycopg2 form
   (`to_psycopg2_url`: `ssl` → `sslmode`). So the Neon string is pasted unchanged.
@@ -47,6 +58,10 @@ never migrated. Neon hands out connection strings like
 - Memory measured in CI: see the `docker` job's summary (Phase 5A report).
 
 ## Alternatives considered
+
+- **API on its `….onrender.com` address:** works today (no cookies yet), but makes the Phase 7
+  refresh cookie third-party (see Decision). Moving later would mean changing the dashboard's build,
+  CORS and DNS at the same time as auth.
 
 - **Native Python runtime with `render-build.sh`:** no control over the system image, no local way
   to reproduce the production environment, and still no migration step.
