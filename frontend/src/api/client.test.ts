@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import api from './client';
+import api, { ApiError } from './client';
 import { fakeApi } from '../test/fakeApi';
 
 test.each([
@@ -23,7 +23,7 @@ test.each([
     [502, 'Bad gateway', 'Server error (502)'],
 ])('a %s rejects with the backend detail as the message', async (status, data, message) => {
     fakeApi(() => ({ status, data }));
-    await expect(api.getQueue()).rejects.toThrow(new Error(message));
+    await expect(api.getQueue()).rejects.toThrow(new ApiError(message, status));
 });
 
 test('the health check calls /health at the server root', async () => {

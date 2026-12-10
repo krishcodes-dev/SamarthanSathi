@@ -1,11 +1,16 @@
-import type {
-    CrisisRequest,
-    DispatchResult,
-    QueueItem,
-    RequestMatches,
-    RequestStatus,
-    ResourceMatch,
+import {
+    setAccessToken,
+    type CrisisRequest,
+    type DispatchResult,
+    type QueueItem,
+    type RequestMatches,
+    type RequestStatus,
+    type ResourceMatch,
+    type Role,
+    type Session,
+    type User,
 } from '../api/client';
+import useSession from '../store/useSession';
 
 export const REQUEST_ID = '11111111-1111-1111-1111-111111111111';
 export const RESOURCE_ID = '22222222-2222-2222-2222-222222222222';
@@ -109,4 +114,20 @@ export function leaveAndReturn() {
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
         document.dispatchEvent(new Event('visibilitychange'));
     }
+}
+
+export const USERS: Record<Role, User> = {
+    admin: { id: 'u-admin', email: 'admin@samarthansathi.demo', role: 'admin' },
+    dispatcher: { id: 'u-dispatcher', email: 'dispatcher@samarthansathi.demo', role: 'dispatcher' },
+};
+
+/** What /auth/login and /auth/refresh answer for a signed-in user. */
+export function session(role: Role, token = `token-${role}`): Session {
+    return { access_token: token, token_type: 'bearer', expires_in: 900, user: USERS[role] };
+}
+
+/** Sign in without the network, as a restored session would. */
+export function signInAs(role: Role) {
+    setAccessToken(`token-${role}`);
+    useSession.setState({ status: 'signedIn', user: USERS[role] });
 }

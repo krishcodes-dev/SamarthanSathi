@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import AccountMenu from './AccountMenu';
+import useSession from '../store/useSession';
 
 /** The header of the dispatcher's pages: back, title, and the way to the other screens. */
 export default function PageHeader({
@@ -14,6 +16,7 @@ export default function PageHeader({
     backLabel?: string;
     subtitle?: ReactNode;
 }) {
+    const isAdmin = useSession((s) => s.user?.role === 'admin');
     const nav = ({ isActive }: { isActive: boolean }) =>
         `btn-ghost px-3 ${isActive ? 'bg-gray-100 text-gray-900' : ''}`;
     return (
@@ -32,14 +35,19 @@ export default function PageHeader({
                         {subtitle && <p className="text-xs text-gray-600">{subtitle}</p>}
                     </div>
                 </div>
-                <nav aria-label="Screens" className="flex gap-1">
-                    <NavLink to="/dashboard" end className={nav}>
-                        Dashboard
-                    </NavLink>
-                    <NavLink to="/admin" className={nav}>
-                        Admin
-                    </NavLink>
-                </nav>
+                <div className="flex flex-wrap items-center gap-1">
+                    <nav aria-label="Screens" className="flex gap-1">
+                        <NavLink to="/dashboard" end className={nav}>
+                            Dashboard
+                        </NavLink>
+                        {isAdmin && (
+                            <NavLink to="/admin" className={nav}>
+                                Admin
+                            </NavLink>
+                        )}
+                    </nav>
+                    <AccountMenu />
+                </div>
             </div>
         </header>
     );

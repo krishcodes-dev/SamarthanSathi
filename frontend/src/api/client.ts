@@ -1,4 +1,4 @@
-import axios, { type AxiosError } from 'axios';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -23,6 +23,32 @@ export type Resource = Schemas['ResourceResponse'];
 export type ResourceCreate = Schemas['ResourceCreate'];
 export type ResourceUpdate = Schemas['ResourceUpdate'];
 export type Availability = Resource['availability'];
+export type User = Schemas['UserInfo'];
+export type Role = User['role'];
+export type Session = Schemas['TokenResponse'];
+
+/** An API failure: the server's message, and its HTTP status when it answered. */
+export class ApiError extends Error {
+    readonly status: number | undefined;
+    constructor(message: string, status?: number) {
+        super(message);
+        this.status = status;
+    }
+}
+
+// ===== SESSION =====
+// The access token lives only in this variable: never in localStorage, where any script on the
+// page could read it. A reload loses it, and the app gets a new one from the refresh cookie.
+let accessToken: string | null = null;
+export const setAccessToken = (token: string | null) => {
+    accessToken = token;
+};
+
+// Called on a 401: tries to refresh the session; true if there is a new token to retry with.
+let onUnauthorized: (() => Promise<boolean>) | null = null;
+export const setUnauthorizedHandler = (handler: (() => Promise<boolean>) | null) => {
+    onUnauthorized = handler;
+};
 
 // ===== AXIOS INSTANCE =====
 export const apiClient = axios.create({
@@ -35,10 +61,31 @@ export const apiClient = axios.create({
     },
 });
 
+apiClient.interceptors.request.use((config) => {
+    if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+    return config;
+});
+
+type Retryable = InternalAxiosRequestConfig & { retried?: boolean };
+
 // ===== RESPONSE INTERCEPTOR =====
 apiClient.interceptors.response.use(
     (response) => response.data, // Return only data, not full response
-    (error: AxiosError<{ detail?: string | { msg: string }[] }>) => {
+    async (error: AxiosError<{ detail?: string | { msg: string }[] }>) => {
+        // A 401 on an ordinary call: the access token expired. Refresh once and retry once; the
+        // auth routes themselves are never retried.
+        const config = error.config as Retryable | undefined;
+        if (
+            error.response?.status === 401 &&
+            config &&
+            !config.retried &&
+            !config.url?.startsWith('/auth/') &&
+            onUnauthorized
+        ) {
+            config.retried = true;
+            if (await onUnauthorized()) return apiClient(config);
+        }
+
         // ===== UNIFIED ERROR HANDLING =====
 
         if (error.response) {
@@ -53,17 +100,17 @@ apiClient.interceptors.response.use(
                     : Array.isArray(detail)
                       ? detail.map((e) => e.msg).join('; ')
                       : `Server error (${status})`;
-            return Promise.reject(new Error(message));
+            return Promise.reject(new ApiError(message, status));
         } else if (error.request) {
             // Request made but no response (network error, CORS, timeout)
             if (error.code === 'ECONNABORTED') {
-                return Promise.reject(new Error('Request timeout - server is slow'));
+                return Promise.reject(new ApiError('Request timeout - server is slow'));
             }
 
-            return Promise.reject(new Error('Cannot reach server. Is the backend running?'));
+            return Promise.reject(new ApiError('Cannot reach server. Is the backend running?'));
         } else {
             // Something else went wrong
-            return Promise.reject(new Error(error.message));
+            return Promise.reject(new ApiError(error.message));
         }
     },
 );
@@ -73,6 +120,24 @@ apiClient.interceptors.response.use(
 // second type argument), not an AxiosResponse.
 
 const api = {
+    // ----- sign-in (ADR 0027): the refresh token is an HttpOnly cookie on /auth only -----
+    login: async (email: string, password: string) => {
+        return apiClient.post<Session, Session>(
+            '/auth/login',
+            { email, password },
+            { withCredentials: true },
+        );
+    },
+    refresh: async (timeout?: number) => {
+        return apiClient.post<Session, Session>('/auth/refresh', null, {
+            withCredentials: true,
+            timeout,
+        });
+    },
+    logout: async () => {
+        return apiClient.post('/auth/logout', null, { withCredentials: true });
+    },
+
     // Get request queue
     getQueue: async (limit = 50) => {
         return apiClient.get<QueueItem[], QueueItem[]>('/requests/queue', { params: { limit } });
@@ -131,7 +196,7 @@ const api = {
         });
     },
 
-    // ----- admin: providers and resources (open to everyone until Phase 7) -----
+    // ----- admin: providers and resources (admins only; the reads take a dispatcher too) -----
     listProviders: async () => {
         return apiClient.get<Provider[], Provider[]>('/providers', { params: { limit: 500 } });
     },

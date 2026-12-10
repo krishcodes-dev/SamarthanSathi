@@ -3,7 +3,7 @@ import { Info } from 'lucide-react';
 export const DEMO_NOTICE =
     "Public demo · data resets every night · please don't enter real personal information";
 
-// Shown on every page until the demo has accounts (gameplan 5.3).
+// Shown on every page: the demo's data is public and wiped nightly (gameplan 5.3).
 export default function DemoBanner() {
     return (
         <div

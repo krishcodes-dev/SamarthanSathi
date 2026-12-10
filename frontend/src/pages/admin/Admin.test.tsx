@@ -6,7 +6,7 @@ import type { Provider, Resource } from '../../api/client';
 import { fakeApi, type Sent } from '../../test/fakeApi';
 import AdminProviders from './AdminProviders';
 import AdminResources from './AdminResources';
-import { OPEN_ADMIN_NOTE } from './AdminLayout';
+import { ADMIN_NOTE } from './AdminLayout';
 
 const SION: Provider = { id: 'p-1', name: 'Sion Hospital', created_at: '2026-12-11T10:00:00Z' };
 const resource = (overrides: Partial<Resource> = {}): Resource => ({
@@ -53,7 +53,7 @@ test('the resource list shows provider, place, stock and availability, behind th
         resource({ id: 'r-2', quantity_available: 0, availability: 'out_of_stock' }),
     ]);
     renderPage('resources');
-    expect(screen.getByRole('note')).toHaveTextContent(OPEN_ADMIN_NOTE);
+    expect(screen.getByRole('note')).toHaveTextContent(ADMIN_NOTE);
     expect(await screen.findByText('5 units')).toBeInTheDocument();
     expect(screen.getAllByText('Sion Hospital')).toHaveLength(2);
     expect(screen.getByText('Available')).toBeInTheDocument();
