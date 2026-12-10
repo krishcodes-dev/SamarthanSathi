@@ -10,8 +10,8 @@ Accurate to the current code. Later phases update this file when the contract ch
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
   A 2xx always means the action happened.
-- Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, and 10 for
-  the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+- Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
+  changes 30, and 10 for the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
@@ -25,12 +25,56 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/health/live` | `api/health.py → liveness` | — | `{status: "alive"}` | 200 | Render's health check (ADR 0022 amendment): no database call, so its probe every few seconds doesn't keep Neon awake. Not in the OpenAPI schema, not rate-limited |
 | POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
 | POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
-| GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS. `dispatched_quantity` is always 0. `extraction` and `urgency_analysis` are the stored JSON payloads (typed `object`) until Phase 6 |
-| GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend |
-| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `ResourceMatchResponse[]` | 200, 400, 404, 422 | Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips resources with no stock or marked UNAVAILABLE, and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
-| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the request's extracted quantity, else 1), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | 404: unknown request or unknown resource. 409: the resource has less stock than `quantity`. Logs a `resource_dispatched` event. Never sets RESOLVED or updates `availability_status` (Phase 6) |
+| GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
+| GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
+| GET | `/api/v1/requests/{request_id}/dispatches` | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
+| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips resources with no stock or marked UNAVAILABLE, and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
+| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, or the resource has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. Never updates `availability_status` (6.4) |
+| POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
 | POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
 | POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
+
+## Request lifecycle
+
+States: `new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`. Every change goes
+through `services/lifecycle.py → change_status`; no route sets the status itself (ADR 0025).
+
+| From | To | How | Condition |
+|---|---|---|---|
+| new | in_progress | automatic | the first dispatch |
+| in_progress | fulfilled | automatic | after a dispatch, when `fulfilled_quantity >= requested_quantity` |
+| in_progress | fulfilled | manual | only when `requested_quantity` is unknown (null) |
+| fulfilled | closed | manual | — |
+| new, in_progress | cancelled | manual | `reason` required |
+| new, in_progress | duplicate | manual | `duplicate_of` required: another existing request, not itself, and not itself a duplicate |
+| closed, cancelled, duplicate | — | — | final |
+
+A first dispatch that already meets the need moves new → in_progress → fulfilled in the same
+transaction (two audit events). Status codes for `POST /requests/{id}/status`:
+
+| Code | When | Detail |
+|---|---|---|
+| 200 | the change was made | the updated request |
+| 404 | unknown request | `Crisis request {id} not found` |
+| 409 | the pair isn't allowed, or isn't allowed by hand (`new`, `in_progress`; `fulfilled` with a known quantity) | `Can't change a request from {current} to {target}[: why]` |
+| 422 | unknown status or extra field; `cancelled` without `reason`; `duplicate` without `duplicate_of`, of itself, of an unknown request, or of a request that is itself a duplicate; `duplicate_of` with any other status | a string, or FastAPI's list for schema errors. A duplicate target: `duplicate_of: crisis request {B} is a duplicate of {C}; mark this one as a duplicate of {C}` (or `…; this request is the one it repeats` when C is the request being marked) |
+| 429 | over the limit (30 a minute) | as above |
+
+Every dispatch and every status change also writes `audit_events` rows in the same transaction
+(`dispatched`: before/after `fulfilled_quantity` and `resource_stock`, plus `dispatch_id`,
+`resource_id`, `quantity`; `status_changed`: before/after `status`, `automatic`, and `reason` or
+`duplicate_of` when given). No route reads them yet; `actor` is null until Phase 7.
+
+### Contract changes in Phase 6A
+
+| Route | Before | After |
+|---|---|---|
+| all | status `new`, `in_progress`, `dispatched`, `resolved`, `invalid` | `new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate` (migration 0004 maps dispatched → in_progress, resolved → closed, invalid → cancelled) |
+| queue | `request_status`, `dispatched_quantity` (always 0) and `location` fields; `urgency_score`, `urgency_level`, `need_type` read from the JSON; payloads typed `object` | those three fields removed; everything from columns; `requested_quantity`, `fulfilled_quantity`, `remaining_quantity` added; payloads typed `EntityExtraction` / `UrgencyAnalysis`; `urgency_score` and `urgency_level` always present |
+| matches | a bare `ResourceMatchResponse[]`, scored against the extracted quantity | `RequestMatchesResponse` (`requested_quantity`, `fulfilled_quantity`, `remaining_quantity`, `matches`), scored against the remaining need; 409 for a request that isn't open |
+| dispatch | default quantity: the extracted quantity; any status accepted | default: the remaining need; 409 unless new or in_progress; response adds `request_status` and the three quantities |
+| get request | — | adds `status_reason`, `duplicate_of` and the three quantities |
+| — | — | new: `GET /requests/{id}/dispatches`, `POST /requests/{id}/status` |
 
 400 from preview and submit means the validator rejected the text; the reasons are joined into the
 message: `{"detail": "Invalid crisis message: Potential spam content detected; ..."}`.
@@ -99,19 +143,35 @@ the flag `corrected_location_unresolved`. Every corrected extraction carries the
 
 **`RequestPreviewResponse`**: `preview_id`, `raw_text`, `extraction`, `urgency_analysis`, `flags`.
 
-**`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
-(`new`, `in_progress`, `dispatched`, `resolved`, `invalid`), `extraction`, `urgency_analysis`.
+**Quantities** (on the request, queue item, matches and dispatch responses):
+`requested_quantity` (units asked for; null when the message gives none), `fulfilled_quantity`
+(units dispatched so far), `remaining_quantity` (requested − fulfilled, never below 0; null when
+requested is null).
 
-**`CrisisRequestQueueItem`**: `id`, `raw_text`, `created_at`, `status`, `request_status` (same as
-`status`), `urgency_score`, `urgency_level`, `need_type`, `location`, `dispatched_quantity`
-(always 0), `urgency_analysis` (object), `extraction` (object).
+**`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
+(`new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`), `status_reason`,
+`duplicate_of`, the quantities, `extraction`, `urgency_analysis`.
+
+**`CrisisRequestQueueItem`**: `id`, `raw_text`, `created_at`, `status`, `urgency_score`,
+`urgency_level`, `need_type`, the quantities, `extraction` (`EntityExtraction`, for display),
+`urgency_analysis` (`UrgencyAnalysis`, for display).
+
+**`RequestMatchesResponse`**: the quantities and `matches` (`ResourceMatchResponse[]`).
+
+**`StatusChange`** (request body): `status` (RequestStatus), `reason` (optional; trimmed, 1–500
+chars; required for `cancelled`), `duplicate_of` (UUID, only with `duplicate`). Any other field
+is 422.
+
+**`DispatchLogItem`**: `dispatch_id`, `resource_id`, `resource_provider`, `quantity_dispatched`,
+`dispatched_at`, `notes`.
 
 **`ResourceMatchResponse`**: `resource_id`, `provider_name`, `resource_type`, `quantity_available`,
 `location_name`, `distance_km`, `match_score` (0–1), `is_partial_fulfillment`,
 `fulfillment_ratio` (0–1), `reasoning` (list of strings).
 
 **`DispatchResponse`**: `dispatch_id`, `request_id`, `resource_id`, `quantity_dispatched`,
-`resource_provider`, `dispatched_at`, `notes`, `message`.
+`resource_provider`, `dispatched_at`, `notes`, `message`, `request_status` (after this dispatch),
+and the request's quantities after it.
 
 **`UserFeedbackSubmit`**: `request_id` (UUID), `is_correct` (bool), `corrected_text` (optional).
 
@@ -132,7 +192,10 @@ the flag `corrected_location_unresolved`. Every corrected extraction carries the
 `frontend/src/api/client.ts` calls preview, submit (with `corrections` when the reporter fixed the
 preview), queue, matches, dispatch, `POST /feedback/user` (on a confirmed preview),
 `POST /feedback/dispatcher` and `/health` (at the server root, derived from `VITE_API_BASE_URL`).
-It never calls `GET /requests/{id}`.
+It doesn't call `GET /requests/{id}`, `/dispatches` or `/status` yet (Phase 6C). The Units field
+defaults to the matches response's `remaining_quantity`; queue cards show the status label and
+"n of m sent" when `requested_quantity` is known. A dispatch whose `request_status` is
+`fulfilled` keeps its card until the dispatcher feedback is done, then refreshes the queue.
 
 Request and response types come from the OpenAPI schema: `npm run gen:api` (or `make gen-api`)
 writes `frontend/src/api/schema.ts`, and CI fails if the committed file is stale (ADR 0016).

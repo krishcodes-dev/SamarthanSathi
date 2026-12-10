@@ -12,15 +12,26 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.rate_limit import dispatch_limit, submit_limit
+from app.core.rate_limit import dispatch_limit, status_limit, submit_limit
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     CrisisRequestCreate,
     CrisisRequestQueueItem,
     CrisisRequestResponse,
+    DispatchLogItem,
     DispatchResponse,
+    RequestMatchesResponse,
     ResourceMatchResponse,
+    StatusChange,
+)
+from app.services.lifecycle import (
+    DISPATCHABLE,
+    TransitionInvalid,
+    TransitionRefused,
+    advance_after_dispatch,
+    audit_event,
+    change_status,
 )
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_submission
@@ -82,6 +93,8 @@ async def submit_crisis_request(
         need_type=extraction.need_type,
         latitude=extraction.latitude,
         longitude=extraction.longitude,
+        # A quantity of 0 means none was found: the column only holds a real need (CHECK > 0).
+        requested_quantity=extraction.quantity if extraction.quantity else None,
         status=RequestStatus.NEW,
     )
 
@@ -110,6 +123,61 @@ async def submit_crisis_request(
     return CrisisRequestResponse.model_validate(crisis_request)
 
 
+async def get_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest:
+    """A plain read, for routes that don't change the request."""
+    crisis_request = await db.scalar(select(CrisisRequest).where(CrisisRequest.id == request_id))
+    if crisis_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+        )
+    return crisis_request
+
+
+async def lock_request(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest | None:
+    """Every change to a request starts here (ADR 0024): its row is locked until the commit.
+
+    FOR NO KEY UPDATE, not FOR UPDATE: it still blocks every other change to the row, but not the
+    foreign-key checks of rows that point at it (dispatch logs, feedback, a duplicate_of), so
+    those never wait on it. populate_existing: after waiting for the lock, use the row as the
+    other transaction left it, not a copy this session already held.
+    """
+    return await db.scalar(
+        select(CrisisRequest)
+        .where(CrisisRequest.id == request_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest:
+    crisis_request = await lock_request(db, request_id)
+    if crisis_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+        )
+    return crisis_request
+
+
+def ensure_open(crisis_request: CrisisRequest, action: str) -> None:
+    """409 unless the request is NEW or IN_PROGRESS: nothing is sent to a finished request."""
+    if crisis_request.status not in DISPATCHABLE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Request {crisis_request.id} is {crisis_request.status.value}: "
+                f"{action} needs a new or in-progress request"
+            ),
+        )
+
+
+def quantities(crisis_request: CrisisRequest) -> dict[str, int | None]:
+    return {
+        "requested_quantity": crisis_request.requested_quantity,
+        "fulfilled_quantity": crisis_request.fulfilled_quantity,
+        "remaining_quantity": crisis_request.remaining_quantity,
+    }
+
+
 @router.get(
     "/queue",
     response_model=list[CrisisRequestQueueItem],
@@ -127,8 +195,11 @@ async def get_crisis_queue(
     **Sort order:** Urgency score (descending), then created_at (ascending)
 
     **Query params:**
-    - status_filter: Optional filter by status (NEW, IN_PROGRESS, etc.)
+    - status_filter: Optional filter by status (e.g. fulfilled)
     - limit: Max results (default: 50)
+
+    Filters, sort and the quantities come from real columns only (ADR 0003); the two JSON
+    payloads are returned for display, never read.
     """
     query = select(CrisisRequest)
 
@@ -166,49 +237,64 @@ async def get_crisis_request(
 
     **Returns:** Complete crisis request with extraction and urgency data
     """
-    result = await db.execute(select(CrisisRequest).where(CrisisRequest.id == request_id))
-    crisis_request = result.scalar_one_or_none()
+    return CrisisRequestResponse.model_validate(await get_request_or_404(db, request_id))
 
-    if not crisis_request:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+
+@router.get(
+    "/{request_id}/dispatches",
+    response_model=list[DispatchLogItem],
+    summary="A request's dispatch history",
+    description="Every dispatch to this request, oldest first",
+)
+async def get_dispatch_history(
+    request_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[DispatchLogItem]:
+    await get_request_or_404(db, request_id)
+    rows = await db.execute(
+        select(DispatchLog, Resource.provider_name)
+        .join(Resource, DispatchLog.resource_id == Resource.id)
+        .where(DispatchLog.request_id == request_id)
+        .order_by(DispatchLog.dispatched_at, DispatchLog.id)
+    )
+    return [
+        DispatchLogItem(
+            dispatch_id=log.id,
+            resource_id=log.resource_id,
+            resource_provider=provider,
+            quantity_dispatched=log.dispatched_quantity,
+            dispatched_at=log.dispatched_at,
+            notes=log.notes,
         )
-
-    return CrisisRequestResponse.model_validate(crisis_request)
+        for log, provider in rows
+    ]
 
 
 @router.get(
     "/{request_id}/matches",
-    response_model=list[ResourceMatchResponse],
+    response_model=RequestMatchesResponse,
     summary="Get resource matches for a request",
-    description="Find top matching resources for a crisis request",
+    description="Find top matching resources for a request's remaining need",
 )
 async def get_resource_matches(
     request_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     top_n: int = Query(DEFAULT_TOP_N, ge=1, le=MAX_TOP_N),
-) -> list[ResourceMatchResponse]:
+) -> RequestMatchesResponse:
     """
     Get matched resources for a crisis request.
 
     **Matching algorithm:**
     - Urgency-aware distance weighting
-    - Quantity match scoring
+    - Quantity match scoring against the remaining need (requested - fulfilled)
     - Partial fulfillment detection
 
     **Query params:**
     - top_n: Number of matches to return (default: 3)
     """
-    # 1. Get crisis request
-    result = await db.execute(select(CrisisRequest).where(CrisisRequest.id == request_id))
-    crisis_request = result.scalar_one_or_none()
+    crisis_request = await get_request_or_404(db, request_id)
+    ensure_open(crisis_request, "matching")
 
-    if not crisis_request:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
-        )
-
-    # 2. Need type and coordinates come from the indexed columns (ADR 0003), not the JSON.
+    # Need type and coordinates come from the indexed columns (ADR 0003), not the JSON.
     if (
         crisis_request.need_type is None
         or crisis_request.latitude is None
@@ -219,43 +305,27 @@ async def get_resource_matches(
             detail="Request has no need type or no coordinates to match on",
         )
 
-    # 3. Resources of the requested type; a need type with no resource type has no matches.
+    # Resources of the requested type; a need type with no resource type has no matches.
     try:
         resource_type = ResourceType(crisis_request.need_type)
     except ValueError:
-        return []
+        return RequestMatchesResponse(**quantities(crisis_request), matches=[])
     resource_result = await db.execute(
         select(Resource).where(Resource.resource_type == resource_type)
     )
-    available_resources = list(resource_result.scalars().all())
 
-    # 4-5. Score and rank. The requested quantity only lives in the extraction JSON.
     matches = match_resources(
         request_lat=crisis_request.latitude,
         request_lng=crisis_request.longitude,
         need_type=crisis_request.need_type,
-        request_qty=(crisis_request.extraction or {}).get("quantity"),
+        request_qty=crisis_request.remaining_quantity,
         urgency_level=crisis_request.urgency_level,
-        available_resources=available_resources,
+        available_resources=list(resource_result.scalars().all()),
         top_n=top_n,
     )
-
-    # 6. Convert to response model
-    return [
-        ResourceMatchResponse(
-            resource_id=m["resource_id"],
-            provider_name=m["provider_name"],
-            resource_type=m["resource_type"],
-            quantity_available=m["quantity_available"],
-            location_name=m["location_name"],
-            distance_km=m["distance_km"],
-            match_score=m["match_score"],
-            is_partial_fulfillment=m["is_partial_fulfillment"],
-            fulfillment_ratio=m["fulfillment_ratio"],
-            reasoning=m["reasoning"],
-        )
-        for m in matches
-    ]
+    return RequestMatchesResponse(
+        **quantities(crisis_request), matches=[ResourceMatchResponse(**m) for m in matches]
+    )
 
 
 @router.post(
@@ -263,7 +333,7 @@ async def get_resource_matches(
     response_model=DispatchResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Dispatch a resource to a request",
-    description="Create a dispatch log and update request/resource statuses",
+    description="Send units of a resource: logs the dispatch, updates stock, fulfilled and status",
     dependencies=[Depends(dispatch_limit)],
 )
 async def dispatch_resource(
@@ -274,40 +344,30 @@ async def dispatch_resource(
     notes: str | None = None,
 ) -> DispatchResponse:
     """
-    Dispatch a resource to a crisis request.
+    Dispatch a resource to a crisis request, in one transaction.
 
-    **Process:**
-    1. Validate request and resource exist
-    2. Create dispatch log
-    3. Update request status to IN_PROGRESS/RESOLVED
-    4. Decrement resource quantity
+    **Lock order (ADR 0024):** the request row first, then the resource row, always. Two
+    dispatches can then never each hold a lock the other is waiting for.
 
     **Query params:**
-    - quantity: Amount to dispatch (defaults to request quantity or 1)
+    - quantity: Amount to dispatch (default: the remaining need, or 1 when it is unknown). It may
+      exceed the remaining need: the dispatcher may know more than the extraction.
     - notes: Optional dispatch notes
     """
-    # 1. Get crisis request
-    request_result = await db.execute(select(CrisisRequest).where(CrisisRequest.id == request_id))
-    crisis_request = request_result.scalar_one_or_none()
-
-    if not crisis_request:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
-        )
-
-    # 2. Default to the requested quantity; a missing or zero extraction means one unit.
+    # 1. Lock the request; only an open one takes dispatches.
+    crisis_request = await lock_request_or_404(db, request_id)
+    ensure_open(crisis_request, "dispatch")
     if quantity is None:
-        quantity = (crisis_request.extraction or {}).get("quantity") or 1
+        quantity = crisis_request.remaining_quantity or 1
 
-    # 3. Get resource with row-level lock to prevent race conditions
-    resource_result = await db.execute(
+    # 2. Lock the resource, only if it has the stock (D4: a waiting dispatch re-checks the
+    # predicate against the committed row, so stock never goes below zero).
+    resource = await db.scalar(
         select(Resource)
         .where(Resource.id == resource_id)
-        .where(Resource.quantity_available >= quantity)  # Pre-check quantity
-        .with_for_update()  # Lock row until transaction commits
+        .where(Resource.quantity_available >= quantity)
+        .with_for_update()
     )
-    resource = resource_result.scalar_one_or_none()
-
     if not resource:
         # The locked SELECT found nothing: either the resource doesn't exist, or it has too little
         # stock. A plain read tells them apart; it decides only the status code, never the stock.
@@ -321,7 +381,7 @@ async def dispatch_resource(
             detail=f"Resource {resource_id} has fewer than {quantity} units available",
         )
 
-    # 4. Create dispatch log
+    # 3. Both rows are locked: update them, log the dispatch, move the status, audit it all.
     dispatch_log = DispatchLog(
         id=uuid.uuid4(),
         request_id=request_id,
@@ -329,16 +389,22 @@ async def dispatch_resource(
         dispatched_quantity=quantity,
         notes=notes,
     )
-
-    # 5. Update resource quantity
+    before = {
+        "fulfilled_quantity": crisis_request.fulfilled_quantity,
+        "resource_stock": resource.quantity_available,
+    }
     resource.quantity_available -= quantity
-
-    # 6. Update request status
-    if crisis_request.status == RequestStatus.NEW:
-        crisis_request.status = RequestStatus.IN_PROGRESS
-
-    # Commit all changes
+    crisis_request.fulfilled_quantity += quantity
+    after = {
+        "fulfilled_quantity": crisis_request.fulfilled_quantity,
+        "resource_stock": resource.quantity_available,
+        "dispatch_id": str(dispatch_log.id),
+        "resource_id": str(resource_id),
+        "quantity": quantity,
+    }
     db.add(dispatch_log)
+    db.add(audit_event("dispatched", request_id, before, after))
+    db.add_all(advance_after_dispatch(crisis_request))
     await db.commit()
     await db.refresh(dispatch_log)
 
@@ -355,6 +421,7 @@ async def dispatch_resource(
     )
 
     return DispatchResponse(
+        **quantities(crisis_request),
         dispatch_id=dispatch_log.id,
         request_id=request_id,
         resource_id=resource_id,
@@ -363,4 +430,74 @@ async def dispatch_resource(
         dispatched_at=dispatch_log.dispatched_at,
         notes=notes,
         message=f"Dispatched {quantity} units from {resource.provider_name}",
+        request_status=crisis_request.status,
     )
+
+
+@router.post(
+    "/{request_id}/status",
+    response_model=CrisisRequestResponse,
+    summary="Change a request's status",
+    description=(
+        "A dispatcher's status change: fulfilled (only when no quantity is known), closed, "
+        "cancelled (with a reason) or duplicate (with duplicate_of). See docs/api.md for the table."
+    ),
+    dependencies=[Depends(status_limit)],
+)
+async def change_request_status(
+    request_id: uuid.UUID, change: StatusChange, db: AsyncSession = Depends(get_db)
+) -> CrisisRequestResponse:
+    # Marking a duplicate reads a second request, which must not change meanwhile: lock both,
+    # lower id first, so two of these on the same pair can't each hold one and wait for the
+    # other (ADR 0024).
+    target_id = change.duplicate_of
+    if change.status is not RequestStatus.DUPLICATE or target_id in (None, request_id):
+        target_id = None
+    locked: dict[uuid.UUID, CrisisRequest | None] = {}
+    for row_id in sorted({request_id, target_id} - {None}):
+        locked[row_id] = await lock_request(db, row_id)
+    crisis_request = locked[request_id]
+    if crisis_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+        )
+    try:
+        event = change_status(
+            crisis_request,
+            change.status,
+            manual=True,
+            reason=change.reason,
+            duplicate_of=change.duplicate_of,
+        )
+    except TransitionRefused as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except TransitionInvalid as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
+    if target_id is not None:
+        # Raising rolls the status change back (get_db).
+        original = locked[target_id]
+        if original is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"duplicate_of: crisis request {target_id} not found",
+            )
+        if original.status is RequestStatus.DUPLICATE:
+            # Otherwise A -> B then B -> A would leave both out of the queue. With this rule a
+            # target is never a duplicate, so no chain of duplicates can loop.
+            repeated = original.duplicate_of
+            advice = (
+                "this request is the one it repeats"
+                if repeated == request_id
+                else f"mark this one as a duplicate of {repeated}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"duplicate_of: crisis request {target_id} is a duplicate of {repeated}; "
+                    f"{advice}"
+                ),
+            )
+    db.add(event)
+    await db.commit()
+    await db.refresh(crisis_request)
+    return CrisisRequestResponse.model_validate(crisis_request)

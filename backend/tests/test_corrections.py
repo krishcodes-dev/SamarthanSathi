@@ -80,7 +80,7 @@ async def test_location_correction_is_resolved_and_matching_uses_it(client, db_s
     assert correction.corrected == {"location": "Dadar Station"}
     assert correction.original_extraction["location"] == "Bandra Station"
 
-    matches = (await client.get(f"{API}/requests/{request.id}/matches")).json()
+    matches = (await client.get(f"{API}/requests/{request.id}/matches")).json()["matches"]
     assert matches[0]["resource_id"] == near_dadar_id and matches[0]["distance_km"] < 0.1
 
 

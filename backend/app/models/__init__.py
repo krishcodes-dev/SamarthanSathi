@@ -1,5 +1,6 @@
 """Database models package."""
 
+from app.models.audit import AuditEvent
 from app.models.crisis import (
     AvailabilityStatus,
     CrisisRequest,
@@ -11,6 +12,7 @@ from app.models.crisis import (
 from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 
 __all__ = [
+    "AuditEvent",
     "CrisisRequest",
     "Resource",
     "DispatchLog",

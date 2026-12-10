@@ -1,5 +1,6 @@
 """
-Dispatch under concurrency: the `SELECT ... FOR UPDATE` lock must stop double-booking (D4).
+Dispatch under concurrency: the `SELECT ... FOR UPDATE` lock must stop double-booking (D4), and
+since Phase 6 the request is locked first, then the resource (ADR 0024).
 
 These tests can't use the rolled-back `db_session`: one connection can't race itself. Each HTTP
 request gets its own session on its own connection, so the rows are really committed, and each
@@ -18,7 +19,8 @@ from sqlalchemy.pool import NullPool
 
 from app.core.database import get_db
 from app.main import app
-from app.models.crisis import CrisisRequest, DispatchLog, Resource
+from app.models.audit import AuditEvent
+from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource
 from tests.conftest import TEST_DATABASE_URL
 from tests.factories import build_request, build_resource
 
@@ -28,6 +30,9 @@ API = "/api/v1"
 STOCK = 5  # the scenario from D4: stock 5 ...
 RACERS = 20  # ... and 20 simultaneous single-unit dispatches
 REPEATS = 5  # a lock bug can pass once by luck; five rounds make that unlikely
+# The request needs more than every racer together could send, so it stays open and only the
+# resource's stock limits them (since Phase 6 a fulfilled request refuses further dispatches).
+NEED = RACERS + 1
 
 
 @pytest.fixture
@@ -60,7 +65,7 @@ async def committed(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> AsyncIterator[tuple[uuid.UUID, uuid.UUID]]:
     """A committed request and a resource with STOCK units; both deleted afterwards."""
-    request, resource = build_request(), build_resource(quantity_available=STOCK)
+    request, resource = build_request(quantity=NEED), build_resource(quantity_available=STOCK)
     async with sessionmaker() as session:
         session.add_all([request, resource])
         await session.commit()
@@ -107,3 +112,174 @@ async def test_concurrent_dispatches_never_oversell(client, sessionmaker, commit
     codes = sorted(r.status_code for r in responses)
     assert codes == [201] * STOCK + [409] * (RACERS - STOCK)
     assert await stock_and_logs(sessionmaker, resource_id) == (0, STOCK)
+
+
+# ----- Phase 6: several rows, one lock order -----
+
+
+@pytest.fixture
+async def rows(sessionmaker: async_sessionmaker[AsyncSession]):
+    """Commit requests and resources for one test; delete them and their audit events after."""
+    made: list[CrisisRequest | Resource] = []
+
+    async def make(*objects: CrisisRequest | Resource) -> list[uuid.UUID]:
+        async with sessionmaker() as session:
+            session.add_all(objects)
+            await session.commit()
+        made.extend(objects)
+        return [o.id for o in objects]
+
+    yield make
+    request_ids = [o.id for o in made if isinstance(o, CrisisRequest)]
+    async with sessionmaker() as session:
+        await session.execute(delete(AuditEvent).where(AuditEvent.entity_id.in_(request_ids)))
+        await session.execute(delete(CrisisRequest).where(CrisisRequest.id.in_(request_ids)))
+        resource_ids = [o.id for o in made if isinstance(o, Resource)]
+        await session.execute(delete(Resource).where(Resource.id.in_(resource_ids)))
+        await session.commit()
+
+
+async def request_state(
+    sessionmaker: async_sessionmaker[AsyncSession], request_id: uuid.UUID
+) -> tuple[RequestStatus, int, int, list[tuple[str, dict]]]:
+    """Status, fulfilled, the sum of its dispatch logs, and its audit trail in write order."""
+    async with sessionmaker() as session:
+        request = await session.get(CrisisRequest, request_id)
+        logged = await session.scalar(
+            select(func.coalesce(func.sum(DispatchLog.dispatched_quantity), 0)).where(
+                DispatchLog.request_id == request_id
+            )
+        )
+        trail = await session.execute(
+            select(AuditEvent.action, AuditEvent.changes)
+            .where(AuditEvent.entity_id == request_id)
+            .order_by(AuditEvent.id)
+        )
+        return request.status, request.fulfilled_quantity, logged, [tuple(t) for t in trail]
+
+
+def became(trail: list[tuple[str, dict]], status: str) -> int:
+    return sum(
+        1 for action, c in trail if action == "status_changed" and c["after"]["status"] == status
+    )
+
+
+MANY_RESOURCES = 4  # resources dispatching to one request at once
+PER_RESOURCE = 3  # dispatches each of them sends
+UNITS = 2  # units per dispatch
+SMALL_NEED = 5  # met by the third successful dispatch (2 + 2 + 2), long before all 12 are tried
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_many_resources_fill_one_request_exactly_once(client, sessionmaker, rows, round_):
+    request_id, *resource_ids = await rows(
+        build_request(quantity=SMALL_NEED),
+        *(build_resource(quantity_available=100) for _ in range(MANY_RESOURCES)),
+    )
+    responses = await asyncio.gather(
+        *(
+            client.post(
+                f"{API}/requests/{request_id}/dispatch/{resource_id}", params={"quantity": UNITS}
+            )
+            for resource_id in resource_ids
+            for _ in range(PER_RESOURCE)
+        )
+    )
+    sent = [r for r in responses if r.status_code == 201]
+    assert sorted(r.status_code for r in responses) == [201] * 3 + [409] * (
+        MANY_RESOURCES * PER_RESOURCE - 3
+    )
+    status, fulfilled, logged, trail = await request_state(sessionmaker, request_id)
+    assert status == RequestStatus.FULFILLED
+    assert fulfilled == logged == sum(r.json()["quantity_dispatched"] for r in sent) == 6
+    assert became(trail, "fulfilled") == became(trail, "in_progress") == 1
+    assert [r.json()["request_status"] for r in sent].count("fulfilled") == 1
+
+
+DISPATCHES_VS_CANCEL = 10
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_no_dispatch_lands_after_a_cancel(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=100)
+    )
+    dispatch_url = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch_url, params={"quantity": 1}) for _ in range(DISPATCHES_VS_CANCEL)]
+    # The cancel goes in the middle of the batch, so dispatches start both before and after it.
+    calls.insert(
+        DISPATCHES_VS_CANCEL // 2,
+        client.post(
+            f"{API}/requests/{request_id}/status", json={"status": "cancelled", "reason": "race"}
+        ),
+    )
+    responses = await asyncio.gather(*calls)
+    cancel = responses.pop(DISPATCHES_VS_CANCEL // 2)
+    assert cancel.status_code == 200
+    assert {r.status_code for r in responses} <= {201, 409}
+
+    status, fulfilled, logged, trail = await request_state(sessionmaker, request_id)
+    assert status == RequestStatus.CANCELLED
+    successes = sum(r.status_code == 201 for r in responses)
+    assert fulfilled == logged == successes
+    # Audit rows are written under the request's lock, so their order is the commit order:
+    # every dispatch comes before the cancel, none after.
+    actions = [action for action, _ in trail]
+    cancelled_at = next(
+        i
+        for i, (a, c) in enumerate(trail)
+        if a == "status_changed" and c["after"]["status"] == "cancelled"
+    )
+    assert "dispatched" not in actions[cancelled_at:]
+    assert actions.count("dispatched") == successes
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_crossed_duplicates_never_both_succeed(client, sessionmaker, rows, round_):
+    a, b = await rows(build_request(), build_request())
+    responses = await asyncio.gather(
+        client.post(
+            f"{API}/requests/{a}/status", json={"status": "duplicate", "duplicate_of": str(b)}
+        ),
+        client.post(
+            f"{API}/requests/{b}/status", json={"status": "duplicate", "duplicate_of": str(a)}
+        ),
+    )
+    assert sorted(r.status_code for r in responses) == [200, 422]  # never both, never a 500
+    states = [(await request_state(sessionmaker, r))[0] for r in (a, b)]
+    assert sorted(states) == sorted([RequestStatus.DUPLICATE, RequestStatus.NEW])
+
+
+PAIR_DISPATCHES = 5  # per (request, resource) pair
+PAIR_STOCK = 8  # per resource: 2 requests x 5 dispatches = 10 tries, so 2 of them run out
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_crossed_dispatches_never_deadlock(client, sessionmaker, rows, round_):
+    r1, r2, x, y = await rows(
+        build_request(quantity=NEED),
+        build_request(quantity=NEED),
+        build_resource(quantity_available=PAIR_STOCK),
+        build_resource(quantity_available=PAIR_STOCK),
+    )
+    # Every request with every resource, interleaved, so locks are taken in every combination.
+    pairs = [(r1, x), (r2, y), (r1, y), (r2, x)] * PAIR_DISPATCHES
+    responses = await asyncio.gather(
+        *(
+            client.post(f"{API}/requests/{req}/dispatch/{res}", params={"quantity": 1})
+            for req, res in pairs
+        )
+    )
+    codes = [r.status_code for r in responses]
+    # A deadlock (40P01) would surface as a 500 from the error handler.
+    assert sorted(codes) == [201] * (2 * PAIR_STOCK) + [409] * (len(pairs) - 2 * PAIR_STOCK)
+
+    totals = {}
+    for request_id in (r1, r2):
+        _, fulfilled, logged, _ = await request_state(sessionmaker, request_id)
+        assert fulfilled == logged
+        totals[request_id] = fulfilled
+    stock_x, logs_x = await stock_and_logs(sessionmaker, x)
+    stock_y, logs_y = await stock_and_logs(sessionmaker, y)
+    assert (stock_x, stock_y) == (0, 0) and logs_x + logs_y == 2 * PAIR_STOCK
+    assert sum(totals.values()) == 2 * PAIR_STOCK

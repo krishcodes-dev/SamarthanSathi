@@ -1,0 +1,150 @@
+"""
+Request lifecycle (gameplan 6.1): the one place a request's status changes.
+
+`check_transition` holds the rules and takes plain values; `change_status` applies a checked change
+to a request and returns its audit event. Every route goes through `change_status`; none sets
+`status` itself.
+"""
+
+import enum
+import uuid
+
+from app.models.audit import AuditEvent
+from app.models.crisis import CrisisRequest, RequestStatus
+
+S = RequestStatus
+
+
+class Mode(enum.Enum):
+    AUTOMATIC = "automatic"  # only as a side effect of a dispatch
+    MANUAL = "manual"  # only through POST /requests/{id}/status
+    BOTH = "both"
+
+
+# Every allowed (from, to) pair and who may make it. Anything else is refused.
+TRANSITIONS: dict[tuple[RequestStatus, RequestStatus], Mode] = {
+    (S.NEW, S.IN_PROGRESS): Mode.AUTOMATIC,  # the first dispatch
+    # Automatic once fulfilled >= requested; by hand only when the requested quantity is unknown.
+    (S.IN_PROGRESS, S.FULFILLED): Mode.BOTH,
+    (S.FULFILLED, S.CLOSED): Mode.MANUAL,
+    (S.NEW, S.CANCELLED): Mode.MANUAL,
+    (S.IN_PROGRESS, S.CANCELLED): Mode.MANUAL,
+    (S.NEW, S.DUPLICATE): Mode.MANUAL,
+    (S.IN_PROGRESS, S.DUPLICATE): Mode.MANUAL,
+}
+
+# Dispatch and matching are allowed only while the request is still open.
+DISPATCHABLE = frozenset({S.NEW, S.IN_PROGRESS})
+
+
+class TransitionRefused(Exception):
+    """The change isn't allowed from the current state: a 409."""
+
+    def __init__(self, current: RequestStatus, target: RequestStatus, why: str = "") -> None:
+        message = f"Can't change a request from {current.value} to {target.value}"
+        super().__init__(f"{message}: {why}" if why else message)
+
+
+class TransitionInvalid(ValueError):
+    """The change is allowed but its input isn't (missing reason, bad duplicate_of): a 422."""
+
+
+def check_transition(
+    current: RequestStatus,
+    target: RequestStatus,
+    *,
+    manual: bool,
+    request_id: uuid.UUID,
+    requested_quantity: int | None,
+    fulfilled_quantity: int,
+    reason: str | None = None,
+    duplicate_of: uuid.UUID | None = None,
+) -> None:
+    """Raise TransitionRefused or TransitionInvalid unless this change is allowed."""
+    mode = TRANSITIONS.get((current, target))
+    if mode is None:
+        raise TransitionRefused(current, target)
+    if mode is Mode.AUTOMATIC and manual:
+        raise TransitionRefused(current, target, "it happens only on a dispatch")
+    if mode is Mode.MANUAL and not manual:
+        raise TransitionRefused(current, target, "only a dispatcher can make this change")
+
+    if target is S.FULFILLED:
+        if manual and requested_quantity is not None:
+            raise TransitionRefused(
+                current,
+                target,
+                f"{requested_quantity} units were requested, so it becomes fulfilled "
+                "when the dispatches cover them",
+            )
+        if not manual and (requested_quantity is None or fulfilled_quantity < requested_quantity):
+            raise TransitionRefused(current, target, "the need isn't met yet")
+
+    if target is S.CANCELLED and not reason:
+        raise TransitionInvalid("A reason is required to cancel a request")
+    if target is S.DUPLICATE:
+        if duplicate_of is None:
+            raise TransitionInvalid("duplicate_of is required to mark a request as a duplicate")
+        if duplicate_of == request_id:
+            raise TransitionInvalid("A request can't be a duplicate of itself")
+    elif duplicate_of is not None:
+        raise TransitionInvalid("duplicate_of is only allowed with status duplicate")
+
+
+def audit_event(
+    action: str, entity_id: uuid.UUID, before: dict, after: dict, entity_type: str = "request"
+) -> AuditEvent:
+    """An audit row; actor stays null until Phase 7. Callers add it in the change's transaction."""
+    return AuditEvent(
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        changes={"before": before, "after": after},
+    )
+
+
+def change_status(
+    request: CrisisRequest,
+    target: RequestStatus,
+    *,
+    manual: bool,
+    reason: str | None = None,
+    duplicate_of: uuid.UUID | None = None,
+) -> AuditEvent:
+    """Check and apply a change to a request the caller holds locked; return its audit row."""
+    check_transition(
+        request.status,
+        target,
+        manual=manual,
+        request_id=request.id,
+        requested_quantity=request.requested_quantity,
+        fulfilled_quantity=request.fulfilled_quantity,
+        reason=reason,
+        duplicate_of=duplicate_of,
+    )
+    before = {"status": request.status.value}
+    request.status = target
+    after: dict = {"status": target.value, "automatic": not manual}
+    if manual:
+        request.status_reason = reason
+        request.duplicate_of = duplicate_of
+        if reason:
+            after["reason"] = reason
+        if duplicate_of:
+            after["duplicate_of"] = str(duplicate_of)
+    return audit_event("status_changed", request.id, before, after)
+
+
+def advance_after_dispatch(request: CrisisRequest) -> list[AuditEvent]:
+    """The automatic moves after a dispatch updated fulfilled_quantity: NEW -> IN_PROGRESS, then
+    IN_PROGRESS -> FULFILLED once the need is met. Returns one audit event per move."""
+    events = []
+    if request.status is S.NEW:
+        events.append(change_status(request, S.IN_PROGRESS, manual=False))
+    if (
+        request.status is S.IN_PROGRESS
+        and request.requested_quantity is not None
+        and request.fulfilled_quantity >= request.requested_quantity
+    ):
+        events.append(change_status(request, S.FULFILLED, manual=False))
+    return events

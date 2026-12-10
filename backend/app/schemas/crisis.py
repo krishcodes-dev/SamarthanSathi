@@ -173,65 +173,51 @@ class RequestPreviewResponse(BaseModel):
     flags: list[str] = []
 
 
-class CrisisRequestResponse(BaseModel):
-    """Schema for crisis request API response."""
+class RequestQuantities(BaseModel):
+    """How much a request asked for and how much has been sent (gameplan 6.2)."""
 
     model_config = ConfigDict(from_attributes=True)
+
+    requested_quantity: int | None = Field(
+        None, description="Units asked for; null when the message gives none"
+    )
+    fulfilled_quantity: int = Field(..., description="Units dispatched so far")
+    remaining_quantity: int | None = Field(
+        None, description="requested - fulfilled, never below 0; null when requested is unknown"
+    )
+
+
+class CrisisRequestResponse(RequestQuantities):
+    """Schema for crisis request API response."""
 
     id: UUID
     raw_text: str
     created_at: datetime
     updated_at: datetime
     status: RequestStatus
+    status_reason: str | None = Field(None, description="Why a dispatcher set this status")
+    duplicate_of: UUID | None = Field(None, description="The request this one repeats")
 
     extraction: EntityExtraction | None = None
     urgency_analysis: UrgencyAnalysis | None = None
 
 
-class CrisisRequestQueueItem(BaseModel):
-    """Schema for crisis request in queue listing."""
-
-    model_config = ConfigDict(from_attributes=True)
+class CrisisRequestQueueItem(RequestQuantities):
+    """One queue row. Every field but the two explanation payloads is a real column (ADR 0003)."""
 
     id: UUID
     raw_text: str
     created_at: datetime
     status: RequestStatus
-    urgency_score: int | None = Field(None, description="Urgency score 0-100")
-    urgency_level: str | None = Field(None, description="Urgency level (U1-U5)")
-    dispatched_quantity: int = Field(..., description="Quantity dispatched")
-    request_status: RequestStatus = Field(..., description="New status of request")
+    urgency_score: int = Field(..., description="Urgency score 0-100")
+    urgency_level: str = Field(..., description="Urgency level, e.g. 'U1 - Critical'")
     need_type: str | None = Field(None, description="Type of need")
-    location: str | None = Field(None, description="Location string")
-    urgency_analysis: dict | None = Field(None, description="Full urgency analysis object")
-    extraction: dict | None = Field(None, description="Full extraction object")
-
-    @classmethod
-    def model_validate(cls, obj):
-        """Custom validation to extract nested fields."""
-        data = {
-            "id": obj.id,
-            "raw_text": obj.raw_text,
-            "created_at": obj.created_at,
-            "status": obj.status,
-            # Map alias for frontend table
-            "request_status": obj.status,
-            "dispatched_quantity": 0,  # Default to 0 for list view
-        }
-
-        # Include full urgency_analysis object for frontend reasoning panel
-        if obj.urgency_analysis:
-            data["urgency_analysis"] = obj.urgency_analysis
-            data["urgency_score"] = obj.urgency_analysis.get("score")
-            data["urgency_level"] = obj.urgency_analysis.get("level")
-
-        # Include full extraction object for frontend
-        if obj.extraction:
-            data["extraction"] = obj.extraction
-            data["need_type"] = obj.extraction.get("need_type")
-            data["location"] = obj.extraction.get("location")
-
-        return cls(**data)
+    extraction: EntityExtraction | None = Field(
+        None, description="The stored extraction, for display (place, contact, flags)"
+    )
+    urgency_analysis: UrgencyAnalysis | None = Field(
+        None, description="The stored urgency analysis, for display (reasoning)"
+    )
 
 
 class ResourceMatchResponse(BaseModel):
@@ -249,8 +235,14 @@ class ResourceMatchResponse(BaseModel):
     reasoning: list[str]
 
 
-class DispatchResponse(BaseModel):
-    """Schema for dispatch operation response."""
+class RequestMatchesResponse(RequestQuantities):
+    """Matches for a request, scored against its remaining need."""
+
+    matches: list[ResourceMatchResponse]
+
+
+class DispatchResponse(RequestQuantities):
+    """Schema for dispatch operation response. The quantities are the request's after this one."""
 
     dispatch_id: UUID
     request_id: UUID
@@ -260,6 +252,44 @@ class DispatchResponse(BaseModel):
     dispatched_at: datetime
     notes: str | None = None
     message: str
+    request_status: RequestStatus = Field(
+        ..., description="The request's status after this dispatch (fulfilled once the need is met)"
+    )
+
+
+class DispatchLogItem(BaseModel):
+    """One dispatch in a request's history."""
+
+    dispatch_id: UUID
+    resource_id: UUID
+    resource_provider: str
+    quantity_dispatched: int
+    dispatched_at: datetime
+    notes: str | None = None
+
+
+# Longest reason a dispatcher can give for a status change: a sentence or two, not a report.
+MAX_STATUS_REASON_CHARS = 500
+
+
+class StatusChange(BaseModel):
+    """A dispatcher's status change (the manual transitions in services/lifecycle.py)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: RequestStatus
+    reason: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=MAX_STATUS_REASON_CHARS
+            ),
+        ]
+        | None
+    ) = Field(None, description="Why; required to cancel")
+    duplicate_of: UUID | None = Field(
+        None, description="The request this one repeats; required with status duplicate"
+    )
 
 
 # ===== FEEDBACK SCHEMAS =====

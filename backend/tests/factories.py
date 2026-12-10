@@ -49,6 +49,8 @@ def build_request(**overrides: Any) -> CrisisRequest:
         "need_type": need_type,
         "latitude": lat,
         "longitude": lng,
+        # As submit stores it: the extraction's quantity when it is a real need, else null.
+        "requested_quantity": quantity or None,
         "status": RequestStatus.NEW,
     }
     values.update(overrides)

@@ -155,9 +155,29 @@ export interface paths {
         put?: never;
         /**
          * Dispatch a resource to a request
-         * @description Create a dispatch log and update request/resource statuses
+         * @description Send units of a resource: logs the dispatch, updates stock, fulfilled and status
          */
         post: operations["dispatch_resource_api_v1_requests__request_id__dispatch__resource_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/dispatches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A request's dispatch history
+         * @description Every dispatch to this request, oldest first
+         */
+        get: operations["get_dispatch_history_api_v1_requests__request_id__dispatches_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -173,11 +193,31 @@ export interface paths {
         };
         /**
          * Get resource matches for a request
-         * @description Find top matching resources for a crisis request
+         * @description Find top matching resources for a request's remaining need
          */
         get: operations["get_resource_matches_api_v1_requests__request_id__matches_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a request's status
+         * @description A dispatcher's status change: fulfilled (only when no quantity is known), closed, cancelled (with a reason) or duplicate (with duplicate_of). See docs/api.md for the table.
+         */
+        post: operations["change_request_status_api_v1_requests__request_id__status_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -236,7 +276,7 @@ export interface components {
         };
         /**
          * CrisisRequestQueueItem
-         * @description Schema for crisis request in queue listing.
+         * @description One queue row. Every field but the two explanation payloads is a real column (ADR 0003).
          */
         CrisisRequestQueueItem: {
             /**
@@ -244,28 +284,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** @description The stored extraction, for display (place, contact, flags) */
+            extraction?: components["schemas"]["EntityExtraction"] | null;
             /**
-             * Dispatched Quantity
-             * @description Quantity dispatched
+             * Fulfilled Quantity
+             * @description Units dispatched so far
              */
-            dispatched_quantity: number;
-            /**
-             * Extraction
-             * @description Full extraction object
-             */
-            extraction?: {
-                [key: string]: unknown;
-            } | null;
+            fulfilled_quantity: number;
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /**
-             * Location
-             * @description Location string
-             */
-            location?: string | null;
             /**
              * Need Type
              * @description Type of need
@@ -273,26 +303,29 @@ export interface components {
             need_type?: string | null;
             /** Raw Text */
             raw_text: string;
-            /** @description New status of request */
-            request_status: components["schemas"]["RequestStatus"];
-            status: components["schemas"]["RequestStatus"];
             /**
-             * Urgency Analysis
-             * @description Full urgency analysis object
+             * Remaining Quantity
+             * @description requested - fulfilled, never below 0; null when requested is unknown
              */
-            urgency_analysis?: {
-                [key: string]: unknown;
-            } | null;
+            remaining_quantity?: number | null;
+            /**
+             * Requested Quantity
+             * @description Units asked for; null when the message gives none
+             */
+            requested_quantity?: number | null;
+            status: components["schemas"]["RequestStatus"];
+            /** @description The stored urgency analysis, for display (reasoning) */
+            urgency_analysis?: components["schemas"]["UrgencyAnalysis"] | null;
             /**
              * Urgency Level
-             * @description Urgency level (U1-U5)
+             * @description Urgency level, e.g. 'U1 - Critical'
              */
-            urgency_level?: string | null;
+            urgency_level: string;
             /**
              * Urgency Score
              * @description Urgency score 0-100
              */
-            urgency_score?: number | null;
+            urgency_score: number;
         };
         /**
          * CrisisRequestResponse
@@ -304,7 +337,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Duplicate Of
+             * @description The request this one repeats
+             */
+            duplicate_of?: string | null;
             extraction?: components["schemas"]["EntityExtraction"] | null;
+            /**
+             * Fulfilled Quantity
+             * @description Units dispatched so far
+             */
+            fulfilled_quantity: number;
             /**
              * Id
              * Format: uuid
@@ -312,7 +355,22 @@ export interface components {
             id: string;
             /** Raw Text */
             raw_text: string;
+            /**
+             * Remaining Quantity
+             * @description requested - fulfilled, never below 0; null when requested is unknown
+             */
+            remaining_quantity?: number | null;
+            /**
+             * Requested Quantity
+             * @description Units asked for; null when the message gives none
+             */
+            requested_quantity?: number | null;
             status: components["schemas"]["RequestStatus"];
+            /**
+             * Status Reason
+             * @description Why a dispatcher set this status
+             */
+            status_reason?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -321,8 +379,35 @@ export interface components {
             urgency_analysis?: components["schemas"]["UrgencyAnalysis"] | null;
         };
         /**
+         * DispatchLogItem
+         * @description One dispatch in a request's history.
+         */
+        DispatchLogItem: {
+            /**
+             * Dispatch Id
+             * Format: uuid
+             */
+            dispatch_id: string;
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Notes */
+            notes?: string | null;
+            /** Quantity Dispatched */
+            quantity_dispatched: number;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+            /** Resource Provider */
+            resource_provider: string;
+        };
+        /**
          * DispatchResponse
-         * @description Schema for dispatch operation response.
+         * @description Schema for dispatch operation response. The quantities are the request's after this one.
          */
         DispatchResponse: {
             /**
@@ -335,6 +420,11 @@ export interface components {
              * Format: date-time
              */
             dispatched_at: string;
+            /**
+             * Fulfilled Quantity
+             * @description Units dispatched so far
+             */
+            fulfilled_quantity: number;
             /** Message */
             message: string;
             /** Notes */
@@ -342,10 +432,22 @@ export interface components {
             /** Quantity Dispatched */
             quantity_dispatched: number;
             /**
+             * Remaining Quantity
+             * @description requested - fulfilled, never below 0; null when requested is unknown
+             */
+            remaining_quantity?: number | null;
+            /**
              * Request Id
              * Format: uuid
              */
             request_id: string;
+            /** @description The request's status after this dispatch (fulfilled once the need is met) */
+            request_status: components["schemas"]["RequestStatus"];
+            /**
+             * Requested Quantity
+             * @description Units asked for; null when the message gives none
+             */
+            requested_quantity?: number | null;
             /**
              * Resource Id
              * Format: uuid
@@ -462,6 +564,29 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * RequestMatchesResponse
+         * @description Matches for a request, scored against its remaining need.
+         */
+        RequestMatchesResponse: {
+            /**
+             * Fulfilled Quantity
+             * @description Units dispatched so far
+             */
+            fulfilled_quantity: number;
+            /** Matches */
+            matches: components["schemas"]["ResourceMatchResponse"][];
+            /**
+             * Remaining Quantity
+             * @description requested - fulfilled, never below 0; null when requested is unknown
+             */
+            remaining_quantity?: number | null;
+            /**
+             * Requested Quantity
+             * @description Units asked for; null when the message gives none
+             */
+            requested_quantity?: number | null;
+        };
+        /**
          * RequestPreviewResponse
          * @description Schema for request preview (no persistence).
          */
@@ -480,10 +605,10 @@ export interface components {
         };
         /**
          * RequestStatus
-         * @description Status of a crisis request.
+         * @description Where a request is in its lifecycle. Moves only through services/lifecycle.py.
          * @enum {string}
          */
-        RequestStatus: "new" | "in_progress" | "dispatched" | "resolved" | "invalid";
+        RequestStatus: "new" | "in_progress" | "fulfilled" | "closed" | "cancelled" | "duplicate";
         /**
          * ResourceMatchResponse
          * @description Schema for resource match result.
@@ -522,6 +647,23 @@ export interface components {
          * @enum {string}
          */
         ResourceType: "medical" | "food" | "water" | "shelter" | "rescue" | "transport" | "blankets" | "other";
+        /**
+         * StatusChange
+         * @description A dispatcher's status change (the manual transitions in services/lifecycle.py).
+         */
+        StatusChange: {
+            /**
+             * Duplicate Of
+             * @description The request this one repeats; required with status duplicate
+             */
+            duplicate_of?: string | null;
+            /**
+             * Reason
+             * @description Why; required to cancel
+             */
+            reason?: string | null;
+            status: components["schemas"]["RequestStatus"];
+        };
         /**
          * SubmitCorrections
          * @description The fields the confirmation dialog lets the reporter correct. Each one set replaces the
@@ -876,6 +1018,37 @@ export interface operations {
             };
         };
     };
+    get_dispatch_history_api_v1_requests__request_id__dispatches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchLogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_resource_matches_api_v1_requests__request_id__matches_get: {
         parameters: {
             query?: {
@@ -895,7 +1068,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResourceMatchResponse"][];
+                    "application/json": components["schemas"]["RequestMatchesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_request_status_api_v1_requests__request_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrisisRequestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -940,5 +1148,5 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "dispatched", "resolved", "invalid"];
+export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "fulfilled", "closed", "cancelled", "duplicate"];
 export const resourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ResourceType"]> = ["medical", "food", "water", "shelter", "rescue", "transport", "blankets", "other"];
