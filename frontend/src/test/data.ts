@@ -1,21 +1,62 @@
-import type { QueueItem, ResourceMatch } from '../api/client';
+import type {
+    DispatchResult,
+    QueueItem,
+    RequestMatches,
+    RequestStatus,
+    ResourceMatch,
+} from '../api/client';
 
 export const REQUEST_ID = '11111111-1111-1111-1111-111111111111';
 export const RESOURCE_ID = '22222222-2222-2222-2222-222222222222';
 
-export function queueItem(extraction: Record<string, unknown> = {}): QueueItem {
+// The extraction's quantity becomes the requested quantity, as submit stores it.
+export function queueItem(
+    extraction: Record<string, unknown> = {},
+    overrides: Partial<QueueItem> = {},
+): QueueItem {
+    const requested = (extraction.quantity as number | null | undefined) ?? null;
     return {
         id: REQUEST_ID,
         raw_text: 'Medical emergency at Bandra Station',
         created_at: '2026-12-09T10:00:00Z',
         status: 'new',
-        request_status: 'new',
-        dispatched_quantity: 0,
+        requested_quantity: requested,
+        fulfilled_quantity: 0,
+        remaining_quantity: requested,
         urgency_score: 90,
         urgency_level: 'U1 - Critical',
         need_type: 'medical',
         extraction: { need_type: 'medical', location: 'Bandra Station', ...extraction },
         urgency_analysis: { score: 90, level: 'U1 - Critical', reasoning: [], confidence: 1 },
+        ...overrides,
+    };
+}
+
+// The matches response: the request's quantities and its matches.
+export function matches(found: ResourceMatch[], remaining: number | null = null): RequestMatches {
+    return {
+        requested_quantity: remaining,
+        fulfilled_quantity: 0,
+        remaining_quantity: remaining,
+        matches: found,
+    };
+}
+
+// A dispatch response; the request is fulfilled when `status` says so.
+export function dispatched(
+    quantity: number,
+    status: RequestStatus = 'in_progress',
+): DispatchResult {
+    return {
+        dispatch_id: '33333333-3333-3333-3333-333333333333',
+        request_id: REQUEST_ID,
+        resource_id: RESOURCE_ID,
+        quantity_dispatched: quantity,
+        resource_provider: 'Lilavati Hospital',
+        dispatched_at: '2026-12-09T10:01:00Z',
+        message: `Dispatched ${quantity} units from Lilavati Hospital`,
+        request_status: status,
+        fulfilled_quantity: quantity,
     };
 }
 

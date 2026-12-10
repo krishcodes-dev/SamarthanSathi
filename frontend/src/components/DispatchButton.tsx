@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Ambulance, Loader2 } from 'lucide-react';
-import api from '../api/client';
+import api, { type DispatchResult } from '../api/client';
 
 export default function DispatchButton({
     requestId,
@@ -13,13 +13,20 @@ export default function DispatchButton({
     resourceId: string;
     suggestedQuantity?: number;
     maxQuantity: number;
-    onSuccess?: () => void;
+    onSuccess?: (result: DispatchResult) => void;
 }) {
-    // The request's quantity, or 1 if it has none, but never more than the resource has.
-    const [quantity, setQuantity] = useState(Math.min(suggestedQuantity || 1, maxQuantity));
+    const [quantity, setQuantity] = useState(1);
     const [showConfirm, setShowConfirm] = useState(false);
     const [isDispatching, setIsDispatching] = useState(false);
     const [dispatchError, setDispatchError] = useState<string | null>(null);
+
+    // The request's remaining need, or 1 if it is unknown, but never more than the resource has.
+    // Set each time the form opens: this card stays mounted while a dispatch from another card
+    // changes the remaining need.
+    const open = () => {
+        setQuantity(Math.min(suggestedQuantity || 1, maxQuantity));
+        setShowConfirm(true);
+    };
 
     const handleDispatch = async () => {
         if (!requestId || !resourceId) {
@@ -31,9 +38,9 @@ export default function DispatchButton({
         setDispatchError(null);
 
         try {
-            await api.dispatchResource(requestId, resourceId, quantity);
+            const result = await api.dispatchResource(requestId, resourceId, quantity);
             setShowConfirm(false);
-            if (onSuccess) onSuccess();
+            if (onSuccess) onSuccess(result);
         } catch (err) {
             setDispatchError((err as Error).message || 'Dispatch failed');
         } finally {
@@ -91,7 +98,7 @@ export default function DispatchButton({
 
     return (
         <div>
-            <button onClick={() => setShowConfirm(true)} className="btn-secondary w-full">
+            <button onClick={open} className="btn-secondary w-full">
                 <Ambulance size={16} aria-hidden="true" />
                 Dispatch Resource
             </button>

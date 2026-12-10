@@ -8,6 +8,8 @@ export type PreviewResponse = Schemas['RequestPreviewResponse'];
 export type EntityExtraction = Schemas['EntityExtraction'];
 export type UrgencyAnalysis = Schemas['UrgencyAnalysis'];
 export type ResourceMatch = Schemas['ResourceMatchResponse'];
+export type RequestMatches = Schemas['RequestMatchesResponse'];
+export type RequestStatus = Schemas['RequestStatus'];
 export type DispatchResult = Schemas['DispatchResponse'];
 export type UserFeedback = Schemas['UserFeedbackSubmit'];
 export type DispatcherFeedback = Schemas['DispatcherFeedbackSubmit'];
@@ -81,9 +83,9 @@ const api = {
         return apiClient.post<PreviewResponse, PreviewResponse>('/requests/preview', { raw_text });
     },
 
-    // Get resource matches for a request
+    // Matches for a request's remaining need, with its requested, fulfilled and remaining units
     getResourceMatches: async (requestId: string) => {
-        return apiClient.get<ResourceMatch[], ResourceMatch[]>(`/requests/${requestId}/matches`);
+        return apiClient.get<RequestMatches, RequestMatches>(`/requests/${requestId}/matches`);
     },
 
     // Dispatch resource

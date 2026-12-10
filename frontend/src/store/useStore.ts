@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import api, { type QueueItem, type ResourceMatch } from '../api/client';
+import api, { type QueueItem, type RequestMatches } from '../api/client';
 import { playAlertSound } from '../utils/SoundManager';
 
 type NotificationType = 'success' | 'error' | 'info';
@@ -23,7 +23,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type State = {
     requests: QueueItem[];
-    resourceMatches: ByRequest<ResourceMatch[]>;
+    resourceMatches: ByRequest<RequestMatches>;
     loading: { queue: boolean; matches: ByRequest<boolean> };
     error: { queue: string | null; matches: ByRequest<string | null> };
     notifications: Notification[];
@@ -40,7 +40,7 @@ const errorMessage = (err: unknown): string => (err as Error).message;
 const useStore = create<State>((set, get) => ({
     // ===== STATE =====
     requests: [],
-    resourceMatches: {}, // { requestId: [match1, match2, ...] }
+    resourceMatches: {}, // { requestId: { matches, requested/fulfilled/remaining_quantity } }
 
     loading: {
         queue: false,

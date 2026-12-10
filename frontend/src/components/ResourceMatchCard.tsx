@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import DispatchButton from './DispatchButton';
 import { CheckCircle, MapPin, Package } from 'lucide-react';
-import type { ResourceMatch } from '../api/client';
+import type { DispatchResult, ResourceMatch } from '../api/client';
 
 export default function ResourceMatchCard({
     match,
     requestId,
-    requestedQuantity,
+    remainingQuantity,
     onDispatch,
 }: {
     match: ResourceMatch;
     requestId: string;
-    requestedQuantity?: number | null;
-    onDispatch?: () => void;
+    remainingQuantity?: number | null;
+    onDispatch?: (result: DispatchResult) => void;
 }) {
     const { provider_name, resource_type, quantity_available, match_score, distance_km } = match;
     const [dispatched, setDispatched] = useState(false);
@@ -60,11 +60,11 @@ export default function ResourceMatchCard({
                     <DispatchButton
                         requestId={requestId}
                         resourceId={match.resource_id}
-                        suggestedQuantity={requestedQuantity ?? undefined}
+                        suggestedQuantity={remainingQuantity ?? undefined}
                         maxQuantity={quantity_available}
-                        onSuccess={() => {
+                        onSuccess={(result) => {
                             setDispatched(true);
-                            onDispatch?.();
+                            onDispatch?.(result);
                         }}
                     />
                 )}

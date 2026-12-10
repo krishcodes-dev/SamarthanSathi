@@ -7,8 +7,9 @@ import ResourceMatchCard from './ResourceMatchCard';
 import DispatchFeedback from './DispatchFeedback';
 import LoadingSpinner from './LoadingSpinner';
 import useStore from '../store/useStore';
-import type { EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
+import type { DispatchResult, EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
 import { urgencyStyle } from '../utils/urgency';
+import { statusStyle } from '../utils/status';
 import { timeAgo } from '../utils/time';
 import { ChevronDown, ChevronUp, Search, MapPin, Phone, AlertTriangle } from 'lucide-react';
 
@@ -21,16 +22,33 @@ export default function RequestCard({ request }: { request: QueueItem }) {
     const [showDetails, setShowDetails] = useState(false);
     // Lives here, not in the match card: the refetch after a dispatch can drop that card.
     const [showFeedback, setShowFeedback] = useState(false);
+    // The dispatch that met the need. The request then leaves the queue, so the queue is
+    // refreshed only once the feedback form is done, or the form would vanish with this card.
+    const [fulfilledBy, setFulfilledBy] = useState<DispatchResult | null>(null);
 
     const { fetchMatches, fetchQueue, resourceMatches, loading, error } = useStore();
-    const matches = resourceMatches[request.id] || [];
+    const matchData = resourceMatches[request.id];
+    const matches = matchData?.matches ?? [];
     const isLoadingMatches = loading.matches[request.id];
     const matchError = error.matches[request.id];
 
-    // Boundary until Phase 6: the queue item types these as dict; they hold the stored
-    // EntityExtraction and UrgencyAnalysis payloads.
-    const extraction = (request.extraction || {}) as Partial<EntityExtraction>;
-    const urgency = (request.urgency_analysis || {}) as Partial<UrgencyAnalysis>;
+    // Display only: what the extraction and the scorer explained. Filters, the need and the
+    // quantities come from the request's own columns.
+    const extraction: Partial<EntityExtraction> = request.extraction ?? {};
+    const urgency: Partial<UrgencyAnalysis> = request.urgency_analysis ?? {};
+    const status = statusStyle(fulfilledBy ? 'fulfilled' : request.status);
+    const sent = fulfilledBy?.fulfilled_quantity ?? request.fulfilled_quantity;
+
+    const handleDispatch = (result: DispatchResult) => {
+        setShowFeedback(true);
+        if (result.request_status === 'fulfilled') {
+            setFulfilledBy(result);
+            return;
+        }
+        // Stock and the remaining need changed: refresh both.
+        fetchQueue();
+        fetchMatches(request.id);
+    };
 
     const handleFindResources = () => {
         if (!showMatches) {
@@ -43,10 +61,10 @@ export default function RequestCard({ request }: { request: QueueItem }) {
         }
     };
 
-    const level = urgencyStyle(urgency.level);
+    const level = urgencyStyle(request.urgency_level);
     const titleId = `request-${request.id}`;
-    const need = extraction.need_type
-        ? extraction.need_type[0].toUpperCase() + extraction.need_type.slice(1)
+    const need = request.need_type
+        ? request.need_type[0].toUpperCase() + request.need_type.slice(1)
         : 'Need not identified';
 
     return (
@@ -54,10 +72,13 @@ export default function RequestCard({ request }: { request: QueueItem }) {
             {/* What matters first: how urgent, what, where, how long it has waited */}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                    <UrgencyBadge level={urgency.level} />
-                    <span className="chip bg-gray-100 capitalize text-gray-700">
-                        {request.status.replace('_', ' ')}
-                    </span>
+                    <UrgencyBadge level={request.urgency_level} />
+                    <span className={`chip ${status.chip}`}>{status.label}</span>
+                    {request.requested_quantity != null && (
+                        <span className="chip bg-gray-100 text-gray-700">
+                            {sent} of {request.requested_quantity} sent
+                        </span>
+                    )}
                 </div>
                 <time
                     dateTime={request.created_at}
@@ -70,7 +91,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
 
             <h3 id={titleId} className="mt-3 text-base font-semibold text-gray-900">
                 {need}
-                {extraction.quantity ? ` · ${extraction.quantity} needed` : ''}
+                {request.requested_quantity ? ` · ${request.requested_quantity} needed` : ''}
             </h3>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
                 <span className="flex items-center gap-1">
@@ -113,17 +134,17 @@ export default function RequestCard({ request }: { request: QueueItem }) {
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
                 <button
                     onClick={handleFindResources}
-                    disabled={!extraction.need_type}
+                    disabled={!request.need_type}
                     aria-expanded={showMatches}
                     className="btn-primary"
                     title={
-                        extraction.need_type
+                        request.need_type
                             ? undefined
                             : 'Cannot find resources: the need type was not identified'
                     }
                 >
                     <Search size={16} aria-hidden="true" />
-                    {extraction.need_type ? 'Find Resources' : 'Unknown Need'}
+                    {request.need_type ? 'Find Resources' : 'Unknown Need'}
                 </button>
                 <button
                     onClick={() => setShowReasoning(!showReasoning)}
@@ -159,9 +180,21 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                 <section className="mt-4 border-t border-gray-100 pt-4">
                     <h4 className="mb-3 text-sm font-semibold text-gray-900">Nearby resources</h4>
 
-                    {isLoadingMatches && <LoadingSpinner size="sm" text="Finding resources…" />}
+                    {fulfilledBy && (
+                        <p
+                            role="status"
+                            className="notice border-green-200 bg-green-50 text-green-800"
+                        >
+                            Need met: this request is now fulfilled and leaves the queue after your
+                            feedback.
+                        </p>
+                    )}
 
-                    {matchError && (
+                    {!fulfilledBy && isLoadingMatches && (
+                        <LoadingSpinner size="sm" text="Finding resources…" />
+                    )}
+
+                    {!fulfilledBy && matchError && (
                         <div role="alert" className="notice border-red-200 bg-red-50 text-red-700">
                             <span className="flex-1">Couldn't load resources: {matchError}</span>
                             <button
@@ -173,26 +206,21 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                         </div>
                     )}
 
-                    {!isLoadingMatches && !matchError && matches.length === 0 && (
+                    {!fulfilledBy && !isLoadingMatches && !matchError && matches.length === 0 && (
                         <p className="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-600">
                             No matching resources found nearby.
                         </p>
                     )}
 
-                    {matches.length > 0 && (
+                    {!fulfilledBy && matches.length > 0 && (
                         <div className="space-y-3">
                             {matches.map((match) => (
                                 <ResourceMatchCard
                                     key={match.resource_id}
                                     match={match}
                                     requestId={request.id}
-                                    requestedQuantity={extraction.quantity}
-                                    onDispatch={() => {
-                                        setShowFeedback(true);
-                                        // Stock and status changed: refresh both.
-                                        fetchQueue();
-                                        fetchMatches(request.id);
-                                    }}
+                                    remainingQuantity={matchData?.remaining_quantity}
+                                    onDispatch={handleDispatch}
                                 />
                             ))}
                         </div>
@@ -201,7 +229,10 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     {showFeedback && (
                         <DispatchFeedback
                             requestId={request.id}
-                            onComplete={() => setShowFeedback(false)}
+                            onComplete={() => {
+                                setShowFeedback(false);
+                                if (fulfilledBy) fetchQueue();
+                            }}
                         />
                     )}
                 </section>
