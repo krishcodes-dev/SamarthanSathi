@@ -84,9 +84,10 @@ does nothing.
 Later pushes to `main` deploy by themselves once CI is green. On each start, the container brings
 the database schema up to date before it serves anything (ADR 0022).
 
-**From the real deploy: the Blueprint is on Manual sync.** Code changes deploy after CI passes, but
-a change to `render.yaml` itself (an environment value, the domain, the plan) does nothing until
-you open Render → **Blueprints** → the Blueprint → **Manual sync**, and apply it.
+**From the real deploy: the Blueprint auto-syncs** (Blueprint → **Settings** → **Auto Sync: Yes**,
+Render's default). A change to `render.yaml` on `main` (an environment value, the health check
+path, the domain) applies by itself. **Manual sync** on the Blueprint page is a button that forces a
+sync now; it isn't needed.
 
 To change the database URL later: Render → the service → **Environment** → edit `DATABASE_URL` →
 **Save, rebuild and deploy**.
@@ -230,9 +231,21 @@ wakes in under a second. Before a demo or an interview, open `/health` a minute 
 **Never add an uptime pinger** (UptimeRobot, a cron job hitting `/health`, anything else that
 keeps the API awake). Every minute the API is awake, Neon's database is awake too. Neon Free gives
 100 CU-hours a month, about 400 hours at 0.25 CU, and a month is about 730 hours: an API kept awake
-all month runs them out, and then **Neon suspends the database until the next month**. Render's own
-health checks only run while the API is awake anyway (it sleeps 15 minutes after the last visitor),
-so they don't keep it up and are fine.
+all month runs them out, and then **Neon suspends the database until the next month**. Render's own health check runs every few seconds while the API is up, so it calls
+`/health/live`, which answers without touching the database; `/health` (with its `SELECT 1`) is for
+people, the dashboard and `scripts/smoke.sh`. Pointing Render's check at `/health` would keep Neon
+awake for as long as the API is.
+
+**How to tell whether something keeps the API awake:**
+
+- **Neon** → the project → **Usage** (or **Billing**): compute hours used this month. A demo that
+  only wakes for visitors uses a few hours a week; a figure that climbs by about 24 hours a day
+  means something keeps it running.
+- **Render** → the service → **Logs**: the API writes one line per request (method, path, status).
+  Lines for `GET /health/live` every few seconds are Render's own check and are expected while the
+  API is up. The same other request repeating on a schedule (every 5 or 10 minutes, say), around the
+  clock, is a pinger or a forgotten tab: find its source and stop it. If the logs show nothing for
+  15 minutes, the API should go to sleep.
 
 ## 10. Required: check the rate limits after the first deploy
 
@@ -263,3 +276,8 @@ is `[client-sent…, client, Cloudflare edge, Render load balancer]`, so `render
 (ADR 0023 has the evidence). After that change the check gave `30 200`, `1 429`, and both follow-up
 requests were refused. If it ever goes back to all 200s, or mixed 200s and 429s after the 31st,
 Render's proxy chain has changed: measure it again before changing the number.
+
+**Re-run this check whenever Render changes its proxy setup** (a new load balancer, a CDN added or
+removed in front of `onrender.com`). The hop count must match the real chain: if the chain gains a
+hop, 3 points at a proxy's address and visitors share buckets; if it loses one, 3 points at an
+entry the client wrote, so a forged `X-Forwarded-For` buys a fresh allowance.
