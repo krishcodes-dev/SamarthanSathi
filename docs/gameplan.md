@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.10 · 2026-12-10 (after the Phase 5B review)
+> Version 1.11 · 2026-12-10 (after the Phase 6A review)
 
 ---
 
@@ -30,7 +30,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 | D1 | **PostgreSQL only.** Native `UUID` and `JSONB`, with no SQLite-compatible types. Local dev uses Homebrew Postgres; CI uses a Postgres service container. | The "portable" types directly caused 2 of the 5 Postgres-specific blockers (the FK type mismatch and the `GUID` multi-row insert failure), and storing urgency inside JSON pushed the queue sort into a SQLite-only function. The dispatch lock only works on Postgres. |
 | D2 | **Schema changes only through Alembic migrations.** No `create_all` at startup. | Makes the schema reproducible. The current `.gitignore` even hides migrations. |
 | D3 | **Anything we filter or sort on is a real indexed column** (`urgency_score`, `urgency_level`, `need_type`, `latitude`, `longitude`), not a key inside JSON. JSON stays only for explanation payloads. | The queue sort currently depends on a SQLite-only function. |
-| D4 | **Dispatch concurrency: keep pessimistic row locks** (`SELECT … FOR UPDATE` with the quantity predicate). Revisit in Phase 6, when dispatch also updates the request. | Proven correct on Postgres: with stock 5 and 20 concurrent requests, exactly 5 succeeded. The alternative (atomic `UPDATE … RETURNING`) is recorded in the ADR. |
+| D4 | **Dispatch concurrency: keep pessimistic row locks** (`SELECT … FOR UPDATE` with the quantity predicate). Revisited in Phase 6A (ADR 0024), now that dispatch also updates the request: request rows are locked first, then the resource, on every path. | Proven correct on Postgres: with stock 5 and 20 concurrent requests, exactly 5 succeeded. The alternative (atomic `UPDATE … RETURNING`) is recorded in the ADR. |
 | D5 | **NLP is test-set-driven.** Build a labelled set first, measure, then fix the rules. ML or an LLM only if the numbers justify it; decided after Phase 4. | Without measurement every fix is guesswork. It also gives honest resume numbers. |
 | D6 | **Scope is the full product** in section 1. Anything that costs money is flagged and has a free path (section 4). | Krish's call. |
 | D7 | **Intake channels:** public web page, Telegram (free) and WhatsApp Cloud API on Meta's free test number. **SMS is dropped.** | An individual can't do two-way SMS with Indian numbers (section 4). |
@@ -195,6 +195,8 @@ Run as sessions: **5A** builds the image, the deploy config and demo safety, wit
 **Exit:** the live link works from a cold start, and every README link is checked.
 
 ### Phase 6 — Request lifecycle and resources (7–9 h)
+
+Run as sessions: **6A** the request lifecycle, several dispatches per request, the lock order and the audit table (6.1–6.3, and 6.5 for dispatches and status changes). **6B** providers, resource management, the dispatcher's quantity correction and audit for resource edits (6.4 and the rest of 6.5). **6C** the screens (6.6).
 
 | Step | What |
 |---|---|
@@ -387,6 +389,22 @@ flowchart LR
 | 2026-12-10 | README GIF at 640 px (418 KB), under the repo's 500 KB large-file hook | The hook stays as it is |
 | 2026-12-10 | Phase 5 exit: the 14 README links pass; the cold-start check is still open, because the API was never found asleep (four tries, up to 46 idle minutes) | Krish finds what keeps it awake (Render logs, Neon usage) and watches one real cold start |
 | 2026-12-10 | After v1 the build pauses for interview preparation; Phase 6 starts when Krish resumes it | The job search comes first (D10) |
+| 2026-12-10 | Repository made public after a full-history secret scan (gitleaks over every ref: only detect-secrets fingerprints, no real secrets) | Recruiters can read the code; public repos get free Actions minutes |
+| 2026-12-10 | deploy.md §10 finished: a phone on mobile data kept its own allowance while the laptop's was used up | One bucket per visitor, confirmed from two networks |
+| 2026-12-10 | Build resumed alongside Krish's DSA preparation; learning the codebase comes after DSA. Reviews skip the lessons, and each report's explain-back questions stay as the study list | Krish's call |
+| 2026-12-10 | Phase 6 split into 6A (lifecycle, dispatch, locks, audit), 6B (providers, resources, quantity correction, resource audit) and 6C (screens) | Smaller reviews |
+| 2026-12-10 | Phase 6A reviewed and approved, with fixups before merge | Gameplan v1.11 |
+| 2026-12-10 | Request states: new, in_progress, fulfilled, closed, cancelled, duplicate. Migration 0004 maps dispatched → in_progress, resolved → closed, invalid → cancelled; its downgrade is lossy | PostgreSQL can't drop enum values, so 0004 swaps in a new type and rebuilds the partial queue index |
+| 2026-12-10 | Every status change goes through `services/lifecycle.py`; a manual `fulfilled` is allowed only when the requested quantity is unknown | One table of allowed transitions, tested pair by pair (ADR 0025) |
+| 2026-12-10 | `requested_quantity` and `fulfilled_quantity` are columns; fulfilled is updated under the request's lock and always equals the sum of its dispatch logs (tested) | The queue and matches show the remaining need without reading JSON |
+| 2026-12-10 | The queue reads only real columns; the JSON payloads stay in the response for display (place name, contact, flags, reasoning) | Resolves the Phase 3 deferral |
+| 2026-12-10 | A dispatch defaults to the remaining need (or 1 when it's unknown), may exceed it, and is refused unless the request is new or in_progress | The dispatcher may know more than the extraction |
+| 2026-12-10 | Lock order: request rows first (`FOR NO KEY UPDATE`, in id order when there are two), then the resource (`FOR UPDATE`) | One order on every path rules out deadlocks; NO KEY UPDATE doesn't block foreign-key checks (ADR 0024) |
+| 2026-12-10 | A duplicate must point at a request that isn't itself a duplicate, checked with both rows locked | Otherwise A → B and B → A can both succeed, and both messages drop out of the queue |
+| 2026-12-10 | `audit_events`: written in the same transaction as each dispatch and status change, with a bigint identity id and never the message text | An event exists exactly when its change does; the id keeps events in order |
+| 2026-12-10 | A dispatcher can correct an open request's requested quantity (audited); setting it at or below what has been sent fulfils the request. Built in 6B | The extracted quantity can be wrong, and one correction covers both too high and too low |
+| 2026-12-10 | Requests already in_progress whose dispatches cover their need stay in_progress after 0004 | Demo data; the nightly reset clears it |
+| 2026-12-10 | Status buttons, the request detail and the fulfilled card's Find Resources toggle wait for 6C; until then the status action is API-only | 6C redesigns those screens |
 
 ---
 
