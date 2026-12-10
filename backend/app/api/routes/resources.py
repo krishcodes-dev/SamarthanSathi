@@ -20,6 +20,11 @@ from app.services.lifecycle import audit_event
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
+# A screenful for the admin lists: the demo holds 33 resources and a day's rate-limited creates.
+DEFAULT_LIST_LIMIT = 100
+# Caps the rows and JSON one call returns, since public creates aren't capped until the reset.
+MAX_LIST_LIMIT = 500
+
 # The fields a create or edit can set, as the audit records them.
 DESCRIPTIVE = ("provider_id", "location_name", "latitude", "longitude")
 
@@ -71,6 +76,7 @@ async def list_resources(
     db: AsyncSession = Depends(get_db),
     resource_type: ResourceType | None = None,
     include_archived: bool = Query(False, description="Also list archived resources"),
+    limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
 ) -> list[Resource]:
     query = select(Resource).order_by(
         Resource.resource_type, func.lower(Resource.location_name), Resource.id
@@ -79,7 +85,7 @@ async def list_resources(
         query = query.where(Resource.resource_type == resource_type)
     if not include_archived:
         query = query.where(Resource.archived_at.is_(None))
-    return list(await db.scalars(query))
+    return list(await db.scalars(query.limit(limit)))
 
 
 @router.get("/{resource_id}", response_model=ResourceResponse, summary="Get a resource")

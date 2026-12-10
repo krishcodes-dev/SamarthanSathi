@@ -273,6 +273,18 @@ class DispatchLogItem(BaseModel):
     notes: str | None = None
 
 
+class AuditEventItem(BaseModel):
+    """One entry in a request's timeline: what changed, before and after."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    occurred_at: datetime
+    actor: str | None = Field(None, description="Who did it; null until Phase 7 adds users")
+    action: str = Field(..., description="dispatched, status_changed or quantity_corrected")
+    changes: dict[str, Any] = Field(..., description="{before: {...}, after: {...}}")
+
+
 # Longest reason a dispatcher can give for a status change: a sentence or two, not a report.
 MAX_STATUS_REASON_CHARS = 500
 

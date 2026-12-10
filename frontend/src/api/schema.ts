@@ -219,6 +219,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests/{request_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A request's audit events
+         * @description Dispatches, status changes and quantity corrections, newest first
+         */
+        get: operations["get_request_events_api_v1_requests__request_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/{request_id}/matches": {
         parameters: {
             query?: never;
@@ -390,6 +410,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AuditEventItem
+         * @description One entry in a request's timeline: what changed, before and after.
+         */
+        AuditEventItem: {
+            /**
+             * Action
+             * @description dispatched, status_changed or quantity_corrected
+             */
+            action: string;
+            /**
+             * Actor
+             * @description Who did it; null until Phase 7 adds users
+             */
+            actor?: string | null;
+            /**
+             * Changes
+             * @description {before: {...}, after: {...}}
+             */
+            changes: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
         /**
          * Availability
          * @description Whether a resource can be dispatched. Derived from archived_at and stock, never stored.
@@ -1130,7 +1180,9 @@ export interface operations {
     };
     list_providers_api_v1_providers_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1144,6 +1196,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1411,6 +1472,39 @@ export interface operations {
             };
         };
     };
+    get_request_events_api_v1_requests__request_id__events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_resource_matches_api_v1_requests__request_id__matches_get: {
         parameters: {
             query?: {
@@ -1520,6 +1614,7 @@ export interface operations {
                 resource_type?: components["schemas"]["ResourceType"] | null;
                 /** @description Also list archived resources */
                 include_archived?: boolean;
+                limit?: number;
             };
             header?: never;
             path?: never;

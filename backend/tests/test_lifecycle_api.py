@@ -428,3 +428,45 @@ async def test_corrections_are_rate_limited(client, db_session):
         for _ in range(QUANTITY_PER_MINUTE + 1)
     ]
     assert codes == [200] * QUANTITY_PER_MINUTE + [429]
+
+
+# ----- the timeline (6C) -----
+
+
+async def test_events_are_newest_first_and_bounded(client, db_session):
+    request_id = (await create_request(db_session, quantity=4)).id
+    resource_id = (await create_resource(db_session)).id
+    await dispatch(client, request_id, resource_id, 1)
+    await correct(client, request_id, requested_quantity=1, reason="only one needed")
+    await set_status(client, request_id, status="closed")
+
+    events = (await client.get(f"{API}/requests/{request_id}/events")).json()
+    assert [(e["action"], e["changes"]["after"].get("status")) for e in events] == [
+        ("status_changed", "closed"),
+        ("status_changed", "fulfilled"),
+        ("quantity_corrected", None),
+        ("status_changed", "in_progress"),
+        ("dispatched", None),
+    ]
+    assert [e["id"] for e in events] == sorted((e["id"] for e in events), reverse=True)
+    assert events[2]["changes"] == {
+        "before": {"requested_quantity": 4},
+        "after": {"requested_quantity": 1, "reason": "only one needed"},
+    }
+    assert events[0]["actor"] is None and events[0]["occurred_at"]
+
+    newest = (await client.get(f"{API}/requests/{request_id}/events", params={"limit": 2})).json()
+    assert newest == events[:2]
+    for bad in (0, 501):
+        response = await client.get(f"{API}/requests/{request_id}/events", params={"limit": bad})
+        assert response.status_code == 422
+
+
+async def test_events_only_show_that_request(client, db_session):
+    a_id, b_id = (await create_request(db_session)).id, (await create_request(db_session)).id
+    await correct(client, a_id, requested_quantity=7)
+    assert (await client.get(f"{API}/requests/{b_id}/events")).json() == []
+
+
+async def test_events_of_an_unknown_request_are_404(client):
+    assert (await client.get(f"{API}/requests/{uuid.uuid4()}/events")).status_code == 404

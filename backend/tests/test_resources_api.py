@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.rate_limit import ADMIN_PER_MINUTE, STOCK_PER_MINUTE
 from app.models.audit import AuditEvent
 from app.models.crisis import DispatchLog, Resource
@@ -374,3 +375,23 @@ async def test_stock_changes_are_rate_limited(client):
         for _ in range(STOCK_PER_MINUTE + 1)
     ]
     assert codes == [200] * STOCK_PER_MINUTE + [429]
+
+
+# ----- bounded lists (6C) -----
+
+
+@pytest.mark.parametrize("path", ["resources", "providers"])
+async def test_lists_take_a_bounded_limit_in_a_stable_order(client, path):
+    for i in range(3):
+        await new_resource(client, location_name=f"Spot {i}")
+    full = (await client.get(f"{API}/{path}", params={"limit": MAX_LIST_LIMIT})).json()
+    two = (await client.get(f"{API}/{path}", params={"limit": 2})).json()
+    assert two == full[:2]  # the same order, cut at the limit
+    assert (await client.get(f"{API}/{path}")).json() == full[:DEFAULT_LIST_LIMIT]
+    for bad in (0, MAX_LIST_LIMIT + 1):
+        assert (await client.get(f"{API}/{path}", params={"limit": bad})).status_code == 422
+
+
+async def test_providers_are_listed_by_name_ignoring_case(client):
+    names = [p["name"] for p in (await client.get(f"{API}/providers")).json()]
+    assert names == sorted(names, key=str.lower)
