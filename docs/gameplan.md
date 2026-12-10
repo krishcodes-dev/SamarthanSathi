@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.12 · 2026-12-10 (after the Phase 6B review)
+> Version 1.13 · 2026-12-11 (after the Phase 6C review)
 
 ---
 
@@ -414,6 +414,14 @@ flowchart LR
 | 2026-12-10 | Coordinates of new and edited resources must lie in `MUMBAI_SERVICE_REGION`; quantities are capped at `MAX_UNITS` (1,000,000) | A resource outside the city never matches; a huge value would overflow a Postgres integer |
 | 2026-12-10 | Provider names aren't Unicode-normalised | The seeded names are ASCII and API-created providers get random ids, so the two `lower()` functions never have to agree |
 | 2026-12-10 | The resource and provider lists get a bounded `limit` (named default and maximum) and a stable order, not paging; built in 6C | Public creates are rate-limited but not capped, so an unbounded list could grow until the nightly reset |
+| 2026-12-11 | Phase 6C reviewed and approved, with fixups before merge | Gameplan v1.13 |
+| 2026-12-11 | Phase 6 exit met: a request goes from new to closed through partial dispatches, a quantity correction and a close, tested in the API and clicked through | Met once #15 is merged |
+| 2026-12-11 | A request detail page at `/requests/:id`. The API returns each request's `allowed_actions`, computed by `services/lifecycle.py`, and the page shows only those | One source of truth for the state machine; in Phase 7 roles change what each user may do, which only the server knows |
+| 2026-12-11 | Automatic status events record their cause (a dispatch or a quantity correction) | The timeline reads the cause instead of guessing it from the previous row |
+| 2026-12-11 | The detail page and the dashboard refetch when their tab becomes visible again; nothing polls on a timer | Live updates arrive with SSE in Phase 7; a timer would keep the free API awake |
+| 2026-12-11 | Lists default to 100 and allow at most 500; the admin screens ask for 500 and the duplicate picker for the first 200 open requests | Demo-sized; search can come when the data outgrows it |
+| 2026-12-11 | The admin screens are open to everyone until Phase 7's login, with a note saying so | Public demo; the nightly reset undoes edits |
+| 2026-12-11 | A resource's own dispatch history waits for the audit view (7.5); the README GIF stays until README v2 (9.2) | No per-resource route yet; the GIF is still accurate |
 
 ---
 
