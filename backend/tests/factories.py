@@ -1,12 +1,13 @@
 """Factories that insert rows with sensible defaults. Override any column by keyword."""
 
+import uuid
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.crisis import (
-    AvailabilityStatus,
     CrisisRequest,
+    Provider,
     RequestStatus,
     Resource,
     ResourceType,
@@ -17,17 +18,22 @@ BANDRA = (19.0544, 72.8419)
 
 
 def build_resource(**overrides: Any) -> Resource:
+    """provider_name makes a new provider of that name; by default a unique one, since provider
+    names are unique. Pass provider= to share one."""
+    name = overrides.pop("provider_name", None) or f"Test Hospital {uuid.uuid4().hex[:8]}"
     values: dict[str, Any] = {
+        "id": uuid.uuid4(),
         "resource_type": ResourceType.MEDICAL,
-        "provider_name": "Test Hospital",
         "quantity_available": 10,
         "latitude": BANDRA[0],
         "longitude": BANDRA[1],
         "location_name": "Bandra Station",
-        "availability_status": AvailabilityStatus.AVAILABLE,
     }
     values.update(overrides)
-    return Resource(**values)
+    values.setdefault("provider", Provider(id=uuid.uuid4(), name=name))
+    resource = Resource(**values)
+    resource.provider_id = resource.provider.id
+    return resource
 
 
 def build_request(**overrides: Any) -> CrisisRequest:

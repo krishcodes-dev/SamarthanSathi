@@ -20,7 +20,7 @@ from sqlalchemy.pool import NullPool
 from app.core.database import get_db
 from app.main import app
 from app.models.audit import AuditEvent
-from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource
+from app.models.crisis import CrisisRequest, DispatchLog, Provider, RequestStatus, Resource
 from tests.conftest import TEST_DATABASE_URL
 from tests.factories import build_request, build_resource
 
@@ -73,9 +73,10 @@ async def committed(
         yield request.id, resource.id
     finally:
         async with sessionmaker() as session:
-            # dispatch_logs go with them (ON DELETE CASCADE).
+            # dispatch_logs go with the request (ON DELETE CASCADE), so the resource can go.
             await session.execute(delete(CrisisRequest).where(CrisisRequest.id == request.id))
             await session.execute(delete(Resource).where(Resource.id == resource.id))
+            await session.execute(delete(Provider).where(Provider.id == resource.provider_id))
             await session.commit()
 
 
@@ -131,11 +132,16 @@ async def rows(sessionmaker: async_sessionmaker[AsyncSession]):
 
     yield make
     request_ids = [o.id for o in made if isinstance(o, CrisisRequest)]
+    resources = [o for o in made if isinstance(o, Resource)]
+    resource_ids = [r.id for r in resources]
     async with sessionmaker() as session:
-        await session.execute(delete(AuditEvent).where(AuditEvent.entity_id.in_(request_ids)))
+        await session.execute(
+            delete(AuditEvent).where(AuditEvent.entity_id.in_(request_ids + resource_ids))
+        )
         await session.execute(delete(CrisisRequest).where(CrisisRequest.id.in_(request_ids)))
-        resource_ids = [o.id for o in made if isinstance(o, Resource)]
         await session.execute(delete(Resource).where(Resource.id.in_(resource_ids)))
+        provider_ids = {r.provider_id for r in resources}
+        await session.execute(delete(Provider).where(Provider.id.in_(provider_ids)))
         await session.commit()
 
 

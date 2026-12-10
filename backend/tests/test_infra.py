@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app.core.config import get_settings
-from app.models.crisis import Resource
+from app.models.crisis import Provider
 from app.services.geocoding import resolve_location_smart
 from tests.conftest import NetworkBlocked
 from tests.factories import create_resource
@@ -27,7 +27,7 @@ async def test_schema_is_at_alembic_head(db_session):
 
 @pytest.mark.parametrize("attempt", [1, 2])
 async def test_rows_do_not_leak_between_tests(db_session, attempt):
-    count = select(func.count()).select_from(Resource).where(Resource.provider_name == MARKER)
+    count = select(func.count()).select_from(Provider).where(Provider.name == MARKER)
     assert (await db_session.execute(count)).scalar_one() == 0
     await create_resource(db_session, provider_name=MARKER)
     await db_session.commit()  # a route-style commit only releases the savepoint

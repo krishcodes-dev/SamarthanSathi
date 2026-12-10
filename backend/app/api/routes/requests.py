@@ -13,7 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.rate_limit import dispatch_limit, status_limit, submit_limit
-from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
+from app.models.crisis import (
+    CrisisRequest,
+    DispatchLog,
+    Provider,
+    RequestStatus,
+    Resource,
+    ResourceType,
+)
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     CrisisRequestCreate,
@@ -251,8 +258,9 @@ async def get_dispatch_history(
 ) -> list[DispatchLogItem]:
     await get_request_or_404(db, request_id)
     rows = await db.execute(
-        select(DispatchLog, Resource.provider_name)
+        select(DispatchLog, Provider.name)
         .join(Resource, DispatchLog.resource_id == Resource.id)
+        .join(Provider, Resource.provider_id == Provider.id)
         .where(DispatchLog.request_id == request_id)
         .order_by(DispatchLog.dispatched_at, DispatchLog.id)
     )
@@ -310,8 +318,12 @@ async def get_resource_matches(
         resource_type = ResourceType(crisis_request.need_type)
     except ValueError:
         return RequestMatchesResponse(**quantities(crisis_request), matches=[])
+    # Only what can be dispatched, filtered here in SQL (ix_resources_matchable serves it).
     resource_result = await db.execute(
-        select(Resource).where(Resource.resource_type == resource_type)
+        select(Resource)
+        .where(Resource.resource_type == resource_type)
+        .where(Resource.archived_at.is_(None))
+        .where(Resource.quantity_available > 0)
     )
 
     matches = match_resources(
@@ -360,21 +372,30 @@ async def dispatch_resource(
     if quantity is None:
         quantity = crisis_request.remaining_quantity or 1
 
-    # 2. Lock the resource, only if it has the stock (D4: a waiting dispatch re-checks the
-    # predicate against the committed row, so stock never goes below zero).
+    # 2. Lock the resource, only if it isn't archived and has the stock (D4: a waiting dispatch
+    # re-checks the predicate against the committed row, so stock never goes below zero and an
+    # archive that commits first wins).
     resource = await db.scalar(
         select(Resource)
         .where(Resource.id == resource_id)
+        .where(Resource.archived_at.is_(None))
         .where(Resource.quantity_available >= quantity)
         .with_for_update()
     )
     if not resource:
-        # The locked SELECT found nothing: either the resource doesn't exist, or it has too little
-        # stock. A plain read tells them apart; it decides only the status code, never the stock.
-        exists = await db.scalar(select(Resource.id).where(Resource.id == resource_id))
-        if exists is None:
+        # The locked SELECT found nothing: the resource doesn't exist, is archived, or has too
+        # little stock. A plain read tells them apart; it decides only the status code.
+        found = (
+            await db.execute(select(Resource.archived_at).where(Resource.id == resource_id))
+        ).first()
+        if found is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"Resource {resource_id} not found"
+            )
+        if found.archived_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Resource {resource_id} is archived: restore it before dispatching",
             )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

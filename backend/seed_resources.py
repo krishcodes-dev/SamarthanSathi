@@ -2,8 +2,10 @@
 Seed the 33 demo Mumbai resources. Idempotent: safe to run any number of times.
 
 Each resource gets a deterministic id, uuid5(SEED_NAMESPACE, provider_name), and is upserted on
-that id. Re-running resets the demo resources to the values below (including stock) and leaves
-any other rows alone. Requires the schema to exist: run `make db-migrate` first.
+that id; its provider likewise, uuid5(SEED_NAMESPACE, "provider:" + lower(name)), the ids migration
+0005 gives existing providers. Re-running resets the demo resources to the values below (including
+stock, and restores any that were archived) and leaves any other rows alone. Requires the schema to
+exist: run `make db-migrate` first.
 """
 
 import asyncio
@@ -12,13 +14,14 @@ import sys
 import uuid
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import Insert, insert
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.sql.dml import Insert
 
 # Add backend directory to python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from app.core.database import get_engine, get_sessionmaker
-from app.models.crisis import AvailabilityStatus, Resource, ResourceType
+from app.models.crisis import Provider, Resource, ResourceType
 
 # Fixed namespace for demo-resource ids. Never change it: existing ids would stop matching.
 SEED_NAMESPACE = uuid.UUID("5f0c3f4e-9a57-4d0e-8a43-3b0d6a9c2e11")
@@ -309,39 +312,53 @@ def seed_id(provider_name: str) -> uuid.UUID:
     return uuid.uuid5(SEED_NAMESPACE, provider_name)
 
 
-def seed_statement() -> Insert:
-    """The upsert of every demo resource on its deterministic id."""
-    rows = [
-        {
-            **r,
-            "id": seed_id(r["provider_name"]),
-            "availability_status": AvailabilityStatus.AVAILABLE,
-        }
-        for r in RESOURCES
-    ]
+def provider_seed_id(name: str) -> uuid.UUID:
+    """Stable id for a provider; migration 0005 computes the same one for existing names."""
+    return uuid.uuid5(SEED_NAMESPACE, "provider:" + name.lower())
+
+
+def seed_statements() -> list[Insert]:
+    """The upserts of every demo provider, then every demo resource, on their deterministic ids."""
+    rows = []
+    for r in RESOURCES:
+        row = {k: v for k, v in r.items() if k != "provider_name"}
+        row["id"] = seed_id(r["provider_name"])
+        row["provider_id"] = provider_seed_id(r["provider_name"])
+        rows.append(row)
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("Duplicate provider_name in RESOURCES: seed ids must be unique")
 
-    stmt = insert(Resource).values(rows)
-    return stmt.on_conflict_do_update(
+    providers = insert(Provider).values(
+        [
+            {"id": provider_seed_id(r["provider_name"]), "name": r["provider_name"]}
+            for r in RESOURCES
+        ]
+    )
+    providers = providers.on_conflict_do_update(
+        index_elements=[Provider.id], set_={"name": providers.excluded.name}
+    )
+    resources = insert(Resource).values(rows)
+    resources = resources.on_conflict_do_update(
         index_elements=[Resource.id],
         set_={
-            "resource_type": stmt.excluded.resource_type,
-            "provider_name": stmt.excluded.provider_name,
-            "quantity_available": stmt.excluded.quantity_available,
-            "latitude": stmt.excluded.latitude,
-            "longitude": stmt.excluded.longitude,
-            "location_name": stmt.excluded.location_name,
-            "availability_status": stmt.excluded.availability_status,
+            "resource_type": resources.excluded.resource_type,
+            "provider_id": resources.excluded.provider_id,
+            "quantity_available": resources.excluded.quantity_available,
+            "latitude": resources.excluded.latitude,
+            "longitude": resources.excluded.longitude,
+            "location_name": resources.excluded.location_name,
+            "archived_at": None,
             "last_updated": func.now(),
         },
     )
+    return [providers, resources]
 
 
 async def seed_resources() -> None:
     print("🌱 Seeding demo resources...")
     async with get_sessionmaker()() as session:
-        await session.execute(seed_statement())
+        for statement in seed_statements():
+            await session.execute(statement)
         await session.commit()
         total = await session.scalar(select(func.count()).select_from(Resource))
 

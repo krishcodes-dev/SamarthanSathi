@@ -4,17 +4,17 @@ Every URL here is made up: no real host, user or password.
 """
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from starlette.requests import Request
 
 from app.core import rate_limit
 from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
-from app.models.crisis import CrisisRequest, DispatchLog, Resource
+from app.models.crisis import CrisisRequest, DispatchLog, Provider, Resource
 from app.models.feedback import UserFeedback
 from reset_demo import TABLES, confirmed, describe_target, reset
-from seed_resources import RESOURCES
+from seed_resources import RESOURCES, provider_seed_id, seed_id, seed_statements
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
@@ -194,3 +194,33 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
 
     assert await total(Resource) == len(RESOURCES) == 33
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
+
+
+async def test_the_seed_is_idempotent_with_deterministic_ids(db_session):
+    async def seed() -> None:
+        for statement in seed_statements():
+            await db_session.execute(statement)
+
+    await seed()
+    lilavati = await db_session.get(Resource, seed_id("Lilavati Hospital Ambulance Service"))
+    assert lilavati.provider_id == provider_seed_id("Lilavati Hospital Ambulance Service")
+
+    # Change the demo rows the way the admin routes can, then seed again: back to the seed.
+    await db_session.execute(update(Resource).values(quantity_available=0, archived_at=func.now()))
+    await db_session.execute(update(Provider).values(name=Provider.name + " (renamed)"))
+    await seed()
+    await seed()
+    db_session.expire_all()
+    seeded = {seed_id(r["provider_name"]): r for r in RESOURCES}
+    rows = (await db_session.scalars(select(Resource).where(Resource.id.in_(seeded)))).all()
+    assert len(rows) == 33
+    for row in rows:
+        expected = seeded[row.id]
+        assert (row.quantity_available, row.archived_at) == (expected["quantity_available"], None)
+        assert row.provider.name == expected["provider_name"]
+    total = await db_session.scalar(
+        select(func.count())
+        .select_from(Provider)
+        .where(Provider.id.in_([r.provider_id for r in rows]))
+    )
+    assert total == 33

@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.models.crisis import RequestStatus, ResourceType
+from app.models.crisis import Availability, RequestStatus, ResourceType
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
 MAX_CORRECTED_LOCATION_CHARS = 200
@@ -224,7 +224,11 @@ class ResourceMatchResponse(BaseModel):
     """Schema for resource match result."""
 
     resource_id: UUID
+    provider_id: UUID
     provider_name: str
+    availability: Availability = Field(
+        ..., description="Derived: archived, out_of_stock or available (only available is matched)"
+    )
     resource_type: str
     quantity_available: int
     location_name: str
