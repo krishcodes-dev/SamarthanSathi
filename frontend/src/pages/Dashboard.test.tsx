@@ -10,6 +10,7 @@ import useStore, {
 import { fakeApi, type Sent } from '../test/fakeApi';
 import {
     dispatched as dispatchResult,
+    leaveAndReturn,
     match,
     matches,
     queueItem,
@@ -19,7 +20,7 @@ import {
 import Dashboard from './Dashboard';
 
 beforeEach(() => {
-    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking' });
+    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking', held: [] });
 });
 afterEach(() => {
     vi.useRealTimers();
@@ -294,4 +295,115 @@ test('Escape closes the report form', async () => {
     expect(screen.getByLabelText(/What is happening/)).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('the "Need met" notice keeps the feedback form and adds Close and View details', async () => {
+    let state: 'open' | 'fulfilled' | 'closed' = 'open';
+    const sent = fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue'))
+            return { status: 200, data: state === 'open' ? [queueItem({ quantity: 3 })] : [] };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            state = 'fulfilled';
+            return { status: 201, data: dispatchResult(3, 'fulfilled') };
+        }
+        if (req.url.endsWith('/status')) {
+            state = 'closed';
+            return { status: 200, data: {} };
+        }
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+
+    const notice = await screen.findByText(/Need met/);
+    const box = notice.closest('[role="status"]') as HTMLElement;
+    expect(within(box).getByRole('link', { name: /View details/ })).toHaveAttribute(
+        'href',
+        `/requests/${REQUEST_ID}`,
+    );
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument(); // feedback stays
+    expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+
+    await userEvent.click(within(box).getByRole('button', { name: 'Close request' }));
+    expect(await screen.findByText('No open requests')).toBeInTheDocument();
+    const post = sent.find((s) => s.url.endsWith('/status'))!;
+    expect(post.body).toEqual({ status: 'closed' });
+    expect(sent.slice(sent.indexOf(post) + 1).some((s) => s.url.endsWith('/queue'))).toBe(true);
+});
+
+test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
+    'a %s card offers no Find Resources, only its details',
+    async (status) => {
+        fakeApi((req: Sent) =>
+            req.url.endsWith('/queue')
+                ? { status: 200, data: [queueItem({ quantity: 3 }, { status })] }
+                : { status: 200, data: {} },
+        );
+        renderDashboard();
+        const details = await screen.findByRole('link', { name: /View details/ });
+        expect(details).toHaveAttribute('href', `/requests/${REQUEST_ID}`);
+        expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+    },
+);
+
+test('the header has an Admin entry', async () => {
+    fakeApi(() => ({ status: 200, data: [] }));
+    renderDashboard();
+    expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin');
+});
+
+test('coming back to the tab refetches the queue but keeps a card whose feedback form is open', async () => {
+    const OTHER = '33333333-3333-3333-3333-333333333333';
+    let state: 'open' | 'fulfilled' = 'open';
+    const sent = fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue'))
+            return {
+                status: 200,
+                data:
+                    state === 'open'
+                        ? [
+                              queueItem({ quantity: 3 }),
+                              queueItem({}, { id: OTHER, raw_text: 'Water needed in Kurla' }),
+                          ]
+                        : [], // ours is fulfilled; someone else cancelled the other meanwhile
+            };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            state = 'fulfilled';
+            return { status: 201, data: dispatchResult(3, 'fulfilled') };
+        }
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    const ours = (await screen.findByText(/Medical emergency/)).closest('article') as HTMLElement;
+    await userEvent.click(within(ours).getByRole('button', { name: /Find Resources/ }));
+    await userEvent.click(await within(ours).findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(within(ours).getByRole('button', { name: /Dispatch Resource/ }));
+    await within(ours).findByText(/Need met/);
+    const queueCalls = () => sent.filter((s) => s.url.endsWith('/queue')).length;
+    const before = queueCalls();
+
+    act(() => leaveAndReturn());
+    await waitFor(() =>
+        expect(screen.queryByText('Water needed in Kurla')).not.toBeInTheDocument(),
+    );
+    expect(queueCalls()).toBe(before + 1);
+    expect(screen.getByText(/Need met/)).toBeInTheDocument(); // held: its feedback form is open
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('No open requests')).toBeInTheDocument();
+});
+
+test('a hidden tab never refetches by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sent = fakeApi(() => ({ status: 200, data: [queueItem()] }));
+    renderDashboard();
+    await screen.findByText(/Medical emergency/);
+    const before = sent.length;
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000)); // ten minutes: no polling
+    expect(sent.length).toBe(before);
 });

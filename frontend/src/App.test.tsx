@@ -33,6 +33,10 @@ test.each([
     ['/report', 'Report a need · SamarthanSathi'],
     ['/dashboard', 'Dispatcher dashboard · SamarthanSathi'],
     ['/no-such-page', 'Page not found · SamarthanSathi'],
+    ['/admin', 'Admin · Resources · SamarthanSathi'], // redirects to the resources tab
+    ['/admin/resources', 'Admin · Resources · SamarthanSathi'],
+    ['/admin/providers', 'Admin · Providers · SamarthanSathi'],
+    ['/requests/11111111-1111-1111-1111-111111111111', 'Request · SamarthanSathi'], // until it loads
 ])('%s has its own page title', (path, title) => {
     fakeApi(() => ({ status: 200, data: [] }));
     renderAt(path);

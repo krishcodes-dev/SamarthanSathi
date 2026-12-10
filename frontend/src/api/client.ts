@@ -15,6 +15,14 @@ export type UserFeedback = Schemas['UserFeedbackSubmit'];
 export type DispatcherFeedback = Schemas['DispatcherFeedbackSubmit'];
 export type SubmitCorrections = Schemas['SubmitCorrections'];
 export type ResourceType = Schemas['ResourceType'];
+export type DispatchLogItem = Schemas['DispatchLogItem'];
+export type AuditEvent = Schemas['AuditEventItem'];
+export type StatusChange = Schemas['StatusChange'];
+export type Provider = Schemas['ProviderResponse'];
+export type Resource = Schemas['ResourceResponse'];
+export type ResourceCreate = Schemas['ResourceCreate'];
+export type ResourceUpdate = Schemas['ResourceUpdate'];
+export type Availability = Resource['availability'];
 
 // ===== AXIOS INSTANCE =====
 export const apiClient = axios.create({
@@ -95,6 +103,67 @@ const api = {
             null,
             { params: { quantity } },
         );
+    },
+
+    // ----- one request: detail, history, timeline and the dispatcher's actions -----
+    getRequest: async (requestId: string) => {
+        return apiClient.get<CrisisRequest, CrisisRequest>(`/requests/${requestId}`);
+    },
+    getDispatches: async (requestId: string) => {
+        return apiClient.get<DispatchLogItem[], DispatchLogItem[]>(
+            `/requests/${requestId}/dispatches`,
+        );
+    },
+    // Newest first
+    getEvents: async (requestId: string) => {
+        return apiClient.get<AuditEvent[], AuditEvent[]>(`/requests/${requestId}/events`);
+    },
+    changeStatus: async (requestId: string, change: StatusChange) => {
+        return apiClient.post<CrisisRequest, CrisisRequest>(
+            `/requests/${requestId}/status`,
+            change,
+        );
+    },
+    correctQuantity: async (requestId: string, requested_quantity: number, reason?: string) => {
+        return apiClient.post<CrisisRequest, CrisisRequest>(`/requests/${requestId}/quantity`, {
+            requested_quantity,
+            reason: reason || undefined,
+        });
+    },
+
+    // ----- admin: providers and resources (open to everyone until Phase 7) -----
+    listProviders: async () => {
+        return apiClient.get<Provider[], Provider[]>('/providers', { params: { limit: 500 } });
+    },
+    createProvider: async (name: string) => {
+        return apiClient.post<Provider, Provider>('/providers', { name });
+    },
+    renameProvider: async (providerId: string, name: string) => {
+        return apiClient.patch<Provider, Provider>(`/providers/${providerId}`, { name });
+    },
+    listResources: async (resourceType?: ResourceType, includeArchived = false) => {
+        return apiClient.get<Resource[], Resource[]>('/resources', {
+            params: { resource_type: resourceType, include_archived: includeArchived, limit: 500 },
+        });
+    },
+    createResource: async (body: ResourceCreate) => {
+        return apiClient.post<Resource, Resource>('/resources', body);
+    },
+    updateResource: async (resourceId: string, body: ResourceUpdate) => {
+        return apiClient.patch<Resource, Resource>(`/resources/${resourceId}`, body);
+    },
+    // A signed change with a reason: never "set to" (ADR 0026)
+    changeStock: async (resourceId: string, change: number, reason: string) => {
+        return apiClient.post<Resource, Resource>(`/resources/${resourceId}/stock`, {
+            change,
+            reason,
+        });
+    },
+    archiveResource: async (resourceId: string) => {
+        return apiClient.post<Resource, Resource>(`/resources/${resourceId}/archive`);
+    },
+    restoreResource: async (resourceId: string) => {
+        return apiClient.post<Resource, Resource>(`/resources/${resourceId}/restore`);
     },
 
     // Submit user confirmation/correction (Reporter)

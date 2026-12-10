@@ -39,13 +39,24 @@ Both addresses are subdomains of one domain, so the planned login cookie stays f
 3. **Urgency.** Rules score U1 to U5 from the need type and danger signs in English, Hindi and
    Hinglish, ignoring negated, past or forecast mentions. Every request is at least U3, and at most
    U4 when the sender says it can wait. Every score comes with its reasons.
-4. **Queue.** Requests are listed most urgent first.
+4. **Queue.** Open requests are listed most urgent first, each with "n of m sent".
 5. **Matching.** For a request, resources of the same type within 60 km are ranked by distance
-   and stock. The more urgent the request, the more distance counts (U1 weighs distance 80%, U5
-   20%).
-6. **Dispatch.** `SELECT … FOR UPDATE` locks the resource's row, checks the stock and records the
-   dispatch in one transaction, so two dispatchers can't hand out the same units
-   ([ADR 0004](docs/decisions/0004-pessimistic-row-locks-for-dispatch.md)).
+   and stock against the remaining need. The more urgent the request, the more distance counts
+   (U1 weighs distance 80%, U5 20%). Archived and empty resources are skipped in the query.
+6. **Dispatch.** A request can take several dispatches. Each locks the request's row, then the
+   resource's (`SELECT … FOR UPDATE`), checks the stock and records the dispatch in one
+   transaction, so two dispatchers can't hand out the same units
+   ([ADR 0004](docs/decisions/0004-pessimistic-row-locks-for-dispatch.md),
+   [ADR 0024](docs/decisions/0024-dispatch-lock-order.md)).
+7. **Lifecycle.** A request moves new → in progress → fulfilled → closed, or is cancelled with a
+   reason or marked as a duplicate of an open request. It becomes fulfilled by itself once the
+   dispatches cover what was asked; a dispatcher can correct the quantity. Each request has a
+   detail page with its dispatch history and a timeline of every change, from an audit table
+   written in the same transaction ([ADR 0025](docs/decisions/0025-request-lifecycle-and-audit.md)).
+8. **Resources.** An admin screen lists, adds and edits resources and providers. Stock moves
+   only by "+ add / − remove" with a reason, never "set to", under the same row lock as dispatch;
+   resources are archived, never deleted, so history stays
+   ([ADR 0026](docs/decisions/0026-derived-availability-stock-deltas-archive.md)).
 
 ## How well the NLP does
 
@@ -80,6 +91,13 @@ one-unit dispatches at a resource holding 5 units, over separate PostgreSQL conn
 rounds. Every round gives exactly 5 successes and 15 `409 Conflict` responses, and leaves the
 stock at 0 with 5 dispatch records: the row lock never oversells.
 
+The same file races the other writes against dispatch, 5 rounds each: several resources filling
+one request (it becomes fulfilled exactly once), dispatches against a cancel or an archive (none
+lands after it commits), crossed dispatches between two requests and two resources (no deadlock),
+two requests marked duplicates of each other at once (never both), restocks and write-offs
+against dispatches (no lost update), and quantity corrections against dispatches (fulfilled
+exactly when the need is met). Each test fails if its lock is removed.
+
 ## Run it locally
 
 Needs Python 3.11, Node 24 (`frontend/.nvmrc`), PostgreSQL and `make`. Without a local
@@ -102,12 +120,17 @@ Docker build with a smoke test, on every pull request.
 ## Limitations
 
 - **Cold starts.** The free API sleeps after 15 idle minutes and takes about a minute to wake.
-- **No login yet.** Anyone with the link can report and dispatch; auth and roles are Phase 7.
+- **No login yet.** Anyone with the link can report, dispatch, close or cancel requests, and
+  use the admin screens; auth and roles are Phase 7. The writes are rate-limited and the nightly
+  reset undoes them.
 - **Mumbai only.** The landmark table, the seed resources and the place rules are all Mumbai.
 - **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
   above). An ML or LLM tier is planned, behind a new held-out set.
-- **Demo data resets nightly.** Requests and dispatches are deleted at 03:00 IST and the 33 demo
-  resources restored.
+- **Demo data resets nightly.** Requests, dispatches and audit events are deleted at 03:00 IST,
+  and the 33 demo resources and their providers restored.
+- **No live updates.** The queue and the detail page refresh after your own actions and when you
+  come back to the tab, not while you watch: there is no polling, which would keep the free API
+  awake.
 - Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs

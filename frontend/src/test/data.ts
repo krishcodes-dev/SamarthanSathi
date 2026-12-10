@@ -1,4 +1,5 @@
 import type {
+    CrisisRequest,
     DispatchResult,
     QueueItem,
     RequestMatches,
@@ -75,4 +76,37 @@ export function match(quantityAvailable = 5): ResourceMatch {
         fulfillment_ratio: 1,
         reasoning: [],
     };
+}
+
+// One request as GET /requests/{id} returns it.
+export function crisisRequest(overrides: Partial<CrisisRequest> = {}): CrisisRequest {
+    return {
+        id: REQUEST_ID,
+        raw_text: 'Need 40 food packets at Dharavi',
+        created_at: '2026-12-11T10:00:00Z',
+        updated_at: '2026-12-11T10:00:00Z',
+        status: 'new',
+        allowed_actions: ['correct_quantity', 'cancel', 'duplicate'],
+        status_reason: null,
+        duplicate_of: null,
+        requested_quantity: 40,
+        fulfilled_quantity: 0,
+        remaining_quantity: 40,
+        extraction: { need_type: 'food', location: 'Dharavi', quantity: 40 },
+        urgency_analysis: {
+            score: 60,
+            level: 'U3 - Moderate',
+            reasoning: ['Food need: +20'],
+            confidence: 0.9,
+        },
+        ...overrides,
+    } as CrisisRequest;
+}
+
+// Hide the tab, then bring it back: the browser fires visibilitychange each time.
+export function leaveAndReturn() {
+    for (const state of ['hidden', 'visible'] as const) {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }
 }

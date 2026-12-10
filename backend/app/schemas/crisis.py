@@ -8,9 +8,17 @@ from datetime import datetime
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 from app.models.crisis import Availability, RequestStatus, ResourceType
+from app.services.lifecycle import Action, allowed_actions
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
@@ -202,6 +210,13 @@ class CrisisRequestResponse(RequestQuantities):
     extraction: EntityExtraction | None = None
     urgency_analysis: UrgencyAnalysis | None = None
 
+    @computed_field(  # type: ignore[prop-decorator]
+        description="What a dispatcher may do now, by the same checks the routes make"
+    )
+    @property
+    def allowed_actions(self) -> list[Action]:
+        return allowed_actions(self.status, self.requested_quantity, self.fulfilled_quantity)
+
 
 class CrisisRequestQueueItem(RequestQuantities):
     """One queue row. Every field but the two explanation payloads is a real column (ADR 0003)."""
@@ -271,6 +286,18 @@ class DispatchLogItem(BaseModel):
     quantity_dispatched: int
     dispatched_at: datetime
     notes: str | None = None
+
+
+class AuditEventItem(BaseModel):
+    """One entry in a request's timeline: what changed, before and after."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    occurred_at: datetime
+    actor: str | None = Field(None, description="Who did it; null until Phase 7 adds users")
+    action: str = Field(..., description="dispatched, status_changed or quantity_corrected")
+    changes: dict[str, Any] = Field(..., description="{before: {...}, after: {...}}")
 
 
 # Longest reason a dispatcher can give for a status change: a sentence or two, not a report.

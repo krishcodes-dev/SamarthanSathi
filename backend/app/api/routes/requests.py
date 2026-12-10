@@ -11,8 +11,10 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.database import get_db
 from app.core.rate_limit import dispatch_limit, quantity_limit, status_limit, submit_limit
+from app.models.audit import AuditEvent
 from app.models.crisis import (
     CrisisRequest,
     DispatchLog,
@@ -23,6 +25,7 @@ from app.models.crisis import (
 )
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
+    AuditEventItem,
     CrisisRequestCreate,
     CrisisRequestQueueItem,
     CrisisRequestResponse,
@@ -35,6 +38,7 @@ from app.schemas.crisis import (
 )
 from app.services.lifecycle import (
     DISPATCHABLE,
+    Cause,
     TransitionInvalid,
     TransitionRefused,
     advance_after_dispatch,
@@ -280,6 +284,29 @@ async def get_dispatch_history(
 
 
 @router.get(
+    "/{request_id}/events",
+    response_model=list[AuditEventItem],
+    summary="A request's audit events",
+    description="Dispatches, status changes and quantity corrections, newest first",
+)
+async def get_request_events(
+    request_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
+) -> list[AuditEvent]:
+    await get_request_or_404(db, request_id)
+    # The id is the write order, also within one transaction (ADR 0025); served by
+    # ix_audit_events_entity.
+    query = (
+        select(AuditEvent)
+        .where(AuditEvent.entity_type == "request", AuditEvent.entity_id == request_id)
+        .order_by(AuditEvent.id.desc())
+        .limit(limit)
+    )
+    return list(await db.scalars(query))
+
+
+@router.get(
     "/{request_id}/matches",
     response_model=RequestMatchesResponse,
     summary="Get resource matches for a request",
@@ -426,8 +453,10 @@ async def dispatch_resource(
         "quantity": quantity,
     }
     db.add(dispatch_log)
-    db.add(audit_event("dispatched", request_id, before, after))
-    db.add_all(advance_after_dispatch(crisis_request))
+    dispatched = audit_event("dispatched", request_id, before, after)
+    db.add(dispatched)
+    await db.flush()  # gives the event its id, which the automatic status events name as cause
+    db.add_all(advance_after_dispatch(crisis_request, dispatched.id))
     await db.commit()
     await db.refresh(dispatch_log)
 
@@ -547,8 +576,10 @@ async def correct_quantity(
     after: dict = {"requested_quantity": body.requested_quantity}
     if body.reason:
         after["reason"] = body.reason
-    db.add(audit_event("quantity_corrected", request_id, before, after))
-    db.add_all(fulfil_if_met(crisis_request))
+    corrected = audit_event("quantity_corrected", request_id, before, after)
+    db.add(corrected)
+    await db.flush()  # gives the event its id, which an automatic fulfil names as cause
+    db.add_all(fulfil_if_met(crisis_request, Cause.QUANTITY_CORRECTION, corrected.id))
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.model_validate(crisis_request)

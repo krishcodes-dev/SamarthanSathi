@@ -380,8 +380,16 @@ async def test_lowering_it_to_what_was_sent_fulfils_the_request(client, db_sessi
     assert (response.json()["status"], response.json()["remaining_quantity"]) == ("fulfilled", 0)
     actions = [(a, c["after"].get("status")) for a, c in await audit_trail(db_session, request_id)]
     assert actions[-2:] == [("quantity_corrected", None), ("status_changed", "fulfilled")]
-    *_, (_, fulfilled_event) = await audit_trail(db_session, request_id)
-    assert fulfilled_event["after"]["automatic"] is True
+    rows = await db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_id == request_id).order_by(AuditEvent.id)
+    )
+    *_, correction, fulfilled_event = rows.all()
+    assert fulfilled_event.changes["after"] == {
+        "status": "fulfilled",
+        "automatic": True,
+        "cause": "quantity_correction",
+        "cause_event_id": correction.id,
+    }
 
 
 async def test_raising_it_keeps_the_request_in_progress(client, db_session):
@@ -428,3 +436,104 @@ async def test_corrections_are_rate_limited(client, db_session):
         for _ in range(QUANTITY_PER_MINUTE + 1)
     ]
     assert codes == [200] * QUANTITY_PER_MINUTE + [429]
+
+
+# ----- the timeline (6C) -----
+
+
+async def test_events_are_newest_first_and_bounded(client, db_session):
+    request_id = (await create_request(db_session, quantity=4)).id
+    resource_id = (await create_resource(db_session)).id
+    await dispatch(client, request_id, resource_id, 1)
+    await correct(client, request_id, requested_quantity=1, reason="only one needed")
+    await set_status(client, request_id, status="closed")
+
+    events = (await client.get(f"{API}/requests/{request_id}/events")).json()
+    assert [(e["action"], e["changes"]["after"].get("status")) for e in events] == [
+        ("status_changed", "closed"),
+        ("status_changed", "fulfilled"),
+        ("quantity_corrected", None),
+        ("status_changed", "in_progress"),
+        ("dispatched", None),
+    ]
+    assert [e["id"] for e in events] == sorted((e["id"] for e in events), reverse=True)
+    assert events[2]["changes"] == {
+        "before": {"requested_quantity": 4},
+        "after": {"requested_quantity": 1, "reason": "only one needed"},
+    }
+    assert events[0]["actor"] is None and events[0]["occurred_at"]
+
+    newest = (await client.get(f"{API}/requests/{request_id}/events", params={"limit": 2})).json()
+    assert newest == events[:2]
+    for bad in (0, 501):
+        response = await client.get(f"{API}/requests/{request_id}/events", params={"limit": bad})
+        assert response.status_code == 422
+
+
+async def test_events_only_show_that_request(client, db_session):
+    a_id, b_id = (await create_request(db_session)).id, (await create_request(db_session)).id
+    await correct(client, a_id, requested_quantity=7)
+    assert (await client.get(f"{API}/requests/{b_id}/events")).json() == []
+
+
+async def test_events_of_an_unknown_request_are_404(client):
+    assert (await client.get(f"{API}/requests/{uuid.uuid4()}/events")).status_code == 404
+
+
+# ----- allowed_actions: the server says what a dispatcher may do -----
+
+# What each action sends, as the detail page sends it.
+ACTION_CALLS = {
+    "correct_quantity": ("quantity", {"requested_quantity": 5}),
+    "mark_fulfilled": ("status", {"status": "fulfilled"}),
+    "close": ("status", {"status": "closed"}),
+    "cancel": ("status", {"status": "cancelled", "reason": "roads clear"}),
+    "duplicate": ("status", {"status": "duplicate"}),  # duplicate_of added per call
+}
+
+
+@pytest.mark.parametrize("quantity", [3, None], ids=["known", "unknown"])
+@pytest.mark.parametrize("state", list(S), ids=[s.value for s in S])
+async def test_allowed_actions_are_exactly_what_the_routes_accept(
+    client, db_session, state, quantity
+):
+    original_id = (await create_request(db_session)).id
+    fulfilled = {S.IN_PROGRESS: 1, S.FULFILLED: 3}.get(state, 0)
+    extra = {"duplicate_of": original_id} if state is S.DUPLICATE else {}
+
+    async def make() -> uuid.UUID:
+        request = await create_request(
+            db_session, quantity=quantity, status=state, fulfilled_quantity=fulfilled, **extra
+        )
+        return request.id
+
+    shown = await client.get(f"{API}/requests/{await make()}")
+    allowed = shown.json()["allowed_actions"]
+    assert set(allowed) <= set(ACTION_CALLS)
+
+    for action, (route, body) in ACTION_CALLS.items():
+        request_id = await make()  # a fresh one each time: an accepted action changes it
+        if action == "duplicate":
+            body = {**body, "duplicate_of": str(original_id)}
+        response = await client.post(f"{API}/requests/{request_id}/{route}", json=body)
+        expected = 200 if action in allowed else 409
+        assert response.status_code == expected, (action, response.json())
+
+
+async def test_automatic_moves_name_the_dispatch_that_caused_them(client, db_session):
+    request_id = (await create_request(db_session, quantity=2)).id
+    resource_id = (await create_resource(db_session)).id
+    assert (await dispatch(client, request_id, resource_id, 2)).status_code == 201
+
+    rows = (
+        await db_session.scalars(
+            select(AuditEvent).where(AuditEvent.entity_id == request_id).order_by(AuditEvent.id)
+        )
+    ).all()
+    assert [e.action for e in rows] == ["dispatched", "status_changed", "status_changed"]
+    dispatched, *moves = rows
+    assert [(m.changes["after"]["status"], m.changes["after"]["cause"]) for m in moves] == [
+        ("in_progress", "dispatch"),
+        ("fulfilled", "dispatch"),
+    ]
+    assert all(m.changes["after"]["cause_event_id"] == dispatched.id for m in moves)

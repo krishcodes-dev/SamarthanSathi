@@ -141,9 +141,15 @@ def request(status: RequestStatus, requested: int | None, fulfilled: int) -> Cri
 )
 def test_moves_after_a_dispatch(status, requested, fulfilled, moves):
     crisis_request = request(status, requested, fulfilled)
-    events = advance_after_dispatch(crisis_request)
+    events = advance_after_dispatch(crisis_request, dispatch_event_id=41)
     assert [e.changes["after"]["status"] for e in events] == [m.value for m in moves]
-    assert all(e.changes["after"]["automatic"] for e in events)
+    for e in events:
+        after = e.changes["after"]
+        assert (after["automatic"], after["cause"], after["cause_event_id"]) == (
+            True,
+            "dispatch",
+            41,
+        )
     assert crisis_request.status is (moves[-1] if moves else status)
 
 

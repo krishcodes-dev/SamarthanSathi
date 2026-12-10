@@ -28,6 +28,9 @@ type State = {
     error: { queue: string | null; matches: ByRequest<string | null> };
     notifications: Notification[];
     backendStatus: BackendStatus;
+    /** Requests whose card has an open feedback form: a queue refresh keeps them. */
+    held: string[];
+    hold: (requestId: string, on: boolean) => void;
     fetchQueue: (limit?: number) => Promise<void>;
     fetchMatches: (requestId: string) => Promise<void>;
     addNotification: (type: NotificationType, message: string) => void;
@@ -36,6 +39,19 @@ type State = {
 };
 
 const errorMessage = (err: unknown): string => (err as Error).message;
+
+/**
+ * The fresh queue, plus any held card whose request has left it (fulfilled, closed or cancelled
+ * meanwhile), at its old place, so the feedback form on it isn't lost.
+ */
+export function keepHeld(previous: QueueItem[], fresh: QueueItem[], held: string[]): QueueItem[] {
+    const ids = new Set(fresh.map((r) => r.id));
+    const result = [...fresh];
+    previous.forEach((r, i) => {
+        if (held.includes(r.id) && !ids.has(r.id)) result.splice(Math.min(i, result.length), 0, r);
+    });
+    return result;
+}
 
 const useStore = create<State>((set, get) => ({
     // ===== STATE =====
@@ -54,8 +70,16 @@ const useStore = create<State>((set, get) => ({
 
     notifications: [], // { id, type: 'success'|'error'|'info', message }
     backendStatus: 'checking',
+    held: [],
 
     // ===== ACTIONS =====
+
+    hold: (requestId, on) =>
+        set((state) => ({
+            held: on
+                ? [...new Set([...state.held, requestId])]
+                : state.held.filter((id) => id !== requestId),
+        })),
 
     fetchQueue: async (limit = 50) => {
         set((state) => ({
@@ -95,7 +119,7 @@ const useStore = create<State>((set, get) => ({
                 }
             }
 
-            set({ requests: data });
+            set((state) => ({ requests: keepHeld(state.requests, data, state.held) }));
         } catch (err) {
             set((state) => ({
                 error: { ...state.error, queue: errorMessage(err) },

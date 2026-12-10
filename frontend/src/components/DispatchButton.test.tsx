@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import useStore from '../store/useStore';
 import { match, matches, queueItem, REQUEST_ID } from '../test/data';
@@ -11,7 +12,11 @@ async function suggestedQuantity(remaining: number | null, available: number): P
     useStore.setState({
         resourceMatches: { [REQUEST_ID]: matches([match(available)], remaining) },
     });
-    render(<RequestCard request={queueItem({ quantity: 50 })} />);
+    render(
+        <MemoryRouter>
+            <RequestCard request={queueItem({ quantity: 50 })} />
+        </MemoryRouter>,
+    );
     await userEvent.click(screen.getByRole('button', { name: /Find Resources/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
     return (screen.getByRole('spinbutton') as HTMLInputElement).value;

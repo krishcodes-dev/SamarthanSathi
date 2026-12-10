@@ -2,11 +2,12 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.database import get_db
 from app.core.rate_limit import admin_limit
 from app.models.crisis import Provider
@@ -33,8 +34,12 @@ async def save_or_409(db: AsyncSession, name: str) -> None:
 
 
 @router.get("", response_model=list[ProviderResponse], summary="List providers")
-async def list_providers(db: AsyncSession = Depends(get_db)) -> list[Provider]:
-    return list(await db.scalars(select(Provider).order_by(func.lower(Provider.name))))
+async def list_providers(
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
+) -> list[Provider]:
+    query = select(Provider).order_by(func.lower(Provider.name), Provider.id).limit(limit)
+    return list(await db.scalars(query))
 
 
 @router.post(

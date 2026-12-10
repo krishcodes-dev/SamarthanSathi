@@ -29,14 +29,15 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
 | GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
 | GET | `/api/v1/requests/{request_id}/dispatches` | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
+| GET | `/api/v1/requests/{request_id}/events` | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id. For the detail page's timeline |
 | GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
 | POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
 | POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
 | POST | `/api/v1/requests/{request_id}/quantity` | `api/routes/requests.py → correct_quantity` | path UUID; body `QuantityCorrection` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | A dispatcher's correction of `requested_quantity` (also when it was unknown). Locks the request. 409 unless NEW or IN_PROGRESS; 422 unless 1–1,000,000. An in-progress request set at or below `fulfilled_quantity` becomes fulfilled (an automatic `status_changed` event). Writes `quantity_corrected` (before/after, reason); `reporter_corrections` is untouched |
-| GET | `/api/v1/providers` | `api/routes/providers.py → list_providers` | — | `ProviderResponse[]` | 200 | By name, ignoring case |
+| GET | `/api/v1/providers` | `api/routes/providers.py → list_providers` | query `limit` (1–500, default 100) | `ProviderResponse[]` | 200, 422 | By name ignoring case, then id. Bounded, not paged |
 | POST | `/api/v1/providers` | `api/routes/providers.py → create_provider` | `ProviderWrite` | `ProviderResponse` | 201, 409, 422, 429 | 409 when the name exists ignoring case. Audit `provider_created` |
 | PATCH | `/api/v1/providers/{provider_id}` | `api/routes/providers.py → rename_provider` | path UUID; `ProviderWrite` | `ProviderResponse` | 200, 404, 409, 422, 429 | Rename. Locks the provider. Audit `provider_renamed`. No delete route |
-| GET | `/api/v1/resources` | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false) | `ResourceResponse[]` | 200, 422 | By type, then location name. Archived ones only when asked |
+| GET | `/api/v1/resources` | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false), `limit` (1–500, default 100) | `ResourceResponse[]` | 200, 422 | By type, then location name ignoring case, then id. Archived ones only when asked. Bounded, not paged |
 | GET | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → get_resource` | path UUID | `ResourceResponse` | 200, 404, 422 | Archived ones too |
 | POST | `/api/v1/resources` | `api/routes/resources.py → create_resource` | `ResourceCreate` | `ResourceResponse` | 201, 422, 429 | 422: unknown provider, quantity below 0, coordinates outside `MUMBAI_SERVICE_REGION`, or any extra field (availability is derived). Audit `resource_created` |
 | PATCH | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → update_resource` | path UUID; `ResourceUpdate` | `ResourceResponse` | 200, 404, 422, 429 | Provider, location name, coordinates (both or neither, inside the region). The type is fixed and stock moves only through `/stock`: sending either is 422. Locks the resource. Audit `resource_updated` (only the fields that changed) |
@@ -75,11 +76,23 @@ transaction (two audit events). Status codes for `POST /requests/{id}/status`:
 Every dispatch and every status change also writes `audit_events` rows in the same transaction
 (`dispatched`: before/after `fulfilled_quantity` and `resource_stock`, plus `dispatch_id`,
 `resource_id`, `quantity`; `status_changed`: before/after `status`, `automatic`, and `reason` or
-`duplicate_of` when given; `quantity_corrected`: before/after `requested_quantity`, and `reason`).
+`duplicate_of` when given, or for an automatic change `cause` (`dispatch` or `quantity_correction`)
+and `cause_event_id`, the id of that dispatch's or correction's own event; events written before
+Phase 6C's fixups have no cause; `quantity_corrected`: before/after `requested_quantity`, and `reason`).
 Providers and resources have their own (`entity_type` `provider` or `resource`): `provider_created`,
 `provider_renamed`, `resource_created`, `resource_updated`, `stock_changed` (with `change` and
-`reason`), `resource_archived`, `resource_restored`. No route reads them yet; `actor` is null
+`reason`), `resource_archived`, `resource_restored`. `GET /requests/{id}/events` reads a
+request's; no route reads the provider and resource events yet. `actor` is null
 until Phase 7.
+
+### Contract changes in Phase 6C
+
+| Route | Before | After |
+|---|---|---|
+| `GET /resources`, `GET /providers` | every row | at most `limit` (default 100, maximum 500; `DEFAULT_LIST_LIMIT`, `MAX_LIST_LIMIT` in `api/routes/resources.py`); providers also ordered by id after the name |
+| — | — | new: `GET /requests/{id}/events` |
+| `GET /requests/{id}` (and every `CrisisRequestResponse`) | — | new field `allowed_actions` |
+| `status_changed` audit events (automatic) | `automatic: true` | also `cause` and `cause_event_id` |
 
 ### Contract changes in Phase 6B
 
@@ -174,7 +187,12 @@ requested is null).
 
 **`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
 (`new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`), `status_reason`,
-`duplicate_of`, the quantities, `extraction`, `urgency_analysis`.
+`duplicate_of`, the quantities, `extraction`, `urgency_analysis`, and `allowed_actions`: the
+actions a dispatcher may take now, a subset of `correct_quantity`, `mark_fulfilled`, `close`,
+`cancel`, `duplicate` in that order. `allowed_actions` in `services/lifecycle.py` computes it with
+the routes' own checks (`ensure_open`'s `DISPATCHABLE` for a correction, `check_transition` for a
+status change), so a listed action is accepted, given its input, and an unlisted one is a 409.
+Every route that returns `CrisisRequestResponse` includes it.
 
 **`CrisisRequestQueueItem`**: `id`, `raw_text`, `created_at`, `status`, `urgency_score`,
 `urgency_level`, `need_type`, the quantities, `extraction` (`EntityExtraction`, for display),
@@ -196,6 +214,9 @@ strings).
 
 **`QuantityCorrection`** (request body): `requested_quantity` (1–1,000,000), `reason` (optional;
 trimmed, 1–500 chars). Any other field is 422.
+
+**`AuditEventItem`**: `id` (int; the write order), `occurred_at`, `actor` (null until Phase 7),
+`action`, `changes` (`{before, after}`, as listed under "Request lifecycle").
 
 **`ProviderWrite`** (request body): `name` (trimmed, 1–255 chars). **`ProviderResponse`**: `id`,
 `name`, `created_at`.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import UrgencyBadge from './UrgencyBadge';
 import ConfidenceBadge from './ConfidenceBadge';
 import ReasoningPanel from './ReasoningPanel';
@@ -7,11 +7,22 @@ import ResourceMatchCard from './ResourceMatchCard';
 import DispatchFeedback from './DispatchFeedback';
 import LoadingSpinner from './LoadingSpinner';
 import useStore from '../store/useStore';
+import api from '../api/client';
+import { Link } from 'react-router-dom';
+import { isOpen } from '../utils/lifecycle';
 import type { DispatchResult, EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
 import { urgencyStyle } from '../utils/urgency';
 import { statusStyle } from '../utils/status';
 import { timeAgo } from '../utils/time';
-import { ChevronDown, ChevronUp, Search, MapPin, Phone, AlertTriangle } from 'lucide-react';
+import {
+    ChevronDown,
+    ChevronUp,
+    Search,
+    MapPin,
+    Phone,
+    AlertTriangle,
+    FileText,
+} from 'lucide-react';
 
 // Set by the backend on a message that asks for nothing (app/services/intent.py).
 const NOT_A_REQUEST_FLAG = 'not_a_request';
@@ -25,8 +36,21 @@ export default function RequestCard({ request }: { request: QueueItem }) {
     // The dispatch that met the need. The request then leaves the queue, so the queue is
     // refreshed only once the feedback form is done, or the form would vanish with this card.
     const [fulfilledBy, setFulfilledBy] = useState<DispatchResult | null>(null);
+    const [closing, setClosing] = useState(false);
+    const [closeError, setCloseError] = useState<string | null>(null);
 
-    const { fetchMatches, fetchQueue, resourceMatches, loading, error } = useStore();
+    const { fetchMatches, fetchQueue, hold, resourceMatches, loading, error } = useStore();
+    // While the feedback form is open, a queue refresh must not drop this card.
+    useEffect(() => {
+        if (!showFeedback) return;
+        hold(request.id, true);
+        return () => hold(request.id, false);
+    }, [showFeedback, request.id, hold]);
+    // Done with the form: let the next refresh drop the card, before asking for it.
+    const finishFeedback = () => {
+        setShowFeedback(false);
+        hold(request.id, false);
+    };
     const matchData = resourceMatches[request.id];
     const matches = matchData?.matches ?? [];
     const isLoadingMatches = loading.matches[request.id];
@@ -49,6 +73,27 @@ export default function RequestCard({ request }: { request: QueueItem }) {
         fetchQueue();
         fetchMatches(request.id);
     };
+
+    // The need is met: close it from here, then the queue refresh drops the card.
+    const handleClose = async () => {
+        setClosing(true);
+        setCloseError(null);
+        try {
+            await api.changeStatus(request.id, { status: 'closed' });
+            finishFeedback(); // closed: nothing more to say about it
+            fetchQueue();
+        } catch (e) {
+            setCloseError(`Couldn't close it: ${(e as Error).message}`);
+            setClosing(false);
+        }
+    };
+    const detailsLink = (
+        <Link to={`/requests/${request.id}`} className="btn-ghost">
+            <FileText size={16} aria-hidden="true" /> View details
+        </Link>
+    );
+    // Only an open request takes dispatches (6A question 4).
+    const open = !fulfilledBy && isOpen(request.status);
 
     const handleFindResources = () => {
         if (!showMatches) {
@@ -132,20 +177,22 @@ export default function RequestCard({ request }: { request: QueueItem }) {
             )}
 
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
-                <button
-                    onClick={handleFindResources}
-                    disabled={!request.need_type}
-                    aria-expanded={showMatches}
-                    className="btn-primary"
-                    title={
-                        request.need_type
-                            ? undefined
-                            : 'Cannot find resources: the need type was not identified'
-                    }
-                >
-                    <Search size={16} aria-hidden="true" />
-                    {request.need_type ? 'Find Resources' : 'Unknown Need'}
-                </button>
+                {open && (
+                    <button
+                        onClick={handleFindResources}
+                        disabled={!request.need_type}
+                        aria-expanded={showMatches}
+                        className="btn-primary"
+                        title={
+                            request.need_type
+                                ? undefined
+                                : 'Cannot find resources: the need type was not identified'
+                        }
+                    >
+                        <Search size={16} aria-hidden="true" />
+                        {request.need_type ? 'Find Resources' : 'Unknown Need'}
+                    </button>
+                )}
                 <button
                     onClick={() => setShowReasoning(!showReasoning)}
                     aria-expanded={showReasoning}
@@ -162,6 +209,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     Details
                     {showDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
+                {detailsLink}
             </div>
 
             {showReasoning && (
@@ -181,13 +229,30 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     <h4 className="mb-3 text-sm font-semibold text-gray-900">Nearby resources</h4>
 
                     {fulfilledBy && (
-                        <p
+                        <div
                             role="status"
-                            className="notice border-green-200 bg-green-50 text-green-800"
+                            className="notice flex-col border-green-200 bg-green-50 text-green-800"
                         >
-                            Need met: this request is now fulfilled and leaves the queue after your
-                            feedback.
-                        </p>
+                            <span>
+                                Need met: this request is now fulfilled. Close it once it's
+                                confirmed, or look at its details.
+                            </span>
+                            <span className="flex flex-wrap gap-2">
+                                <button
+                                    onClick={handleClose}
+                                    disabled={closing}
+                                    className="btn-primary"
+                                >
+                                    Close request
+                                </button>
+                                {detailsLink}
+                            </span>
+                            {closeError && (
+                                <span role="alert" className="text-red-700">
+                                    {closeError}
+                                </span>
+                            )}
+                        </div>
                     )}
 
                     {!fulfilledBy && isLoadingMatches && (
@@ -230,7 +295,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                         <DispatchFeedback
                             requestId={request.id}
                             onComplete={() => {
-                                setShowFeedback(false);
+                                finishFeedback();
                                 if (fulfilledBy) fetchQueue();
                             }}
                         />

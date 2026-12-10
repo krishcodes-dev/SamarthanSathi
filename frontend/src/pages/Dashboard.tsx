@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ErrorBoundary from '../components/ErrorBoundary';
 import NotificationToast from '../components/NotificationToast';
 import RequestCard from '../components/RequestCard';
@@ -6,8 +6,18 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import useStore from '../store/useStore';
-import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    Info,
+    AlertTriangle,
+    Loader2,
+    Plus,
+    RefreshCw,
+    Settings,
+    X,
+} from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
+import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
@@ -27,6 +37,14 @@ export default function Dashboard() {
             if (ok) fetchQueue();
         });
     }, [connectBackend, fetchQueue]); // store actions: stable, so this runs once
+
+    // Back on the tab: show what changed meanwhile. A card with an open feedback form stays
+    // (`held` in the store) even if its request has left the queue.
+    useRefetchOnReturn(
+        useCallback(() => {
+            if (useStore.getState().backendStatus === 'online') fetchQueue();
+        }, [fetchQueue]),
+    );
 
     // Escape closes the report form.
     useEffect(() => {
@@ -66,7 +84,10 @@ export default function Dashboard() {
                             </p>
                         </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <Link to="/admin" className="btn-ghost">
+                            <Settings size={16} aria-hidden="true" /> Admin
+                        </Link>
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
