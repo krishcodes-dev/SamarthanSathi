@@ -4,9 +4,9 @@ the 33 demo resources again. Run nightly by .github/workflows/demo-reset.yml.
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
-It deletes every request, dispatch, feedback row and correction in the database DATABASE_URL names,
-so it refuses to start unless DEMO_RESET_CONFIRM=yes, and it logs the host and database it is about
-to reset (never the password) before touching anything.
+It deletes every request, dispatch, audit event, feedback row and correction in the database
+DATABASE_URL names, so it refuses to start unless DEMO_RESET_CONFIRM=yes, and it logs the host and
+database it is about to reset (never the password) before touching anything.
 """
 
 import asyncio
@@ -34,6 +34,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 # Every table the app writes. Resources are emptied too, so the demo ends with exactly the seeded
 # 33 at their seeded stock. alembic_version is kept.
 TABLES = (
+    "audit_events",
     "dispatch_logs",
     "feedback_user",
     "feedback_dispatcher",
@@ -78,7 +79,8 @@ def main() -> int:
     command.upgrade(config, "head")
     asyncio.run(reset_database())
     logger.info(
-        "Done: requests, dispatches, feedback and corrections deleted; %d resources seeded",
+        "Done: requests, dispatches, audit events, feedback and corrections deleted; "
+        "%d resources seeded",
         len(RESOURCES),
     )
     return 0

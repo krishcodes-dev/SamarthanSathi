@@ -32,13 +32,14 @@ def enum_values(enum_cls: type[enum.Enum]) -> list[str]:
 
 
 class RequestStatus(str, enum.Enum):
-    """Status of a crisis request."""
+    """Where a request is in its lifecycle. Moves only through services/lifecycle.py."""
 
-    NEW = "new"
-    IN_PROGRESS = "in_progress"  # Resource dispatched but request not fully resolved
-    DISPATCHED = "dispatched"
-    RESOLVED = "resolved"
-    INVALID = "invalid"
+    NEW = "new"  # nothing sent yet
+    IN_PROGRESS = "in_progress"  # at least one dispatch, need not met yet
+    FULFILLED = "fulfilled"  # need met; waits for a dispatcher to close it
+    CLOSED = "closed"  # final
+    CANCELLED = "cancelled"  # final, with a reason
+    DUPLICATE = "duplicate"  # final, points at the request it repeats
 
 
 class ResourceType(str, enum.Enum):
@@ -118,6 +119,28 @@ class CrisisRequest(Base):
         default=RequestStatus.NEW,
         nullable=False,
     )
+    status_reason: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Why a dispatcher set the current status (required to cancel)"
+    )
+    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("crisis_requests.id", name="fk_crisis_requests_duplicate_of"),
+        nullable=True,
+        comment="The request this one repeats; set exactly when status is duplicate",
+    )
+
+    # Quantities (gameplan 6.2). requested is the extraction's quantity, when it found one;
+    # fulfilled is the sum of this request's dispatch logs, kept under the request's row lock.
+    requested_quantity: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="Units asked for; null when the message gives none"
+    )
+    fulfilled_quantity: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Units dispatched so far: the sum of dispatch_logs.dispatched_quantity",
+    )
 
     # Relationships
     dispatch_logs: Mapped[list["DispatchLog"]] = relationship(
@@ -127,7 +150,25 @@ class CrisisRequest(Base):
     __table_args__ = (
         Index("ix_crisis_requests_created_at", "created_at"),
         Index("ix_crisis_requests_location", "latitude", "longitude"),
+        CheckConstraint(
+            "requested_quantity > 0", name="ck_crisis_requests_requested_quantity_positive"
+        ),
+        CheckConstraint(
+            "fulfilled_quantity >= 0", name="ck_crisis_requests_fulfilled_quantity_non_negative"
+        ),
+        CheckConstraint(
+            "(status = 'duplicate') = (duplicate_of IS NOT NULL)",
+            name="ck_crisis_requests_duplicate_of_iff_duplicate",
+        ),
+        CheckConstraint("duplicate_of <> id", name="ck_crisis_requests_not_duplicate_of_itself"),
     )
+
+    @property
+    def remaining_quantity(self) -> int | None:
+        """Units still needed; None when the requested quantity is unknown."""
+        if self.requested_quantity is None:
+            return None
+        return max(self.requested_quantity - self.fulfilled_quantity, 0)
 
     def __repr__(self) -> str:
         return f"<CrisisRequest(id={self.id}, status={self.status.value})>"

@@ -133,12 +133,12 @@ async def test_queue_orders_by_score_then_oldest_first(client, db_session):
 
 async def test_queue_hides_closed_requests_by_default(client, db_session):
     active = await create_request(db_session, status=RequestStatus.IN_PROGRESS)
-    resolved = await create_request(db_session, status=RequestStatus.RESOLVED)
+    fulfilled = await create_request(db_session, status=RequestStatus.FULFILLED)
     ids = [item["id"] for item in (await client.get(f"{API}/requests/queue")).json()]
-    assert str(active.id) in ids and str(resolved.id) not in ids
+    assert str(active.id) in ids and str(fulfilled.id) not in ids
 
-    filtered = await client.get(f"{API}/requests/queue", params={"status_filter": "resolved"})
-    assert [item["id"] for item in filtered.json()] == [str(resolved.id)]
+    filtered = await client.get(f"{API}/requests/queue", params={"status_filter": "fulfilled"})
+    assert [item["id"] for item in filtered.json()] == [str(fulfilled.id)]
 
 
 async def test_queue_limit(client, db_session):
