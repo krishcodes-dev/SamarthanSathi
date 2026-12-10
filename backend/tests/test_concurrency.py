@@ -21,7 +21,8 @@ from app.core.database import get_db
 from app.main import app
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, Provider, RequestStatus, Resource
-from tests.conftest import TEST_DATABASE_URL
+from app.models.user import Role
+from tests.conftest import TEST_DATABASE_URL, auth_header
 from tests.factories import build_request, build_resource
 
 pytestmark = pytest.mark.concurrency
@@ -55,7 +56,9 @@ async def client(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIterato
 
     app.dependency_overrides[get_db] = override_get_db
     transport = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    # An admin: these races mix dispatches with stock changes and archives.
+    headers = auth_header(Role.ADMIN)
+    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as c:
         yield c
     app.dependency_overrides.clear()
 

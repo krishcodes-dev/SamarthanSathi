@@ -114,11 +114,21 @@ jobs:
         run: |
           docker build -t "$IMAGE" backend
           docker image inspect "$IMAGE" --format 'Image size: {{.Size}} bytes'
+      - name: In production it refuses to start without JWT_SECRET
+        run: |
+          if out=$(timeout 60 docker run --rm --network host -e ENV=production -e DATABASE_URL "$IMAGE" 2>&1); then
+            echo "started without JWT_SECRET"; exit 1
+          fi
+          echo "$out" | tail -3
+          echo "$out" | grep -q "JWT_SECRET must be set"
       - name: Start it (migrations run at startup)
         run: |
+          # Production mode, as on Render, with a throwaway signing key for this job.
+          JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          export JWT_SECRET
           # --memory: Render Free's limit, so running out of memory here kills it as Render would.
-          docker run -d --name api --network host --memory 512m -e PORT=8000 \
-            -e DATABASE_URL -e GEOCODING_EXTERNAL_ENABLED=false "$IMAGE"
+          docker run -d --name api --network host --memory 512m -e PORT=8000 -e ENV=production \
+            -e JWT_SECRET -e DATABASE_URL -e GEOCODING_EXTERNAL_ENABLED=false "$IMAGE"
           for i in $(seq 90); do
             curl -sf http://localhost:8000/health && exit 0
             sleep 2
@@ -127,7 +137,7 @@ jobs:
           exit 1
       - name: Seed (in its own container, so its memory isn't counted)
         run: docker run --rm --network host -e DATABASE_URL "$IMAGE" python seed_resources.py
-      - name: Smoke flow (preview, submit, queue, matches, dispatch, feedback, /health)
+      - name: Smoke flow (logins, preview, submit, queue, matches, dispatch, feedback, /health)
         run: backend/scripts/smoke.sh http://localhost:8000
       - name: Peak memory
         run: |

@@ -505,7 +505,7 @@ export interface components {
             action: string;
             /**
              * Actor
-             * @description Who did it; null until Phase 7 adds users
+             * @description The id of the user who did it; null for a public caller
              */
             actor?: string | null;
             /**
@@ -615,7 +615,7 @@ export interface components {
         CrisisRequestResponse: {
             /**
              * Allowed Actions
-             * @description What a dispatcher may do now, by the same checks the routes make
+             * @description What this caller may do now, by the same checks the routes make (empty when signed out)
              */
             readonly allowed_actions: components["schemas"]["Action"][];
             /**

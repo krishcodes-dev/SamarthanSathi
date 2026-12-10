@@ -13,10 +13,17 @@ from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.rate_limit import ADMIN_PER_MINUTE, STOCK_PER_MINUTE
 from app.models.audit import AuditEvent
 from app.models.crisis import DispatchLog, Resource
+from app.models.user import Role
 from app.utils.geo import MUMBAI_SERVICE_REGION
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
+
+
+@pytest.fixture
+def role() -> Role:
+    """Every resource and provider write needs an admin (the reads take a dispatcher too)."""
+    return Role.ADMIN
 
 
 async def trail(db_session, entity_type, entity_id) -> list[tuple[str, dict]]:

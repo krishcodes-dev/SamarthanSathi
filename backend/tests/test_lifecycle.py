@@ -16,6 +16,7 @@ from app.services.lifecycle import (
 
 S = RequestStatus
 THIS, OTHER = uuid.uuid4(), uuid.uuid4()
+ACTOR = uuid.uuid4()  # the signed-in user making the change
 
 # Written out by hand from the gameplan, not copied from TRANSITIONS, so the test can disagree.
 AUTOMATIC_ONLY = {(S.NEW, S.IN_PROGRESS)}
@@ -141,7 +142,7 @@ def request(status: RequestStatus, requested: int | None, fulfilled: int) -> Cri
 )
 def test_moves_after_a_dispatch(status, requested, fulfilled, moves):
     crisis_request = request(status, requested, fulfilled)
-    events = advance_after_dispatch(crisis_request, dispatch_event_id=41)
+    events = advance_after_dispatch(crisis_request, dispatch_event_id=41, actor=ACTOR)
     assert [e.changes["after"]["status"] for e in events] == [m.value for m in moves]
     for e in events:
         after = e.changes["after"]
@@ -150,19 +151,22 @@ def test_moves_after_a_dispatch(status, requested, fulfilled, moves):
             "dispatch",
             41,
         )
+        assert e.actor == str(ACTOR)  # the user whose dispatch caused it
     assert crisis_request.status is (moves[-1] if moves else status)
 
 
 def test_a_manual_change_records_its_reason_and_audit_values():
     crisis_request = request(S.IN_PROGRESS, 3, 1)
-    event = change_status(crisis_request, S.CANCELLED, manual=True, reason="family evacuated")
+    event = change_status(
+        crisis_request, S.CANCELLED, manual=True, reason="family evacuated", actor=ACTOR
+    )
     assert crisis_request.status is S.CANCELLED
     assert crisis_request.status_reason == "family evacuated"
     assert (event.action, event.entity_type, event.entity_id, event.actor) == (
         "status_changed",
         "request",
         THIS,
-        None,
+        str(ACTOR),
     )
     assert event.changes == {
         "before": {"status": "in_progress"},
@@ -173,7 +177,7 @@ def test_a_manual_change_records_its_reason_and_audit_values():
 def test_a_refused_change_leaves_the_request_alone():
     crisis_request = request(S.CLOSED, 3, 3)
     with pytest.raises(TransitionRefused):
-        change_status(crisis_request, S.CANCELLED, manual=True, reason="x")
+        change_status(crisis_request, S.CANCELLED, manual=True, reason="x", actor=None)
     assert crisis_request.status is S.CLOSED and crisis_request.status_reason is None
 
 

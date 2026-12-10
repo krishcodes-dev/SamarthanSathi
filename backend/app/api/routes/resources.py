@@ -12,17 +12,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.policies import require_admin, require_dispatcher
 from app.core.database import get_db
 from app.core.rate_limit import admin_limit, stock_limit
 from app.models.crisis import Provider, Resource, ResourceType
 from app.schemas.crisis import ResourceCreate, ResourceResponse, ResourceUpdate, StockChange
+from app.services.auth import Principal
 from app.services.lifecycle import audit_event
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
 # A screenful for the admin lists: the demo holds 33 resources and a day's rate-limited creates.
 DEFAULT_LIST_LIMIT = 100
-# Caps the rows and JSON one call returns, since public creates aren't capped until the reset.
+# Caps the rows and JSON one call returns: admin creates aren't capped until the nightly reset.
 MAX_LIST_LIMIT = 500
 
 # The fields a create or edit can set, as the audit records them.
@@ -74,6 +76,7 @@ async def saved(db: AsyncSession, resource: Resource) -> ResourceResponse:
 @router.get("", response_model=list[ResourceResponse], summary="List resources")
 async def list_resources(
     db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
     resource_type: ResourceType | None = None,
     include_archived: bool = Query(False, description="Also list archived resources"),
     limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
@@ -89,7 +92,11 @@ async def list_resources(
 
 
 @router.get("/{resource_id}", response_model=ResourceResponse, summary="Get a resource")
-async def get_resource(resource_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Resource:
+async def get_resource(
+    resource_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
+) -> Resource:
     resource = await db.get(Resource, resource_id)
     if resource is None:
         raise not_found(resource_id)
@@ -104,14 +111,16 @@ async def get_resource(resource_id: uuid.UUID, db: AsyncSession = Depends(get_db
     dependencies=[Depends(admin_limit)],
 )
 async def create_resource(
-    body: ResourceCreate, db: AsyncSession = Depends(get_db)
+    body: ResourceCreate,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> ResourceResponse:
     provider = await provider_or_422(db, body.provider_id)
     resource = Resource(id=uuid.uuid4(), provider=provider, **body.model_dump())
     db.add(resource)
     fields = (*DESCRIPTIVE, "resource_type", "quantity_available")
     after = snapshot(resource, fields) | {"resource_type": body.resource_type.value}
-    db.add(audit_event("resource_created", resource.id, {}, after, "resource"))
+    db.add(audit_event("resource_created", resource.id, {}, after, "resource", actor=caller.id))
     return await saved(db, resource)
 
 
@@ -122,7 +131,10 @@ async def create_resource(
     dependencies=[Depends(admin_limit)],
 )
 async def update_resource(
-    resource_id: uuid.UUID, body: ResourceUpdate, db: AsyncSession = Depends(get_db)
+    resource_id: uuid.UUID,
+    body: ResourceUpdate,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> ResourceResponse:
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
     resource = await lock_resource(db, resource_id)
@@ -142,6 +154,7 @@ async def update_resource(
                 {f: before[f] for f in changed},
                 {f: after[f] for f in changed},
                 "resource",
+                actor=caller.id,
             )
         )
     return await saved(db, resource)
@@ -154,7 +167,10 @@ async def update_resource(
     dependencies=[Depends(stock_limit)],
 )
 async def change_stock(
-    resource_id: uuid.UUID, body: StockChange, db: AsyncSession = Depends(get_db)
+    resource_id: uuid.UUID,
+    body: StockChange,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> ResourceResponse:
     # The lock makes this read-modify-write safe: a dispatch committing at the same moment is
     # either already in quantity_available or waits for this commit, never lost.
@@ -180,13 +196,14 @@ async def change_stock(
                 "reason": body.reason,
             },
             "resource",
+            actor=caller.id,
         )
     )
     return await saved(db, resource)
 
 
 async def set_archived(
-    db: AsyncSession, resource_id: uuid.UUID, *, archive: bool
+    db: AsyncSession, resource_id: uuid.UUID, *, archive: bool, actor: uuid.UUID
 ) -> ResourceResponse:
     resource = await lock_resource(db, resource_id)
     if (resource.archived_at is not None) == archive:
@@ -198,7 +215,7 @@ async def set_archived(
     resource.archived_at = datetime.now(UTC) if archive else None
     after = {"archived_at": resource.archived_at and resource.archived_at.isoformat()}
     action = "resource_archived" if archive else "resource_restored"
-    db.add(audit_event(action, resource_id, before, after, "resource"))
+    db.add(audit_event(action, resource_id, before, after, "resource", actor=actor))
     return await saved(db, resource)
 
 
@@ -209,9 +226,11 @@ async def set_archived(
     dependencies=[Depends(admin_limit)],
 )
 async def archive_resource(
-    resource_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    resource_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> ResourceResponse:
-    return await set_archived(db, resource_id, archive=True)
+    return await set_archived(db, resource_id, archive=True, actor=caller.id)
 
 
 @router.post(
@@ -221,6 +240,8 @@ async def archive_resource(
     dependencies=[Depends(admin_limit)],
 )
 async def restore_resource(
-    resource_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    resource_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> ResourceResponse:
-    return await set_archived(db, resource_id, archive=False)
+    return await set_archived(db, resource_id, archive=False, actor=caller.id)

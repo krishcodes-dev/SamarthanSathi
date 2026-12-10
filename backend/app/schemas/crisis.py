@@ -12,12 +12,14 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StringConstraints,
     computed_field,
     model_validator,
 )
 
 from app.models.crisis import Availability, RequestStatus, ResourceType
+from app.models.user import Role
 from app.services.lifecycle import Action, allowed_actions
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
@@ -210,12 +212,24 @@ class CrisisRequestResponse(RequestQuantities):
     extraction: EntityExtraction | None = None
     urgency_analysis: UrgencyAnalysis | None = None
 
+    # The caller's role; set by `for_caller`. None (signed out) allows no action.
+    _role: Role | None = PrivateAttr(None)
+
+    @classmethod
+    def for_caller(cls, request: Any, role: Role | None) -> Self:
+        response = cls.model_validate(request)
+        response._role = role
+        return response
+
     @computed_field(  # type: ignore[prop-decorator]
-        description="What a dispatcher may do now, by the same checks the routes make"
+        description="What this caller may do now, by the same checks the routes make "
+        "(empty when signed out)"
     )
     @property
     def allowed_actions(self) -> list[Action]:
-        return allowed_actions(self.status, self.requested_quantity, self.fulfilled_quantity)
+        return allowed_actions(
+            self.status, self.requested_quantity, self.fulfilled_quantity, self._role
+        )
 
 
 class CrisisRequestQueueItem(RequestQuantities):
@@ -295,7 +309,9 @@ class AuditEventItem(BaseModel):
 
     id: int
     occurred_at: datetime
-    actor: str | None = Field(None, description="Who did it; null until Phase 7 adds users")
+    actor: str | None = Field(
+        None, description="The id of the user who did it; null for a public caller"
+    )
     action: str = Field(..., description="dispatched, status_changed or quantity_corrected")
     changes: dict[str, Any] = Field(..., description="{before: {...}, after: {...}}")
 

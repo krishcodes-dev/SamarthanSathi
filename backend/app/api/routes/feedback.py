@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.policies import public, require_dispatcher
 from app.core.database import get_db
 from app.core.rate_limit import feedback_limit
 from app.models.crisis import CrisisRequest
@@ -27,6 +28,7 @@ async def _require_request(db: AsyncSession, request_id: uuid.UUID) -> None:
     status_code=status.HTTP_201_CREATED,
     summary="Submit user confirmation/correction",
     description="Captures feedback on extraction accuracy from the reporter.",
+    dependencies=[Depends(public)],
 )
 async def submit_user_feedback(
     feedback_data: UserFeedbackSubmit, db: AsyncSession = Depends(get_db)
@@ -49,6 +51,7 @@ async def submit_user_feedback(
     status_code=status.HTTP_201_CREATED,
     summary="Submit dispatcher performance ratings",
     description="Captures detailed ratings on extraction and matching quality.",
+    dependencies=[Depends(require_dispatcher)],
 )
 async def submit_dispatcher_feedback(
     feedback_data: DispatcherFeedbackSubmit, db: AsyncSession = Depends(get_db)
