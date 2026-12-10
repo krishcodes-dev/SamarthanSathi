@@ -23,6 +23,8 @@ PREVIEW_PER_MINUTE = 30
 SUBMIT_PER_MINUTE = 10
 # A dispatcher working down the queue clicks Dispatch a few times a minute; 30 leaves room for that.
 DISPATCH_PER_MINUTE = 30
+# Closing, cancelling or marking a duplicate is one click per request, like a dispatch: same budget.
+STATUS_PER_MINUTE = 30
 # Feedback is a single form per request: ten a minute is more than any person fills in.
 FEEDBACK_PER_MINUTE = 10
 
@@ -88,7 +90,8 @@ class RateLimit:
 preview_limit = RateLimit(PREVIEW_PER_MINUTE)
 submit_limit = RateLimit(SUBMIT_PER_MINUTE)
 dispatch_limit = RateLimit(DISPATCH_PER_MINUTE)
+status_limit = RateLimit(STATUS_PER_MINUTE)
 # The two feedback routes share one budget: they are one feature, from the same people.
 feedback_limit = RateLimit(FEEDBACK_PER_MINUTE)
 
-ALL_LIMITS = (preview_limit, submit_limit, dispatch_limit, feedback_limit)
+ALL_LIMITS = (preview_limit, submit_limit, dispatch_limit, status_limit, feedback_limit)

@@ -196,6 +196,44 @@ async def test_many_resources_fill_one_request_exactly_once(client, sessionmaker
     assert [r.json()["request_status"] for r in sent].count("fulfilled") == 1
 
 
+DISPATCHES_VS_CANCEL = 10
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_no_dispatch_lands_after_a_cancel(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=100)
+    )
+    dispatch_url = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch_url, params={"quantity": 1}) for _ in range(DISPATCHES_VS_CANCEL)]
+    # The cancel goes in the middle of the batch, so dispatches start both before and after it.
+    calls.insert(
+        DISPATCHES_VS_CANCEL // 2,
+        client.post(
+            f"{API}/requests/{request_id}/status", json={"status": "cancelled", "reason": "race"}
+        ),
+    )
+    responses = await asyncio.gather(*calls)
+    cancel = responses.pop(DISPATCHES_VS_CANCEL // 2)
+    assert cancel.status_code == 200
+    assert {r.status_code for r in responses} <= {201, 409}
+
+    status, fulfilled, logged, trail = await request_state(sessionmaker, request_id)
+    assert status == RequestStatus.CANCELLED
+    successes = sum(r.status_code == 201 for r in responses)
+    assert fulfilled == logged == successes
+    # Audit rows are written under the request's lock, so their order is the commit order:
+    # every dispatch comes before the cancel, none after.
+    actions = [action for action, _ in trail]
+    cancelled_at = next(
+        i
+        for i, (a, c) in enumerate(trail)
+        if a == "status_changed" and c["after"]["status"] == "cancelled"
+    )
+    assert "dispatched" not in actions[cancelled_at:]
+    assert actions.count("dispatched") == successes
+
+
 PAIR_DISPATCHES = 5  # per (request, resource) pair
 PAIR_STOCK = 8  # per resource: 2 requests x 5 dispatches = 10 tries, so 2 of them run out
 

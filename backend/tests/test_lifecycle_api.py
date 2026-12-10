@@ -1,6 +1,6 @@
 """
-The lifecycle through the API (gameplan 6.1, 6.2, 6.5): several dispatches per request, the
-quantities and the audit trail.
+The lifecycle through the API (gameplan 6.1, 6.2, 6.5): several dispatches per request, status
+actions, the dispatch history and the audit trail.
 """
 
 import uuid
@@ -8,6 +8,7 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
+from app.core.rate_limit import STATUS_PER_MINUTE
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus
 from tests.factories import create_request, create_resource
@@ -19,6 +20,10 @@ S = RequestStatus
 async def dispatch(client, request_id, resource_id, quantity=None):
     params = {"quantity": quantity} if quantity else {}
     return await client.post(f"{API}/requests/{request_id}/dispatch/{resource_id}", params=params)
+
+
+async def set_status(client, request_id, **body):
+    return await client.post(f"{API}/requests/{request_id}/status", json=body)
 
 
 async def audit_trail(db_session, request_id) -> list[tuple[str, dict]]:
@@ -35,6 +40,74 @@ async def logged_total(db_session, request_id) -> int:
         DispatchLog.request_id == request_id
     )
     return await db_session.scalar(query)
+
+
+# ----- the phase exit: NEW to CLOSED through several partial dispatches -----
+
+
+async def test_new_to_closed_through_partial_dispatches(client, db_session):
+    request = await create_request(db_session, quantity=10)
+    near = await create_resource(db_session, provider_name="Near", quantity_available=4)
+    far = await create_resource(
+        db_session, provider_name="Far", latitude=19.2304, longitude=72.8577, quantity_available=50
+    )
+    # Read the ids now: a refused dispatch rolls back, which expires every loaded object.
+    request_id, near_id, far_id = request.id, near.id, far.id
+
+    first = await dispatch(client, request_id, near_id)  # default: the remaining 10; only 4 there
+    assert first.status_code == 409
+    first = await dispatch(client, request_id, near_id, quantity=4)
+    assert first.status_code == 201
+    assert first.json()["request_status"] == "in_progress"
+    assert (first.json()["fulfilled_quantity"], first.json()["remaining_quantity"]) == (4, 6)
+
+    matches = (await client.get(f"{API}/requests/{request_id}/matches")).json()
+    assert (matches["requested_quantity"], matches["fulfilled_quantity"]) == (10, 4)
+    assert matches["remaining_quantity"] == 6
+    assert [m["provider_name"] for m in matches["matches"]] == ["Far"]  # Near is empty now
+
+    second = await dispatch(client, request_id, far_id)  # default: the remaining 6
+    assert second.status_code == 201 and second.json()["quantity_dispatched"] == 6
+    assert second.json()["request_status"] == "fulfilled"
+    assert second.json()["remaining_quantity"] == 0
+
+    # Fulfilled: no more dispatches or matches, and it has left the default queue.
+    assert (await dispatch(client, request_id, far_id, quantity=1)).status_code == 409
+    assert (await client.get(f"{API}/requests/{request_id}/matches")).status_code == 409
+    queue = (await client.get(f"{API}/requests/queue")).json()
+    assert str(request_id) not in [item["id"] for item in queue]
+    fulfilled = await client.get(f"{API}/requests/queue", params={"status_filter": "fulfilled"})
+    assert [item["id"] for item in fulfilled.json()] == [str(request_id)]
+
+    closed = await set_status(client, request_id, status="closed")
+    assert closed.status_code == 200 and closed.json()["status"] == "closed"
+
+    # Sorted here: the whole test is one transaction, so both rows share dispatched_at (now()).
+    history = (await client.get(f"{API}/requests/{request_id}/dispatches")).json()
+    assert sorted((h["resource_provider"], h["quantity_dispatched"]) for h in history) == [
+        ("Far", 6),
+        ("Near", 4),
+    ]
+    assert await logged_total(db_session, request_id) == 10
+
+    trail = await audit_trail(db_session, request_id)
+    assert [(a, c["after"].get("status")) for a, c in trail] == [
+        ("dispatched", None),
+        ("status_changed", "in_progress"),
+        ("dispatched", None),
+        ("status_changed", "fulfilled"),
+        ("status_changed", "closed"),
+    ]
+    assert trail[0][1] == {
+        "before": {"fulfilled_quantity": 0, "resource_stock": 4},
+        "after": {
+            "fulfilled_quantity": 4,
+            "resource_stock": 0,
+            "dispatch_id": next(h["dispatch_id"] for h in history if h["quantity_dispatched"] == 4),
+            "resource_id": str(near_id),
+            "quantity": 4,
+        },
+    }
 
 
 # ----- quantities -----
@@ -123,6 +196,106 @@ async def test_fulfilled_always_equals_the_sum_of_the_dispatch_logs(client, db_s
         row = await db_session.get(CrisisRequest, request_id, populate_existing=True)
         assert row.fulfilled_quantity == await logged_total(db_session, request_id)
     assert row.fulfilled_quantity == 8
+
+
+# ----- status actions -----
+
+
+async def test_cancel_needs_a_reason_and_records_it(client, db_session):
+    request = await create_request(db_session)
+    request_id = request.id
+    assert (await set_status(client, request_id, status="cancelled")).status_code == 422
+    response = await set_status(client, request_id, status="cancelled", reason="  roads clear  ")
+    assert response.status_code == 200
+    assert (response.json()["status"], response.json()["status_reason"]) == (
+        "cancelled",
+        "roads clear",
+    )
+    assert await audit_trail(db_session, request_id) == [
+        (
+            "status_changed",
+            {
+                "before": {"status": "new"},
+                "after": {"status": "cancelled", "automatic": False, "reason": "roads clear"},
+            },
+        )
+    ]
+
+
+async def test_duplicate_points_at_another_existing_request(client, db_session):
+    original = await create_request(db_session)
+    copy = await create_request(db_session)
+    original_id, copy_id = original.id, copy.id
+    for bad in (None, str(copy_id), str(uuid.uuid4())):
+        response = await set_status(client, copy_id, status="duplicate", duplicate_of=bad)
+        assert response.status_code == 422
+    response = await set_status(client, copy_id, status="duplicate", duplicate_of=str(original_id))
+    assert response.status_code == 200
+    assert response.json()["duplicate_of"] == str(original_id)
+    # Final: nothing more happens to it.
+    again = await set_status(client, copy_id, status="cancelled", reason="x")
+    assert again.status_code == 409
+
+
+async def test_a_refused_change_is_409_naming_both_states(client, db_session):
+    request = await create_request(db_session, status=S.CLOSED)
+    response = await set_status(client, request.id, status="cancelled", reason="too late")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Can't change a request from closed to cancelled"}
+
+
+@pytest.mark.parametrize(("requested", "code"), [(None, 200), (5, 409)])
+async def test_fulfilled_by_hand_only_without_a_known_quantity(client, db_session, requested, code):
+    request = await create_request(db_session, quantity=requested, status=S.IN_PROGRESS)
+    response = await set_status(client, request.id, status="fulfilled")
+    assert response.status_code == code
+
+
+@pytest.mark.parametrize("status", ["new", "in_progress"])
+async def test_the_automatic_states_cant_be_set_by_hand(client, db_session, status):
+    request = await create_request(db_session)
+    assert (await set_status(client, request.id, status=status)).status_code == 409
+
+
+async def test_status_errors(client, db_session):
+    request_id = (await create_request(db_session)).id
+    assert (await set_status(client, uuid.uuid4(), status="closed")).status_code == 404
+    assert (await set_status(client, request_id, status="bogus")).status_code == 422
+    extra = await set_status(client, request_id, status="closed", note="unknown field")
+    assert extra.status_code == 422
+
+
+async def test_status_changes_are_rate_limited(client, db_session):
+    request_id = (await create_request(db_session, status=S.CLOSED)).id
+    codes = [
+        (await set_status(client, request_id, status="closed")).status_code
+        for _ in range(STATUS_PER_MINUTE + 1)
+    ]
+    assert codes == [409] * STATUS_PER_MINUTE + [429]
+
+
+# ----- history and audit -----
+
+
+async def test_dispatch_history_of_an_unknown_request_is_404(client):
+    assert (await client.get(f"{API}/requests/{uuid.uuid4()}/dispatches")).status_code == 404
+
+
+async def test_dispatch_history_is_empty_before_any_dispatch(client, db_session):
+    request = await create_request(db_session)
+    response = await client.get(f"{API}/requests/{request.id}/dispatches")
+    assert response.status_code == 200 and response.json() == []
+
+
+async def test_the_audit_trail_never_holds_the_message_text(client, db_session):
+    message = "Contact 9876543210 at Bandra Station, medical emergency, need 2 ambulances"
+    body = (await client.post(f"{API}/requests/submit", json={"raw_text": message})).json()
+    resource = await create_resource(db_session, quantity_available=10)
+    await dispatch(client, body["id"], resource.id, quantity=1)
+    await set_status(client, body["id"], status="cancelled", reason="sent elsewhere")
+    trail = await audit_trail(db_session, uuid.UUID(body["id"]))
+    assert len(trail) == 3
+    assert "9876543210" not in str(trail) and "emergency" not in str(trail)
 
 
 async def test_a_refused_dispatch_writes_no_audit_event(client, db_session):

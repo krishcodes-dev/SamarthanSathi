@@ -257,6 +257,41 @@ class DispatchResponse(RequestQuantities):
     )
 
 
+class DispatchLogItem(BaseModel):
+    """One dispatch in a request's history."""
+
+    dispatch_id: UUID
+    resource_id: UUID
+    resource_provider: str
+    quantity_dispatched: int
+    dispatched_at: datetime
+    notes: str | None = None
+
+
+# Longest reason a dispatcher can give for a status change: a sentence or two, not a report.
+MAX_STATUS_REASON_CHARS = 500
+
+
+class StatusChange(BaseModel):
+    """A dispatcher's status change (the manual transitions in services/lifecycle.py)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: RequestStatus
+    reason: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=MAX_STATUS_REASON_CHARS
+            ),
+        ]
+        | None
+    ) = Field(None, description="Why; required to cancel")
+    duplicate_of: UUID | None = Field(
+        None, description="The request this one repeats; required with status duplicate"
+    )
+
+
 # ===== FEEDBACK SCHEMAS =====
 
 

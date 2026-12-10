@@ -12,21 +12,26 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.rate_limit import dispatch_limit, submit_limit
+from app.core.rate_limit import dispatch_limit, status_limit, submit_limit
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     CrisisRequestCreate,
     CrisisRequestQueueItem,
     CrisisRequestResponse,
+    DispatchLogItem,
     DispatchResponse,
     RequestMatchesResponse,
     ResourceMatchResponse,
+    StatusChange,
 )
 from app.services.lifecycle import (
     DISPATCHABLE,
+    TransitionInvalid,
+    TransitionRefused,
     advance_after_dispatch,
     audit_event,
+    change_status,
 )
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_submission
@@ -232,6 +237,35 @@ async def get_crisis_request(
 
 
 @router.get(
+    "/{request_id}/dispatches",
+    response_model=list[DispatchLogItem],
+    summary="A request's dispatch history",
+    description="Every dispatch to this request, oldest first",
+)
+async def get_dispatch_history(
+    request_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> list[DispatchLogItem]:
+    await get_request_or_404(db, request_id)
+    rows = await db.execute(
+        select(DispatchLog, Resource.provider_name)
+        .join(Resource, DispatchLog.resource_id == Resource.id)
+        .where(DispatchLog.request_id == request_id)
+        .order_by(DispatchLog.dispatched_at, DispatchLog.id)
+    )
+    return [
+        DispatchLogItem(
+            dispatch_id=log.id,
+            resource_id=log.resource_id,
+            resource_provider=provider,
+            quantity_dispatched=log.dispatched_quantity,
+            dispatched_at=log.dispatched_at,
+            notes=log.notes,
+        )
+        for log, provider in rows
+    ]
+
+
+@router.get(
     "/{request_id}/matches",
     response_model=RequestMatchesResponse,
     summary="Get resource matches for a request",
@@ -394,3 +428,45 @@ async def dispatch_resource(
         message=f"Dispatched {quantity} units from {resource.provider_name}",
         request_status=crisis_request.status,
     )
+
+
+@router.post(
+    "/{request_id}/status",
+    response_model=CrisisRequestResponse,
+    summary="Change a request's status",
+    description=(
+        "A dispatcher's status change: fulfilled (only when no quantity is known), closed, "
+        "cancelled (with a reason) or duplicate (with duplicate_of). See docs/api.md for the table."
+    ),
+    dependencies=[Depends(status_limit)],
+)
+async def change_request_status(
+    request_id: uuid.UUID, change: StatusChange, db: AsyncSession = Depends(get_db)
+) -> CrisisRequestResponse:
+    crisis_request = await lock_request_or_404(db, request_id)
+    try:
+        event = change_status(
+            crisis_request,
+            change.status,
+            manual=True,
+            reason=change.reason,
+            duplicate_of=change.duplicate_of,
+        )
+    except TransitionRefused as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except TransitionInvalid as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
+    if change.duplicate_of is not None:
+        # Raising rolls the status change back (get_db).
+        original = await db.scalar(
+            select(CrisisRequest.id).where(CrisisRequest.id == change.duplicate_of)
+        )
+        if original is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"duplicate_of: crisis request {change.duplicate_of} not found",
+            )
+    db.add(event)
+    await db.commit()
+    await db.refresh(crisis_request)
+    return CrisisRequestResponse.model_validate(crisis_request)
