@@ -1,6 +1,6 @@
 # 0004. Pessimistic row locks for dispatch
 
-- **Status:** Accepted (revisit in Phase 6)
+- **Status:** Accepted; revisited in ADR 0024 (Phase 6: the request is locked first, then the resource)
 - **Date:** 2026-12-08
 - **Gameplan ref:** D4, Phase 6
 

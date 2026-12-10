@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it is today** (after Phase 5A: PostgreSQL, migrations, tests and CI, backend fixes, a typed frontend, rules-based NLP measured on a held-out set, and deployment config), followed
+This describes the system **as it is today** (after Phase 6A: PostgreSQL, migrations, tests and CI, backend fixes, a typed frontend, rules-based NLP measured on a held-out set, deployment, and the request lifecycle with several dispatches per request), followed
 by known gaps and the target architecture from `docs/gameplan.md` §8. Later phases update it.
 
 ## Current system
@@ -9,7 +9,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 | Component | Where | What it does |
 |---|---|---|
-| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), report page (`/report`), dashboard (`/dashboard`) and a 404 page for anything else; shared styles (buttons, cards, chips, fields, focus ring) in `src/index.css`. On load the dashboard waits for the API, retrying while a sleeping free server wakes (`connectBackend` in `useStore.ts`). Dashboard: request queue, "New report" form (the same form as `/report`) with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
+| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), report page (`/report`), dashboard (`/dashboard`) and a 404 page for anything else; shared styles (buttons, cards, chips, fields, focus ring) in `src/index.css`. On load the dashboard waits for the API, retrying while a sleeping free server wakes (`connectBackend` in `useStore.ts`). Dashboard: request queue (status label, "n of m sent"), "New report" form (the same form as `/report`) with the confirm/correct dialog, match list, dispatch (Units default to the remaining need; the queue and that request's matches are refetched, or, when the dispatch fulfils the request, the card stays until the feedback is done), dispatcher feedback |
 | API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
 | Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/`, `/health` and `/health/live`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
@@ -19,11 +19,13 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Geocoding | `services/geocoding.py`, `services/location.py` | Fuzzy match against 50 hard-coded Mumbai landmarks; OSM Nominatim fallback behind `GEOCODING_EXTERNAL_ENABLED` (3 s timeout, at most 1 request/s via geopy's `RateLimiter`, `lru_cache` of 512 answers; failures aren't cached) |
 | Urgency scorer | `services/urgency.py` | Life-threatening and high-urgency keyword points, need-type points, two understatement bonuses → score 0–100; non-requests U5, every other request at least U3, at most U4 when the sender says it can wait → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
-| Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
+| Dispatch | `api/routes/requests.py → dispatch_resource` | Locks the request, then the resource (ADR 0024); only an open request takes dispatches. Decrements stock, adds to the request's `fulfilled_quantity`, logs the dispatch, moves the status automatically and writes audit events, all in one transaction. A plain read after a miss tells 404 from 409 |
+| Lifecycle | `services/lifecycle.py` | The transition table (`TRANSITIONS`), checked by `check_transition` on plain values and applied by `change_status`, which returns the audit event; `advance_after_dispatch` makes the automatic moves (ADR 0025). `POST /requests/{id}/status` makes the manual ones |
+| Audit | `models/audit.py`, table `audit_events` | One row per dispatch and per status change, written in the change's transaction; `actor` null until Phase 7; never the message text |
 | Health | `api/health.py → health_check`, `liveness` | `/health`: spaCy loaded and `SELECT 1`, for people, the dashboard and `smoke.sh`. `/health/live`: no database call, not in the schema, for Render's probe every few seconds (ADR 0022 amendment), so the probe doesn't keep Neon awake |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env`. `DATABASE_URL` may be any PostgreSQL URL (e.g. Neon's, with `sslmode`); it is stored in asyncpg form (`to_asyncpg_url`) and Alembic uses `to_psycopg2_url` (ADR 0022) |
-| Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, feedback 10), counted in process; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
+| Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, status 30, feedback 10), counted in process; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
 | Seed | `seed_resources.py → seed_resources`, `seed_statement` | Upserts 33 demo resources with deterministic ids (`seed_id`, uuid5 of the provider name) |
 | Demo reset | `reset_demo.py`, `.github/workflows/demo-reset.yml` | Nightly (03:00 IST) and by hand: migrate, `TRUNCATE` every app table, seed, in one transaction. Refuses without `DEMO_RESET_CONFIRM=yes`; logs host and database only |
 | Demo banner | `frontend/src/components/DemoBanner.tsx` | "Public demo · data resets every night …" above every page |
@@ -48,8 +50,12 @@ flowchart LR
   SB --> DB[("crisis_requests<br/>indexed columns + JSONB explanations")]
   UI -->|GET /requests/queue| Q["queue route<br/>ORDER BY urgency_score DESC, created_at"] --> DB
   UI -->|GET /requests/id/matches| MT["matching"] --> RDB[("resources")]
-  UI -->|POST /requests/id/dispatch/rid| DSP["dispatch<br/>SELECT ... FOR UPDATE"] --> RDB
+  UI -->|POST /requests/id/dispatch/rid| DSP["dispatch<br/>lock request, then resource"] --> RDB
+  DSP --> DB
   DSP --> LOGS[("dispatch_logs")]
+  DSP --> AUD[("audit_events")]
+  ST["status action<br/>lock request"] --> DB
+  ST --> AUD
   UI -->|POST /feedback/user| FB[("feedback_user")]
   SB --> RC[("reporter_corrections")]
   UI -->|POST /feedback/dispatcher| FD[("feedback_dispatcher")]
@@ -74,34 +80,70 @@ sequenceDiagram
   D->>UI: Find Resources
   UI->>API: GET /api/v1/requests/{id}/matches
   API->>DB: SELECT resources WHERE resource_type = need
-  API-->>UI: top 3 within 60 km, with reasoning
-  D->>UI: Dispatch N
+  API-->>UI: quantities + top 3 within 60 km for the remaining need, with reasoning
+  D->>UI: Dispatch N (default: the remaining need)
   UI->>API: POST /api/v1/requests/{id}/dispatch/{resource_id}?quantity=N
+  API->>DB: SELECT request FOR NO KEY UPDATE (409 unless new or in_progress)
   API->>DB: SELECT resource FOR UPDATE WHERE quantity >= N
-  API->>DB: quantity -= N, INSERT dispatch_logs, status NEW to IN_PROGRESS, COMMIT
-  API-->>UI: 201, 404 if the resource doesn't exist, 409 if stock is insufficient
+  API->>DB: stock -= N, fulfilled += N, INSERT dispatch_logs, status moves, INSERT audit_events, COMMIT
+  API-->>UI: 201 with request_status, 404 if either doesn't exist, 409 if closed or short of stock
   UI->>API: GET /api/v1/requests/queue and /requests/{id}/matches (refresh)
   D->>UI: rate the match
   UI->>API: POST /api/v1/feedback/dispatcher
 ```
 
-The dispatch lock prevents double-dispatch: 20 concurrent single-unit dispatches against stock 5
-produce exactly 5 successes and 15 conflicts (409). `tests/test_concurrency.py` checks this in CI,
-five rounds per run, on committed rows and separate connections.
+The dispatch locks prevent double-dispatch: 20 concurrent single-unit dispatches against stock 5
+produce exactly 5 successes and 15 conflicts (409). Since Phase 6 `tests/test_concurrency.py` also
+checks that several resources filling one request make it FULFILLED exactly once, that no dispatch
+lands after a cancel commits, and that crossed dispatches (2 requests × 2 resources) never
+deadlock. Each runs five rounds in CI, on committed rows and separate connections.
+
+### Request lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> new: submit
+  new --> in_progress: first dispatch (automatic)
+  in_progress --> fulfilled: dispatches meet the need (automatic)
+  in_progress --> fulfilled: by hand, only when the quantity is unknown
+  fulfilled --> closed: by hand
+  new --> cancelled: by hand, with a reason
+  in_progress --> cancelled: by hand, with a reason
+  new --> duplicate: by hand, with duplicate_of
+  in_progress --> duplicate: by hand, with duplicate_of
+  closed --> [*]
+  cancelled --> [*]
+  duplicate --> [*]
+```
+
+The table lives in `services/lifecycle.py → TRANSITIONS`; `docs/api.md` lists it with the status
+codes (ADR 0025).
+
+### Lock order
+
+Every path that changes a request locks its row first (`lock_request_or_404`, `SELECT … FOR NO KEY
+UPDATE`). Dispatch then locks the resource (`SELECT … FOR UPDATE WHERE quantity_available >= n`);
+status actions lock only the request. Nothing locks a resource and then a request, so two
+transactions can never each hold a lock the other is waiting for (ADR 0024). `FOR NO KEY UPDATE`
+leaves foreign-key checks from dispatch logs, feedback and `duplicate_of` free to proceed.
+
+Every dispatch and status change writes its `audit_events` rows in the same transaction, so a
+rolled-back change leaves no event.
 
 ### Data model
 
-Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unused feedback columns; `0003` adds `reporter_corrections`. Ids and foreign keys are native PostgreSQL
+Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unused feedback columns; `0003` adds `reporter_corrections`; `0004` replaces the status enum (new type, column converted with `USING`, partial queue index recreated), adds the quantity, reason and duplicate columns (backfilled), and `audit_events`. Ids and foreign keys are native PostgreSQL
 `UUID`; analysis payloads are `JSONB`; every timestamp is `timestamptz` defaulting to `now()`.
 
 | Table | Columns | Constraints and indexes | Notes |
 |---|---|---|---|
-| `crisis_requests` | `id`, `raw_text`, `created_at`, `updated_at`, `extraction` JSONB, `urgency_analysis` JSONB, `urgency_score` int (not null), `urgency_level` (not null), `need_type`, `latitude`, `longitude`, `status` enum (new, in_progress, dispatched, resolved, invalid) | `ix_crisis_requests_queue` (status, urgency_score DESC, created_at) serves the filtered queue and status filters; partial `ix_crisis_requests_queue_active` (urgency_score DESC, created_at) WHERE status IN (new, in_progress) serves the default queue the dashboard calls; both match the queue's ORDER BY so Postgres stops at LIMIT without sorting; indexes on `need_type`, `urgency_level`, (`latitude`, `longitude`) and `created_at` | The five real columns copy values that also sit in the JSONB payloads; `submit_crisis_request` writes both from the same objects; matching and the queue read the columns. Only new and in_progress are ever set |
+| `crisis_requests` | `id`, `raw_text`, `created_at`, `updated_at`, `extraction` JSONB, `urgency_analysis` JSONB, `urgency_score` int (not null), `urgency_level` (not null), `need_type`, `latitude`, `longitude`, `status` enum (new, in_progress, fulfilled, closed, cancelled, duplicate), `status_reason`, `duplicate_of` (FK to `crisis_requests`), `requested_quantity`, `fulfilled_quantity` (not null, default 0) | `CHECK (requested_quantity > 0)`, `CHECK (fulfilled_quantity >= 0)`, `CHECK ((status = 'duplicate') = (duplicate_of IS NOT NULL))`, `CHECK (duplicate_of <> id)`; `ix_crisis_requests_queue` (status, urgency_score DESC, created_at) serves the filtered queue and status filters; partial `ix_crisis_requests_queue_active` (urgency_score DESC, created_at) WHERE status IN (new, in_progress) serves the default queue the dashboard calls; both match the queue's ORDER BY so Postgres stops at LIMIT without sorting; indexes on `need_type`, `urgency_level`, (`latitude`, `longitude`) and `created_at` | The five real columns copy values that also sit in the JSONB payloads; `submit_crisis_request` writes both from the same objects (and `requested_quantity` from the extraction's quantity); matching and the queue read the columns. `fulfilled_quantity` always equals the sum of the request's dispatch logs (updated under the request's lock) |
 | `resources` | `id`, `resource_type` enum (medical … other), `provider_name`, `quantity_available`, `latitude`, `longitude`, `location_name`, `availability_status` enum, `created_at`, `last_updated` | `CHECK (quantity_available >= 0)`; indexes on `resource_type`, `availability_status`, (`resource_type`, `availability_status`), (`latitude`, `longitude`) | `availability_status` is never updated |
 | `dispatch_logs` | `id`, `request_id` FK, `resource_id` FK (both ON DELETE CASCADE), `dispatched_quantity`, `dispatched_at`, `notes` | `CHECK (dispatched_quantity > 0)`; indexes on `request_id`, `resource_id`, `dispatched_at` | |
 | `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | |
 | `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | |
 | `reporter_corrections` | `request_id` (PK, FK), `corrected` JSONB, `original_extraction` JSONB, `original_urgency` JSONB, `created_at` | one row per corrected request | Labelled data for Phase 4: join `crisis_requests.raw_text` (ADR 0017) |
+| `audit_events` | `id` bigint identity, `occurred_at`, `actor` (null until Phase 7), `action`, `entity_type`, `entity_id`, `changes` JSONB `{before, after}` | index (`entity_type`, `entity_id`, `id`); no FK, so other entity types can share it (6B) | The id orders events written in the same transaction, which share `occurred_at` (ADR 0025) |
 
 Enums are stored by value (`in_progress`), the same strings the API returns (`enum_values` in
 `models/crisis.py` is passed as SQLAlchemy's `values_callable`).
@@ -115,6 +157,8 @@ erDiagram
   crisis_requests ||--o{ feedback_user : has
   crisis_requests ||--o{ feedback_dispatcher : has
   crisis_requests ||--o| reporter_corrections : has
+  crisis_requests |o--o{ crisis_requests : "duplicate_of"
+  crisis_requests ||..o{ audit_events : "entity_id (no FK)"
 ```
 
 ## Deployment
@@ -144,7 +188,10 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | TLS to Neon doesn't verify the server certificate (`ssl=require` / `sslmode=require`, as Neon's string asks), and `channel_binding` is dropped by the URL conversion; fix with `verify-full` (ADR 0022) | 7.4 |
 | The nightly reset stops if the repository has no activity for 60 days (GitHub disables scheduled workflows in public repos); re-enable with `gh workflow enable demo-reset.yml` (docs/deploy.md) | accepted |
 | Rate-limit counters are per process and reset on restart; the client address relies on Render's proxy chain staying three hops (measured, undocumented by Render; ADR 0023, recheck with docs/deploy.md §10) | 7.4 |
-| Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
+| No resource management; `availability_status` is never updated from stock | 6B |
+| The status action (close, cancel, mark duplicate) is a public write on the demo, like dispatch: anyone can close or cancel any request. The nightly reset limits the damage | 7 |
+| No request detail, dispatch history or close/cancel in the dashboard yet; the API has them | 6C |
+| A request that was `in_progress` before migration 0004 and whose dispatches already cover its need stays `in_progress` until its next dispatch (which fulfils it) or a cancel; on the demo the nightly reset clears such rows | accepted |
 | No auth or roles; queue doesn't update live | 7 |
 | Intake is the report form only (`/report` and the dashboard's "New report"); no Telegram or WhatsApp | 8 |
 
