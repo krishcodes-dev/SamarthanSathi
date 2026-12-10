@@ -411,6 +411,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Action
+         * @description What a dispatcher can do to a request by hand; GET /requests/{id} lists the allowed ones.
+         * @enum {string}
+         */
+        Action: "correct_quantity" | "mark_fulfilled" | "close" | "cancel" | "duplicate";
+        /**
          * AuditEventItem
          * @description One entry in a request's timeline: what changed, before and after.
          */
@@ -530,6 +536,11 @@ export interface components {
          * @description Schema for crisis request API response.
          */
         CrisisRequestResponse: {
+            /**
+             * Allowed Actions
+             * @description What a dispatcher may do now, by the same checks the routes make
+             */
+            readonly allowed_actions: components["schemas"]["Action"][];
             /**
              * Created At
              * Format: date-time
@@ -1869,6 +1880,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const actionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Action"]> = ["correct_quantity", "mark_fulfilled", "close", "cancel", "duplicate"];
 export const availabilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Availability"]> = ["available", "out_of_stock", "archived"];
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "fulfilled", "closed", "cancelled", "duplicate"];
 export const resourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ResourceType"]> = ["medical", "food", "water", "shelter", "rescue", "transport", "blankets", "other"];

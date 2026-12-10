@@ -88,6 +88,7 @@ until Phase 7.
 |---|---|---|
 | `GET /resources`, `GET /providers` | every row | at most `limit` (default 100, maximum 500; `DEFAULT_LIST_LIMIT`, `MAX_LIST_LIMIT` in `api/routes/resources.py`); providers also ordered by id after the name |
 | — | — | new: `GET /requests/{id}/events` |
+| `GET /requests/{id}` (and every `CrisisRequestResponse`) | — | new field `allowed_actions` |
 
 ### Contract changes in Phase 6B
 
@@ -182,7 +183,12 @@ requested is null).
 
 **`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
 (`new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`), `status_reason`,
-`duplicate_of`, the quantities, `extraction`, `urgency_analysis`.
+`duplicate_of`, the quantities, `extraction`, `urgency_analysis`, and `allowed_actions`: the
+actions a dispatcher may take now, a subset of `correct_quantity`, `mark_fulfilled`, `close`,
+`cancel`, `duplicate` in that order. `allowed_actions` in `services/lifecycle.py` computes it with
+the routes' own checks (`ensure_open`'s `DISPATCHABLE` for a correction, `check_transition` for a
+status change), so a listed action is accepted, given its input, and an unlisted one is a 409.
+Every route that returns `CrisisRequestResponse` includes it.
 
 **`CrisisRequestQueueItem`**: `id`, `raw_text`, `created_at`, `status`, `urgency_score`,
 `urgency_level`, `need_type`, the quantities, `extraction` (`EntityExtraction`, for display),

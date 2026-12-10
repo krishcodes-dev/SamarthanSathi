@@ -90,15 +90,19 @@ test('it shows the need, place, quantities, history and timeline', async () => {
 
 test.each<[Partial<CrisisRequest>, string[]]>([
     [{ status: 'new' }, ['Correct quantity', 'Mark as duplicate', 'Cancel request']],
-    [{ status: 'in_progress' }, ['Correct quantity', 'Mark as duplicate', 'Cancel request']],
     [
-        { status: 'in_progress', requested_quantity: null },
+        {
+            status: 'in_progress',
+            requested_quantity: null,
+            allowed_actions: ['correct_quantity', 'mark_fulfilled', 'cancel', 'duplicate'],
+        },
         ['Mark fulfilled', 'Correct quantity', 'Mark as duplicate', 'Cancel request'],
     ],
-    [{ status: 'fulfilled' }, ['Close request']],
-    [{ status: 'closed' }, []],
-    [{ status: 'cancelled', status_reason: 'prank' }, []],
-])('actions for %o', async (overrides, expected) => {
+    [{ status: 'fulfilled', allowed_actions: ['close'] }, ['Close request']],
+    [{ status: 'closed', allowed_actions: [] }, []],
+    // The server decides, not the status: e.g. a Phase 7 role that may only cancel.
+    [{ status: 'in_progress', allowed_actions: ['cancel'] }, ['Cancel request']],
+])('the page shows exactly the allowed_actions of %o', async (overrides, expected) => {
     serve(crisisRequest(overrides));
     renderPage();
     await screen.findByRole('region', { name: 'Actions' });
@@ -106,7 +110,7 @@ test.each<[Partial<CrisisRequest>, string[]]>([
 });
 
 test('a finished request says why, and a duplicate links to its original', async () => {
-    serve(crisisRequest({ status: 'duplicate', duplicate_of: OTHER }));
+    serve(crisisRequest({ status: 'duplicate', duplicate_of: OTHER, allowed_actions: [] }));
     renderPage();
     const link = await screen.findByRole('link', { name: 'request #33333333' });
     expect(link).toHaveAttribute('href', `/requests/${OTHER}`);
@@ -202,7 +206,7 @@ test('correct quantity checks the number and sends the optional reason', async (
 });
 
 test('close and mark fulfilled send their status', async () => {
-    const sent = serve(crisisRequest({ status: 'fulfilled' }));
+    const sent = serve(crisisRequest({ status: 'fulfilled', allowed_actions: ['close'] }));
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Close request' }));
     await waitFor(() =>

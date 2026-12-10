@@ -8,9 +8,17 @@ from datetime import datetime
 from typing import Annotated, Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 from app.models.crisis import Availability, RequestStatus, ResourceType
+from app.services.lifecycle import Action, allowed_actions
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
@@ -201,6 +209,13 @@ class CrisisRequestResponse(RequestQuantities):
 
     extraction: EntityExtraction | None = None
     urgency_analysis: UrgencyAnalysis | None = None
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="What a dispatcher may do now, by the same checks the routes make"
+    )
+    @property
+    def allowed_actions(self) -> list[Action]:
+        return allowed_actions(self.status, self.requested_quantity, self.fulfilled_quantity)
 
 
 class CrisisRequestQueueItem(RequestQuantities):

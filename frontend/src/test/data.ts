@@ -86,6 +86,7 @@ export function crisisRequest(overrides: Partial<CrisisRequest> = {}): CrisisReq
         created_at: '2026-12-11T10:00:00Z',
         updated_at: '2026-12-11T10:00:00Z',
         status: 'new',
+        allowed_actions: ['correct_quantity', 'cancel', 'duplicate'],
         status_reason: null,
         duplicate_of: null,
         requested_quantity: 40,

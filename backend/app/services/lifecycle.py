@@ -37,6 +37,25 @@ TRANSITIONS: dict[tuple[RequestStatus, RequestStatus], Mode] = {
 DISPATCHABLE = frozenset({S.NEW, S.IN_PROGRESS})
 
 
+class Action(enum.StrEnum):
+    """What a dispatcher can do to a request by hand; GET /requests/{id} lists the allowed ones."""
+
+    CORRECT_QUANTITY = "correct_quantity"
+    MARK_FULFILLED = "mark_fulfilled"
+    CLOSE = "close"
+    CANCEL = "cancel"
+    DUPLICATE = "duplicate"
+
+
+# The status each status-changing action asks for (POST /requests/{id}/status).
+ACTION_TARGETS: dict[Action, RequestStatus] = {
+    Action.MARK_FULFILLED: S.FULFILLED,
+    Action.CLOSE: S.CLOSED,
+    Action.CANCEL: S.CANCELLED,
+    Action.DUPLICATE: S.DUPLICATE,
+}
+
+
 class TransitionRefused(Exception):
     """The change isn't allowed from the current state: a 409."""
 
@@ -89,6 +108,32 @@ def check_transition(
             raise TransitionInvalid("A request can't be a duplicate of itself")
     elif duplicate_of is not None:
         raise TransitionInvalid("duplicate_of is only allowed with status duplicate")
+
+
+def allowed_actions(
+    current: RequestStatus, requested_quantity: int | None, fulfilled_quantity: int
+) -> list[Action]:
+    """The actions the routes would accept now, by their own checks: a quantity correction needs
+    an open request (ensure_open), a status change needs check_transition to pass. A
+    TransitionInvalid only means the input is still missing (a reason, the original), so the action
+    is allowed; a TransitionRefused means it isn't."""
+    actions = [Action.CORRECT_QUANTITY] if current in DISPATCHABLE else []
+    for action, target in ACTION_TARGETS.items():
+        try:
+            check_transition(
+                current,
+                target,
+                manual=True,
+                request_id=uuid.UUID(int=0),  # no input is given, so no id is compared to it
+                requested_quantity=requested_quantity,
+                fulfilled_quantity=fulfilled_quantity,
+            )
+        except TransitionRefused:
+            continue
+        except TransitionInvalid:
+            pass
+        actions.append(action)
+    return actions
 
 
 def audit_event(

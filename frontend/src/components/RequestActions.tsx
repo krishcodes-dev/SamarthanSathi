@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import api, { type CrisisRequest, type QueueItem } from '../api/client';
 import Modal from './Modal';
-import { availableActions, duplicateCandidates } from '../utils/lifecycle';
+import { duplicateCandidates } from '../utils/lifecycle';
 import { checkReason, checkUnits, MAX_REASON_CHARS } from '../utils/forms';
 import { timeAgo } from '../utils/time';
 
@@ -13,7 +13,7 @@ function describe(r: QueueItem): string {
     return `${need} · ${place} · ${timeAgo(r.created_at)}`;
 }
 
-/** The dispatcher's actions on one request: only those its state allows. */
+/** The dispatcher's actions on one request: only those the server lists in allowed_actions. */
 export default function RequestActions({
     request,
     onChanged,
@@ -21,7 +21,7 @@ export default function RequestActions({
     request: CrisisRequest;
     onChanged: () => void;
 }) {
-    const actions = availableActions(request);
+    const actions = request.allowed_actions;
     const [panel, setPanel] = useState<Panel>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
