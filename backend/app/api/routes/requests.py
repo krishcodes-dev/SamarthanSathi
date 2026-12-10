@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.rate_limit import dispatch_limit, status_limit, submit_limit
+from app.core.rate_limit import dispatch_limit, quantity_limit, status_limit, submit_limit
 from app.models.crisis import (
     CrisisRequest,
     DispatchLog,
@@ -28,6 +28,7 @@ from app.schemas.crisis import (
     CrisisRequestResponse,
     DispatchLogItem,
     DispatchResponse,
+    QuantityCorrection,
     RequestMatchesResponse,
     ResourceMatchResponse,
     StatusChange,
@@ -39,6 +40,7 @@ from app.services.lifecycle import (
     advance_after_dispatch,
     audit_event,
     change_status,
+    fulfil_if_met,
 )
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_submission
@@ -519,6 +521,34 @@ async def change_request_status(
                 ),
             )
     db.add(event)
+    await db.commit()
+    await db.refresh(crisis_request)
+    return CrisisRequestResponse.model_validate(crisis_request)
+
+
+@router.post(
+    "/{request_id}/quantity",
+    response_model=CrisisRequestResponse,
+    summary="Correct how many units a request needs",
+    description=(
+        "Only while the request is new or in progress. Setting it at or below what was already "
+        "sent makes an in-progress request fulfilled."
+    ),
+    dependencies=[Depends(quantity_limit)],
+)
+async def correct_quantity(
+    request_id: uuid.UUID, body: QuantityCorrection, db: AsyncSession = Depends(get_db)
+) -> CrisisRequestResponse:
+    # The same lock as a dispatch (ADR 0024): fulfilled_quantity can't move under this check.
+    crisis_request = await lock_request_or_404(db, request_id)
+    ensure_open(crisis_request, "a quantity correction")
+    before = {"requested_quantity": crisis_request.requested_quantity}
+    crisis_request.requested_quantity = body.requested_quantity
+    after: dict = {"requested_quantity": body.requested_quantity}
+    if body.reason:
+        after["reason"] = body.reason
+    db.add(audit_event("quantity_corrected", request_id, before, after))
+    db.add_all(fulfil_if_met(crisis_request))
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.model_validate(crisis_request)

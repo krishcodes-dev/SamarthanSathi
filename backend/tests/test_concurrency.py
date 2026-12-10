@@ -291,7 +291,7 @@ async def test_crossed_dispatches_never_deadlock(client, sessionmaker, rows, rou
     assert sum(totals.values()) == 2 * PAIR_STOCK
 
 
-# ----- Phase 6B: stock changes and archive against dispatch -----
+# ----- Phase 6B: stock changes, archive and quantity corrections against dispatch -----
 
 START_STOCK = 10
 STOCK_DISPATCHES = 12  # single units: with the write-offs below, some must run out
@@ -362,3 +362,51 @@ async def test_no_dispatch_lands_after_an_archive(client, sessionmaker, rows, ro
     stock, logs = await stock_and_logs(sessionmaker, resource_id)
     assert logs == len(dispatched) == sum(r.status_code == 201 for r in responses)
     assert stock == 100 - logs
+
+
+CORRECTION_NEED = 20
+CORRECTION_DISPATCHES = 8  # two units each: 16 in all, short of 20 unless a correction lowers it
+CORRECTIONS = [12, 25, 6, 30]
+
+
+def assert_fulfilled_exactly_when_met(trail: list[tuple[str, dict]], requested: int) -> None:
+    """Replay the audit trail. Between transactions an in-progress request is never already met,
+    and it becomes fulfilled at most once, in the transaction that met the need."""
+    fulfilled, status = 0, "new"
+    for i, (action, changes) in enumerate(trail):
+        after = changes["after"]
+        if action == "dispatched":
+            fulfilled = after["fulfilled_quantity"]
+        elif action == "quantity_corrected":
+            requested = after["requested_quantity"]
+        else:
+            status = after["status"]
+            if status == "fulfilled":
+                assert fulfilled >= requested and after["automatic"]
+        transaction_ends = i + 1 == len(trail) or trail[i + 1][0] != "status_changed"
+        if transaction_ends and status == "in_progress":
+            assert fulfilled < requested, f"met but still in progress after event {i}"
+    assert became(trail, "fulfilled") <= 1
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_quantity_corrections_and_dispatches_fulfil_once(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=CORRECTION_NEED), build_resource(quantity_available=100)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 2}) for _ in range(CORRECTION_DISPATCHES)]
+    for i, value in enumerate(CORRECTIONS):
+        calls.insert(
+            2 * i + 1,
+            client.post(
+                f"{API}/requests/{request_id}/quantity", json={"requested_quantity": value}
+            ),
+        )
+    responses = await asyncio.gather(*calls)
+    assert {r.status_code for r in responses} <= {200, 201, 409}  # never a 500
+
+    status, fulfilled, logged, trail = await request_state(sessionmaker, request_id)
+    assert fulfilled == logged
+    assert_fulfilled_exactly_when_met(trail, CORRECTION_NEED)
+    assert (status == RequestStatus.FULFILLED) == (became(trail, "fulfilled") == 1)

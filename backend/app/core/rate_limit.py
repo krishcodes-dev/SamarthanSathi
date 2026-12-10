@@ -27,6 +27,8 @@ DISPATCH_PER_MINUTE = 30
 STATUS_PER_MINUTE = 30
 # Feedback is a single form per request: ten a minute is more than any person fills in.
 FEEDBACK_PER_MINUTE = 10
+# Correcting a request's quantity is one click per request, like a status change: same budget.
+QUANTITY_PER_MINUTE = 30
 # A restock or write-off is one click per resource, like a dispatch: same budget.
 STOCK_PER_MINUTE = 30
 # Provider and resource forms (create, edit, archive, restore) are typed in by a person, a few a
@@ -99,6 +101,7 @@ dispatch_limit = RateLimit(DISPATCH_PER_MINUTE)
 status_limit = RateLimit(STATUS_PER_MINUTE)
 # The two feedback routes share one budget: they are one feature, from the same people.
 feedback_limit = RateLimit(FEEDBACK_PER_MINUTE)
+quantity_limit = RateLimit(QUANTITY_PER_MINUTE)
 stock_limit = RateLimit(STOCK_PER_MINUTE)
 # Every provider and resource form shares one budget: one feature, the same people.
 admin_limit = RateLimit(ADMIN_PER_MINUTE)
@@ -109,6 +112,7 @@ ALL_LIMITS = (
     dispatch_limit,
     status_limit,
     feedback_limit,
+    quantity_limit,
     stock_limit,
     admin_limit,
 )

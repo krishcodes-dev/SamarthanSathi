@@ -311,6 +311,15 @@ Reason = Annotated[
 ]
 
 
+class QuantityCorrection(BaseModel):
+    """A dispatcher's correction of how many units a request needs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    requested_quantity: int = Field(..., gt=0, le=MAX_UNITS)
+    reason: Reason | None = Field(None, description="Why, e.g. 'caller rang back: 6 people'")
+
+
 # ===== PROVIDERS AND RESOURCES =====
 
 

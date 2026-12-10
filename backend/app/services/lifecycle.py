@@ -135,16 +135,22 @@ def change_status(
     return audit_event("status_changed", request.id, before, after)
 
 
+def fulfil_if_met(request: CrisisRequest) -> list[AuditEvent]:
+    """IN_PROGRESS -> FULFILLED once the dispatches cover the requested quantity: after a dispatch,
+    or after a dispatcher corrects the quantity. An audit event if it moved, else nothing."""
+    if (
+        request.status is S.IN_PROGRESS
+        and request.requested_quantity is not None
+        and request.fulfilled_quantity >= request.requested_quantity
+    ):
+        return [change_status(request, S.FULFILLED, manual=False)]
+    return []
+
+
 def advance_after_dispatch(request: CrisisRequest) -> list[AuditEvent]:
     """The automatic moves after a dispatch updated fulfilled_quantity: NEW -> IN_PROGRESS, then
     IN_PROGRESS -> FULFILLED once the need is met. Returns one audit event per move."""
     events = []
     if request.status is S.NEW:
         events.append(change_status(request, S.IN_PROGRESS, manual=False))
-    if (
-        request.status is S.IN_PROGRESS
-        and request.requested_quantity is not None
-        and request.fulfilled_quantity >= request.requested_quantity
-    ):
-        events.append(change_status(request, S.FULFILLED, manual=False))
-    return events
+    return events + fulfil_if_met(request)
