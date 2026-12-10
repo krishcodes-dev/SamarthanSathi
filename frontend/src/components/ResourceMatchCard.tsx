@@ -3,6 +3,14 @@ import DispatchButton from './DispatchButton';
 import { CheckCircle, MapPin, Package } from 'lucide-react';
 import type { DispatchResult, ResourceMatch } from '../api/client';
 
+// Availability is derived on the server (archived, out of stock or available); matches only
+// carry available resources, but the card says what it got.
+const AVAILABILITY_LABEL: Record<ResourceMatch['availability'], string> = {
+    available: 'available',
+    out_of_stock: 'out of stock',
+    archived: 'archived',
+};
+
 export default function ResourceMatchCard({
     match,
     requestId,
@@ -14,7 +22,14 @@ export default function ResourceMatchCard({
     remainingQuantity?: number | null;
     onDispatch?: (result: DispatchResult) => void;
 }) {
-    const { provider_name, resource_type, quantity_available, match_score, distance_km } = match;
+    const {
+        provider_name,
+        resource_type,
+        quantity_available,
+        availability,
+        match_score,
+        distance_km,
+    } = match;
     const [dispatched, setDispatched] = useState(false);
 
     return (
@@ -29,7 +44,9 @@ export default function ResourceMatchCard({
                         <span className="flex items-center gap-1">
                             <MapPin size={12} aria-hidden="true" /> {distance_km.toFixed(1)} km
                         </span>
-                        <span>{quantity_available} units available</span>
+                        <span>
+                            {quantity_available} units {AVAILABILITY_LABEL[availability]}
+                        </span>
                     </div>
                 </div>
                 <span className="chip bg-gray-100 text-gray-800">
