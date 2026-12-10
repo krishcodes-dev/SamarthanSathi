@@ -295,3 +295,55 @@ test('Escape closes the report form', async () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+test('the "Need met" notice keeps the feedback form and adds Close and View details', async () => {
+    let state: 'open' | 'fulfilled' | 'closed' = 'open';
+    const sent = fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue'))
+            return { status: 200, data: state === 'open' ? [queueItem({ quantity: 3 })] : [] };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            state = 'fulfilled';
+            return { status: 201, data: dispatchResult(3, 'fulfilled') };
+        }
+        if (req.url.endsWith('/status')) {
+            state = 'closed';
+            return { status: 200, data: {} };
+        }
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+
+    const notice = await screen.findByText(/Need met/);
+    const box = notice.closest('[role="status"]') as HTMLElement;
+    expect(within(box).getByRole('link', { name: /View details/ })).toHaveAttribute(
+        'href',
+        `/requests/${REQUEST_ID}`,
+    );
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument(); // feedback stays
+    expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+
+    await userEvent.click(within(box).getByRole('button', { name: 'Close request' }));
+    expect(await screen.findByText('No open requests')).toBeInTheDocument();
+    const post = sent.find((s) => s.url.endsWith('/status'))!;
+    expect(post.body).toEqual({ status: 'closed' });
+    expect(sent.slice(sent.indexOf(post) + 1).some((s) => s.url.endsWith('/queue'))).toBe(true);
+});
+
+test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
+    'a %s card offers no Find Resources, only its details',
+    async (status) => {
+        fakeApi((req: Sent) =>
+            req.url.endsWith('/queue')
+                ? { status: 200, data: [queueItem({ quantity: 3 }, { status })] }
+                : { status: 200, data: {} },
+        );
+        renderDashboard();
+        const details = await screen.findByRole('link', { name: /View details/ });
+        expect(details).toHaveAttribute('href', `/requests/${REQUEST_ID}`);
+        expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+    },
+);

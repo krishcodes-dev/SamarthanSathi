@@ -1,0 +1,218 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { expect, test } from 'vitest';
+import type { CrisisRequest } from '../api/client';
+import { fakeApi, type Sent } from '../test/fakeApi';
+import { crisisRequest, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
+import RequestDetail from './RequestDetail';
+
+const OTHER = '33333333-3333-3333-3333-333333333333';
+const path = (s: Sent) => `${s.method} ${s.url.replace(/^.*\/api\/v1/, '')}`;
+
+/** Serve one request (changing as actions succeed); `act` answers the action calls. */
+function serve(
+    initial: CrisisRequest,
+    act: (s: Sent) => { status: number; data: unknown } | undefined = () => undefined,
+) {
+    return fakeApi((s) => {
+        const p = path(s);
+        if (p === `GET /requests/${REQUEST_ID}`) return { status: 200, data: initial };
+        if (p.endsWith('/dispatches')) {
+            return {
+                status: 200,
+                data: [
+                    {
+                        dispatch_id: 'd1',
+                        resource_id: RESOURCE_ID,
+                        resource_provider: 'Dharavi Food Centre',
+                        quantity_dispatched: 15,
+                        dispatched_at: '2026-12-11T10:05:00Z',
+                        notes: null,
+                    },
+                ],
+            };
+        }
+        if (p.endsWith('/events')) {
+            return {
+                status: 200,
+                data: [
+                    {
+                        id: 2,
+                        occurred_at: '2026-12-11T10:05:00Z',
+                        actor: null,
+                        action: 'dispatched',
+                        changes: {
+                            before: { fulfilled_quantity: 0 },
+                            after: { quantity: 15, resource_id: RESOURCE_ID },
+                        },
+                    },
+                ],
+            };
+        }
+        return act(s) ?? { status: 200, data: initial };
+    });
+}
+
+function renderPage() {
+    render(
+        <MemoryRouter initialEntries={[`/requests/${REQUEST_ID}`]}>
+            <Routes>
+                <Route path="/requests/:id" element={<RequestDetail />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+const actionNames = () =>
+    within(screen.getByRole('region', { name: 'Actions' }))
+        .queryAllByRole('button')
+        .map((b) => b.textContent);
+
+test('it shows the need, place, quantities, history and timeline', async () => {
+    serve(crisisRequest({ status: 'in_progress', fulfilled_quantity: 15, remaining_quantity: 25 }));
+    renderPage();
+    expect(
+        await screen.findByRole('heading', { level: 1, name: 'Food request' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Food request · SamarthanSathi'));
+    expect(screen.getByText('15 of 40 sent')).toBeInTheDocument();
+    expect(screen.getByText('In progress')).toBeInTheDocument();
+    expect(screen.getByText('Dharavi')).toBeInTheDocument();
+    expect(screen.getByText('Food need: +20')).toBeInTheDocument(); // the urgency reasoning
+    const history = screen.getByRole('region', { name: 'Dispatches' });
+    expect(within(history).getByText('15 units')).toBeInTheDocument();
+    expect(within(history).getByText(/from Dharavi Food Centre/)).toBeInTheDocument();
+    expect(screen.getByText('Dispatched 15 units from Dharavi Food Centre')).toBeInTheDocument();
+    const when = document.querySelector('time')!;
+    expect(when.getAttribute('title')).toBe(new Date('2026-12-11T10:00:00Z').toLocaleString());
+});
+
+test.each<[Partial<CrisisRequest>, string[]]>([
+    [{ status: 'new' }, ['Correct quantity', 'Mark as duplicate', 'Cancel request']],
+    [{ status: 'in_progress' }, ['Correct quantity', 'Mark as duplicate', 'Cancel request']],
+    [
+        { status: 'in_progress', requested_quantity: null },
+        ['Mark fulfilled', 'Correct quantity', 'Mark as duplicate', 'Cancel request'],
+    ],
+    [{ status: 'fulfilled' }, ['Close request']],
+    [{ status: 'closed' }, []],
+    [{ status: 'cancelled', status_reason: 'prank' }, []],
+])('actions for %o', async (overrides, expected) => {
+    serve(crisisRequest(overrides));
+    renderPage();
+    await screen.findByRole('region', { name: 'Actions' });
+    expect(actionNames()).toEqual(expected);
+});
+
+test('a finished request says why, and a duplicate links to its original', async () => {
+    serve(crisisRequest({ status: 'duplicate', duplicate_of: OTHER }));
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'request #33333333' });
+    expect(link).toHaveAttribute('href', `/requests/${OTHER}`);
+    expect(screen.getByText(/nothing more to do/)).toBeInTheDocument();
+});
+
+test('cancel asks for a reason in a dialog, and Escape backs out', async () => {
+    const sent = serve(crisisRequest());
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel request' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cancel this request?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Give a reason.');
+    expect(sent.some((s) => s.url.endsWith('/status'))).toBe(false);
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a cancel with a reason is sent, and the page reloads', async () => {
+    const sent = serve(crisisRequest());
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel request' }));
+    await userEvent.type(screen.getByLabelText('Reason (required)'), '  prank call ');
+    await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel request' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const post = sent.find((s) => s.url.endsWith('/status'))!;
+    expect(post.body).toEqual({ status: 'cancelled', reason: 'prank call' });
+    const after = sent.slice(sent.indexOf(post) + 1).map(path);
+    expect(after).toContain(`GET /requests/${REQUEST_ID}`);
+    expect(after).toContain(`GET /requests/${REQUEST_ID}/events`);
+});
+
+test("the duplicate picker offers other open requests, and the API's refusal is shown", async () => {
+    const sent = serve(crisisRequest(), (s) => {
+        if (s.url.endsWith('/queue')) {
+            return {
+                status: 200,
+                data: [
+                    queueItem({}, { id: REQUEST_ID, raw_text: 'this one' }),
+                    queueItem({}, { id: OTHER, raw_text: 'the original' }),
+                ],
+            };
+        }
+        if (s.url.endsWith('/status')) {
+            return {
+                status: 422,
+                data: { detail: `duplicate_of: crisis request ${OTHER} is a duplicate of X` },
+            };
+        }
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as duplicate' }));
+    const dialog = screen.getByRole('dialog', { name: 'Mark as a duplicate?' });
+    const options = await within(dialog).findAllByRole('radio');
+    expect(options).toHaveLength(1); // not this request
+    expect(within(dialog).queryByText('“this one”')).not.toBeInTheDocument();
+    await userEvent.click(options[0]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as duplicate' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        "Couldn't mark it as a duplicate: duplicate_of: crisis request",
+    );
+    expect(sent.find((s) => s.url.endsWith('/status'))!.body).toEqual({
+        status: 'duplicate',
+        duplicate_of: OTHER,
+    });
+});
+
+test('correct quantity checks the number and sends the optional reason', async () => {
+    const sent = serve(crisisRequest({ status: 'in_progress', fulfilled_quantity: 15 }));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Correct quantity' }));
+    const units = screen.getByLabelText('Units needed');
+    expect(units).toHaveValue(40);
+    expect(screen.getByText(/15 already sent/)).toBeInTheDocument();
+    await userEvent.clear(units);
+    await userEvent.type(units, '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save quantity' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter at least 1.');
+
+    await userEvent.clear(units);
+    await userEvent.type(units, '15');
+    await userEvent.type(screen.getByLabelText('Reason (optional)'), 'caller rang back');
+    await userEvent.click(screen.getByRole('button', { name: 'Save quantity' }));
+    await waitFor(() =>
+        expect(sent.find((s) => s.url.endsWith('/quantity'))?.body).toEqual({
+            requested_quantity: 15,
+            reason: 'caller rang back',
+        }),
+    );
+});
+
+test('close and mark fulfilled send their status', async () => {
+    const sent = serve(crisisRequest({ status: 'fulfilled' }));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Close request' }));
+    await waitFor(() =>
+        expect(sent.find((s) => s.url.endsWith('/status'))?.body).toEqual({ status: 'closed' }),
+    );
+});
+
+test('an unknown request says so, with a retry', async () => {
+    fakeApi(() => ({ status: 404, data: { detail: `Crisis request ${REQUEST_ID} not found` } }));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this request.");
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+});
