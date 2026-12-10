@@ -11,7 +11,8 @@ Accurate to the current code. Later phases update this file when the contract ch
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
   A 2xx always means the action happened.
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
-  changes 30, and 10 for the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
+  together (create, rename, edit, archive, restore), and 10 for the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
@@ -28,9 +29,20 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
 | GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
 | GET | `/api/v1/requests/{request_id}/dispatches` | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
-| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips resources with no stock or marked UNAVAILABLE, and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
-| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, or the resource has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. Never updates `availability_status` (6.4) |
+| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
+| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
 | POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
+| POST | `/api/v1/requests/{request_id}/quantity` | `api/routes/requests.py → correct_quantity` | path UUID; body `QuantityCorrection` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | A dispatcher's correction of `requested_quantity` (also when it was unknown). Locks the request. 409 unless NEW or IN_PROGRESS; 422 unless 1–1,000,000. An in-progress request set at or below `fulfilled_quantity` becomes fulfilled (an automatic `status_changed` event). Writes `quantity_corrected` (before/after, reason); `reporter_corrections` is untouched |
+| GET | `/api/v1/providers` | `api/routes/providers.py → list_providers` | — | `ProviderResponse[]` | 200 | By name, ignoring case |
+| POST | `/api/v1/providers` | `api/routes/providers.py → create_provider` | `ProviderWrite` | `ProviderResponse` | 201, 409, 422, 429 | 409 when the name exists ignoring case. Audit `provider_created` |
+| PATCH | `/api/v1/providers/{provider_id}` | `api/routes/providers.py → rename_provider` | path UUID; `ProviderWrite` | `ProviderResponse` | 200, 404, 409, 422, 429 | Rename. Locks the provider. Audit `provider_renamed`. No delete route |
+| GET | `/api/v1/resources` | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false) | `ResourceResponse[]` | 200, 422 | By type, then location name. Archived ones only when asked |
+| GET | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → get_resource` | path UUID | `ResourceResponse` | 200, 404, 422 | Archived ones too |
+| POST | `/api/v1/resources` | `api/routes/resources.py → create_resource` | `ResourceCreate` | `ResourceResponse` | 201, 422, 429 | 422: unknown provider, quantity below 0, coordinates outside `MUMBAI_SERVICE_REGION`, or any extra field (availability is derived). Audit `resource_created` |
+| PATCH | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → update_resource` | path UUID; `ResourceUpdate` | `ResourceResponse` | 200, 404, 422, 429 | Provider, location name, coordinates (both or neither, inside the region). The type is fixed and stock moves only through `/stock`: sending either is 422. Locks the resource. Audit `resource_updated` (only the fields that changed) |
+| POST | `/api/v1/resources/{resource_id}/stock` | `api/routes/resources.py → change_stock` | path UUID; `StockChange` | `ResourceResponse` | 200, 404, 409, 422, 429 | A signed change with a reason, never an absolute value (ADR 0026). Locks the resource `FOR UPDATE`, as dispatch does. 409 when the result would be below 0. Audit `stock_changed` |
+| POST | `/api/v1/resources/{resource_id}/archive` | `api/routes/resources.py → archive_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | Never matched or dispatched until restored. 409 if already archived. Locks the resource. Audit `resource_archived`. No delete route |
+| POST | `/api/v1/resources/{resource_id}/restore` | `api/routes/resources.py → restore_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | 409 if not archived. Audit `resource_restored` |
 | POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
 | POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
@@ -63,7 +75,19 @@ transaction (two audit events). Status codes for `POST /requests/{id}/status`:
 Every dispatch and every status change also writes `audit_events` rows in the same transaction
 (`dispatched`: before/after `fulfilled_quantity` and `resource_stock`, plus `dispatch_id`,
 `resource_id`, `quantity`; `status_changed`: before/after `status`, `automatic`, and `reason` or
-`duplicate_of` when given). No route reads them yet; `actor` is null until Phase 7.
+`duplicate_of` when given; `quantity_corrected`: before/after `requested_quantity`, and `reason`).
+Providers and resources have their own (`entity_type` `provider` or `resource`): `provider_created`,
+`provider_renamed`, `resource_created`, `resource_updated`, `stock_changed` (with `change` and
+`reason`), `resource_archived`, `resource_restored`. No route reads them yet; `actor` is null
+until Phase 7.
+
+### Contract changes in Phase 6B
+
+| Route | Before | After |
+|---|---|---|
+| matches | `provider_name`; reasoning had a fourth line, `ℹ️ Status: …`; skipped resources marked unavailable | adds `provider_id` and `availability`; the status line is gone (every match is available); archived and out-of-stock resources are skipped by the query |
+| dispatch | — | 409 for an archived resource |
+| — | — | new: `/requests/{id}/quantity`, `/providers` (list, create, rename), `/resources` (list, get, create, edit, stock, archive, restore) |
 
 ### Contract changes in Phase 6A
 
@@ -165,9 +189,26 @@ is 422.
 **`DispatchLogItem`**: `dispatch_id`, `resource_id`, `resource_provider`, `quantity_dispatched`,
 `dispatched_at`, `notes`.
 
-**`ResourceMatchResponse`**: `resource_id`, `provider_name`, `resource_type`, `quantity_available`,
-`location_name`, `distance_km`, `match_score` (0–1), `is_partial_fulfillment`,
-`fulfillment_ratio` (0–1), `reasoning` (list of strings).
+**`ResourceMatchResponse`**: `resource_id`, `provider_id`, `provider_name`, `availability`
+(always `available` here), `resource_type`, `quantity_available`, `location_name`, `distance_km`,
+`match_score` (0–1), `is_partial_fulfillment`, `fulfillment_ratio` (0–1), `reasoning` (list of
+strings).
+
+**`QuantityCorrection`** (request body): `requested_quantity` (1–1,000,000), `reason` (optional;
+trimmed, 1–500 chars). Any other field is 422.
+
+**`ProviderWrite`** (request body): `name` (trimmed, 1–255 chars). **`ProviderResponse`**: `id`,
+`name`, `created_at`.
+
+**`ResourceCreate`** (request body): `provider_id`, `resource_type`, `quantity_available`
+(0–1,000,000), `location_name` (1–255), `latitude`, `longitude` (inside `MUMBAI_SERVICE_REGION`:
+lat 18.85–19.35, lng 72.75–73.10). **`ResourceUpdate`**: any of `provider_id`, `location_name`,
+`latitude` with `longitude`. **`StockChange`**: `change` (non-zero, −1,000,000 to 1,000,000),
+`reason` (required, 1–500). All three refuse other fields (422).
+
+**`ResourceResponse`**: `id`, `provider_id`, `provider_name`, `resource_type`,
+`quantity_available`, `location_name`, `latitude`, `longitude`, `availability` (`available`,
+`out_of_stock` or `archived`; derived), `archived_at`, `created_at`, `last_updated`.
 
 **`DispatchResponse`**: `dispatch_id`, `request_id`, `resource_id`, `quantity_dispatched`,
 `resource_provider`, `dispatched_at`, `notes`, `message`, `request_status` (after this dispatch),

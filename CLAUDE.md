@@ -24,16 +24,16 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/routes/          requests.py, preview.py, feedback.py; /health is in app/api/health.py
+  app/api/routes/          requests.py, preview.py, feedback.py, providers.py, resources.py; /health is in app/api/health.py
   app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
-  app/models/              SQLAlchemy models: crisis.py, feedback.py
+  app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
                            hybrid_extraction, intent, location, geocoding, urgency, matching, validator
   app/utils/               geo.py (haversine), logger.py
-  alembic/versions/        migrations (0001_baseline, 0002, 0003); every schema change is a new migration
+  alembic/versions/        migrations (0001_baseline … 0005); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
-  seed_resources.py        idempotent upsert of 33 demo Mumbai resources
+  seed_resources.py        idempotent upsert of 33 demo Mumbai resources and their providers
   reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
   Dockerfile               the production image (Render); scripts/smoke.sh tests a running API
   eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
