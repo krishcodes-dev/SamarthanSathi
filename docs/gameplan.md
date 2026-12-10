@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.11 · 2026-12-10 (after the Phase 6A review)
+> Version 1.12 · 2026-12-10 (after the Phase 6B review)
 
 ---
 
@@ -405,6 +405,15 @@ flowchart LR
 | 2026-12-10 | A dispatcher can correct an open request's requested quantity (audited); setting it at or below what has been sent fulfils the request. Built in 6B | The extracted quantity can be wrong, and one correction covers both too high and too low |
 | 2026-12-10 | Requests already in_progress whose dispatches cover their need stay in_progress after 0004 | Demo data; the nightly reset clears it |
 | 2026-12-10 | Status buttons, the request detail and the fulfilled card's Find Resources toggle wait for 6C; until then the status action is API-only | 6C redesigns those screens |
+| 2026-12-10 | Phase 6B reviewed and approved with no fixups | Gameplan v1.12 |
+| 2026-12-10 | Providers are a table (name unique ignoring case, no personal data); migration 0005 and the seed give the seeded providers the same uuid5 ids | The nightly reset and any later seed line up with the migrated rows |
+| 2026-12-10 | Resource availability is derived (archived, out of stock, available), never stored; matching and dispatch filter it in SQL, served by `ix_resources_matchable` | One source of truth: the stock and `archived_at` |
+| 2026-12-10 | Stock changes are signed deltas with a reason, under the resource lock; absolute values are refused | A restock can't overwrite a dispatch that commits at the same moment |
+| 2026-12-10 | Resources are archived, never deleted; `dispatch_logs.resource_id` is ON DELETE RESTRICT. Archived resources can still be restocked | History can't vanish with a resource; a restock can come before a restore |
+| 2026-12-10 | A dispatcher corrects an open request's quantity with `POST /requests/{id}/quantity`; at or below what was sent, the request becomes fulfilled automatically | Built as decided in the 6A review |
+| 2026-12-10 | Coordinates of new and edited resources must lie in `MUMBAI_SERVICE_REGION`; quantities are capped at `MAX_UNITS` (1,000,000) | A resource outside the city never matches; a huge value would overflow a Postgres integer |
+| 2026-12-10 | Provider names aren't Unicode-normalised | The seeded names are ASCII and API-created providers get random ids, so the two `lower()` functions never have to agree |
+| 2026-12-10 | The resource and provider lists get a bounded `limit` (named default and maximum) and a stable order, not paging; built in 6C | Public creates are rate-limited but not capped, so an unbounded list could grow until the nightly reset |
 
 ---
 
