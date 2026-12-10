@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.13 · 2026-12-11 (after the Phase 6C review)
+> Version 1.14 · 2026-12-11 (after the Phase 6C fixups)
 
 ---
 
@@ -210,6 +210,8 @@ Run as sessions: **6A** the request lifecycle, several dispatches per request, t
 **Exit:** a request can go from NEW to CLOSED through several partial dispatches, and all of it is tested.
 
 ### Phase 7 — Auth, roles, live queue (6–8 h)
+
+Run as sessions: **7A** accounts, roles, login and the frontend's sign-in, so the live site keeps working from the moment writes need a login (7.1, 7.2 and the sign-in part of 7.5). **7B** the live queue over SSE and the hardening (7.3, 7.4). **7C** role-based screens and the admin audit view (the rest of 7.5).
 
 | Step | What |
 |---|---|
@@ -422,6 +424,9 @@ flowchart LR
 | 2026-12-11 | Lists default to 100 and allow at most 500; the admin screens ask for 500 and the duplicate picker for the first 200 open requests | Demo-sized; search can come when the data outgrows it |
 | 2026-12-11 | The admin screens are open to everyone until Phase 7's login, with a note saying so | Public demo; the nightly reset undoes edits |
 | 2026-12-11 | A resource's own dispatch history waits for the audit view (7.5); the README GIF stays until README v2 (9.2) | No per-resource route yet; the GIF is still accurate |
+| 2026-12-11 | Phase 6C fixups reviewed and approved; #15 merged (main `a6f9884`). Phase 6 is complete | Gameplan v1.14 |
+| 2026-12-11 | `allowed_actions` also comes back from submit, the status change and the quantity correction | The page never needs a second request to know its buttons |
+| 2026-12-11 | Phase 7 split into 7A (accounts, roles, login, sign-in screens), 7B (live queue, hardening) and 7C (role-based screens, audit view) | Login and the frontend's sign-in ship together, so the live site never breaks between sessions |
 
 ---
 
