@@ -12,8 +12,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.rate_limit import dispatch_limit, status_limit, submit_limit
-from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
+from app.core.rate_limit import dispatch_limit, quantity_limit, status_limit, submit_limit
+from app.models.crisis import (
+    CrisisRequest,
+    DispatchLog,
+    Provider,
+    RequestStatus,
+    Resource,
+    ResourceType,
+)
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     CrisisRequestCreate,
@@ -21,6 +28,7 @@ from app.schemas.crisis import (
     CrisisRequestResponse,
     DispatchLogItem,
     DispatchResponse,
+    QuantityCorrection,
     RequestMatchesResponse,
     ResourceMatchResponse,
     StatusChange,
@@ -32,6 +40,7 @@ from app.services.lifecycle import (
     advance_after_dispatch,
     audit_event,
     change_status,
+    fulfil_if_met,
 )
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_submission
@@ -251,8 +260,9 @@ async def get_dispatch_history(
 ) -> list[DispatchLogItem]:
     await get_request_or_404(db, request_id)
     rows = await db.execute(
-        select(DispatchLog, Resource.provider_name)
+        select(DispatchLog, Provider.name)
         .join(Resource, DispatchLog.resource_id == Resource.id)
+        .join(Provider, Resource.provider_id == Provider.id)
         .where(DispatchLog.request_id == request_id)
         .order_by(DispatchLog.dispatched_at, DispatchLog.id)
     )
@@ -310,8 +320,12 @@ async def get_resource_matches(
         resource_type = ResourceType(crisis_request.need_type)
     except ValueError:
         return RequestMatchesResponse(**quantities(crisis_request), matches=[])
+    # Only what can be dispatched, filtered here in SQL (ix_resources_matchable serves it).
     resource_result = await db.execute(
-        select(Resource).where(Resource.resource_type == resource_type)
+        select(Resource)
+        .where(Resource.resource_type == resource_type)
+        .where(Resource.archived_at.is_(None))
+        .where(Resource.quantity_available > 0)
     )
 
     matches = match_resources(
@@ -360,21 +374,30 @@ async def dispatch_resource(
     if quantity is None:
         quantity = crisis_request.remaining_quantity or 1
 
-    # 2. Lock the resource, only if it has the stock (D4: a waiting dispatch re-checks the
-    # predicate against the committed row, so stock never goes below zero).
+    # 2. Lock the resource, only if it isn't archived and has the stock (D4: a waiting dispatch
+    # re-checks the predicate against the committed row, so stock never goes below zero and an
+    # archive that commits first wins).
     resource = await db.scalar(
         select(Resource)
         .where(Resource.id == resource_id)
+        .where(Resource.archived_at.is_(None))
         .where(Resource.quantity_available >= quantity)
         .with_for_update()
     )
     if not resource:
-        # The locked SELECT found nothing: either the resource doesn't exist, or it has too little
-        # stock. A plain read tells them apart; it decides only the status code, never the stock.
-        exists = await db.scalar(select(Resource.id).where(Resource.id == resource_id))
-        if exists is None:
+        # The locked SELECT found nothing: the resource doesn't exist, is archived, or has too
+        # little stock. A plain read tells them apart; it decides only the status code.
+        found = (
+            await db.execute(select(Resource.archived_at).where(Resource.id == resource_id))
+        ).first()
+        if found is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail=f"Resource {resource_id} not found"
+            )
+        if found.archived_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Resource {resource_id} is archived: restore it before dispatching",
             )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -498,6 +521,34 @@ async def change_request_status(
                 ),
             )
     db.add(event)
+    await db.commit()
+    await db.refresh(crisis_request)
+    return CrisisRequestResponse.model_validate(crisis_request)
+
+
+@router.post(
+    "/{request_id}/quantity",
+    response_model=CrisisRequestResponse,
+    summary="Correct how many units a request needs",
+    description=(
+        "Only while the request is new or in progress. Setting it at or below what was already "
+        "sent makes an in-progress request fulfilled."
+    ),
+    dependencies=[Depends(quantity_limit)],
+)
+async def correct_quantity(
+    request_id: uuid.UUID, body: QuantityCorrection, db: AsyncSession = Depends(get_db)
+) -> CrisisRequestResponse:
+    # The same lock as a dispatch (ADR 0024): fulfilled_quantity can't move under this check.
+    crisis_request = await lock_request_or_404(db, request_id)
+    ensure_open(crisis_request, "a quantity correction")
+    before = {"requested_quantity": crisis_request.requested_quantity}
+    crisis_request.requested_quantity = body.requested_quantity
+    after: dict = {"requested_quantity": body.requested_quantity}
+    if body.reason:
+        after["reason"] = body.reason
+    db.add(audit_event("quantity_corrected", request_id, before, after))
+    db.add_all(fulfil_if_met(crisis_request))
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.model_validate(crisis_request)

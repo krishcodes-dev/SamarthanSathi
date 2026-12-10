@@ -2,9 +2,10 @@
 
 from app.models.audit import AuditEvent
 from app.models.crisis import (
-    AvailabilityStatus,
+    Availability,
     CrisisRequest,
     DispatchLog,
+    Provider,
     RequestStatus,
     Resource,
     ResourceType,
@@ -18,7 +19,8 @@ __all__ = [
     "DispatchLog",
     "RequestStatus",
     "ResourceType",
-    "AvailabilityStatus",
+    "Availability",
+    "Provider",
     "UserFeedback",
     "ReporterCorrection",
     "DispatcherFeedback",

@@ -20,7 +20,7 @@ from sqlalchemy.pool import NullPool
 from app.core.database import get_db
 from app.main import app
 from app.models.audit import AuditEvent
-from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource
+from app.models.crisis import CrisisRequest, DispatchLog, Provider, RequestStatus, Resource
 from tests.conftest import TEST_DATABASE_URL
 from tests.factories import build_request, build_resource
 
@@ -73,9 +73,10 @@ async def committed(
         yield request.id, resource.id
     finally:
         async with sessionmaker() as session:
-            # dispatch_logs go with them (ON DELETE CASCADE).
+            # dispatch_logs go with the request (ON DELETE CASCADE), so the resource can go.
             await session.execute(delete(CrisisRequest).where(CrisisRequest.id == request.id))
             await session.execute(delete(Resource).where(Resource.id == resource.id))
+            await session.execute(delete(Provider).where(Provider.id == resource.provider_id))
             await session.commit()
 
 
@@ -131,11 +132,16 @@ async def rows(sessionmaker: async_sessionmaker[AsyncSession]):
 
     yield make
     request_ids = [o.id for o in made if isinstance(o, CrisisRequest)]
+    resources = [o for o in made if isinstance(o, Resource)]
+    resource_ids = [r.id for r in resources]
     async with sessionmaker() as session:
-        await session.execute(delete(AuditEvent).where(AuditEvent.entity_id.in_(request_ids)))
+        await session.execute(
+            delete(AuditEvent).where(AuditEvent.entity_id.in_(request_ids + resource_ids))
+        )
         await session.execute(delete(CrisisRequest).where(CrisisRequest.id.in_(request_ids)))
-        resource_ids = [o.id for o in made if isinstance(o, Resource)]
         await session.execute(delete(Resource).where(Resource.id.in_(resource_ids)))
+        provider_ids = {r.provider_id for r in resources}
+        await session.execute(delete(Provider).where(Provider.id.in_(provider_ids)))
         await session.commit()
 
 
@@ -283,3 +289,124 @@ async def test_crossed_dispatches_never_deadlock(client, sessionmaker, rows, rou
     stock_y, logs_y = await stock_and_logs(sessionmaker, y)
     assert (stock_x, stock_y) == (0, 0) and logs_x + logs_y == 2 * PAIR_STOCK
     assert sum(totals.values()) == 2 * PAIR_STOCK
+
+
+# ----- Phase 6B: stock changes, archive and quantity corrections against dispatch -----
+
+START_STOCK = 10
+STOCK_DISPATCHES = 12  # single units: with the write-offs below, some must run out
+STOCK_CHANGES = [+3, -4, +2, -5, +1, -2]  # restocks and write-offs, sent among the dispatches
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_stock_changes_and_dispatches_lose_no_update(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=START_STOCK)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 1}) for _ in range(STOCK_DISPATCHES)]
+    for i, change in enumerate(STOCK_CHANGES):
+        calls.insert(
+            2 * i + 1,
+            client.post(
+                f"{API}/resources/{resource_id}/stock", json={"change": change, "reason": "race"}
+            ),
+        )
+    responses = await asyncio.gather(*calls)
+    changes = [r for r in responses if r.request.url.path.endswith("/stock")]
+    dispatches = [r for r in responses if "/dispatch/" in r.request.url.path]
+    assert {r.status_code for r in changes} <= {200, 409}
+    assert {r.status_code for r in dispatches} <= {201, 409}
+
+    applied = sum(
+        change for change, r in zip(STOCK_CHANGES, changes, strict=True) if r.status_code == 200
+    )
+    sent = sum(r.status_code == 201 for r in dispatches)
+    stock, logs = await stock_and_logs(sessionmaker, resource_id)
+    assert stock == START_STOCK + applied - sent >= 0
+    assert logs == sent
+
+
+ARCHIVE_DISPATCHES = 10
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_no_dispatch_lands_after_an_archive(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=100)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 1}) for _ in range(ARCHIVE_DISPATCHES)]
+    calls.insert(ARCHIVE_DISPATCHES // 2, client.post(f"{API}/resources/{resource_id}/archive"))
+    responses = await asyncio.gather(*calls)
+    archive = responses.pop(ARCHIVE_DISPATCHES // 2)
+    assert archive.status_code == 200
+    assert {r.status_code for r in responses} <= {201, 409}
+    refused = [r.json()["detail"] for r in responses if r.status_code == 409]
+    assert all("archived" in detail for detail in refused)
+
+    # Both write their audit event while holding the resource's lock, so the ids are lock order:
+    # every logged dispatch's event comes before the archive's.
+    async with sessionmaker() as session:
+        events = (
+            await session.execute(
+                select(AuditEvent.id, AuditEvent.action).where(
+                    AuditEvent.entity_id.in_([request_id, resource_id]),
+                    AuditEvent.action.in_(["dispatched", "resource_archived"]),
+                )
+            )
+        ).all()
+    archived_at = next(i for i, action in events if action == "resource_archived")
+    dispatched = [i for i, action in events if action == "dispatched"]
+    assert all(i < archived_at for i in dispatched)
+    stock, logs = await stock_and_logs(sessionmaker, resource_id)
+    assert logs == len(dispatched) == sum(r.status_code == 201 for r in responses)
+    assert stock == 100 - logs
+
+
+CORRECTION_NEED = 20
+CORRECTION_DISPATCHES = 8  # two units each: 16 in all, short of 20 unless a correction lowers it
+CORRECTIONS = [12, 25, 6, 30]
+
+
+def assert_fulfilled_exactly_when_met(trail: list[tuple[str, dict]], requested: int) -> None:
+    """Replay the audit trail. Between transactions an in-progress request is never already met,
+    and it becomes fulfilled at most once, in the transaction that met the need."""
+    fulfilled, status = 0, "new"
+    for i, (action, changes) in enumerate(trail):
+        after = changes["after"]
+        if action == "dispatched":
+            fulfilled = after["fulfilled_quantity"]
+        elif action == "quantity_corrected":
+            requested = after["requested_quantity"]
+        else:
+            status = after["status"]
+            if status == "fulfilled":
+                assert fulfilled >= requested and after["automatic"]
+        transaction_ends = i + 1 == len(trail) or trail[i + 1][0] != "status_changed"
+        if transaction_ends and status == "in_progress":
+            assert fulfilled < requested, f"met but still in progress after event {i}"
+    assert became(trail, "fulfilled") <= 1
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_quantity_corrections_and_dispatches_fulfil_once(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=CORRECTION_NEED), build_resource(quantity_available=100)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 2}) for _ in range(CORRECTION_DISPATCHES)]
+    for i, value in enumerate(CORRECTIONS):
+        calls.insert(
+            2 * i + 1,
+            client.post(
+                f"{API}/requests/{request_id}/quantity", json={"requested_quantity": value}
+            ),
+        )
+    responses = await asyncio.gather(*calls)
+    assert {r.status_code for r in responses} <= {200, 201, 409}  # never a 500
+
+    status, fulfilled, logged, trail = await request_state(sessionmaker, request_id)
+    assert fulfilled == logged
+    assert_fulfilled_exactly_when_met(trail, CORRECTION_NEED)
+    assert (status == RequestStatus.FULFILLED) == (became(trail, "fulfilled") == 1)

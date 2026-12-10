@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from app.models.crisis import AvailabilityStatus, ResourceType
+from app.models.crisis import ResourceType
 from app.services import matching
 from app.services.matching import (
     MAX_MATCH_RADIUS_KM,
@@ -38,14 +38,7 @@ def res(name: str, kind: ResourceType, qty: int, lat: float, lng: float, **kw) -
 # The mock resources from the old script.
 COOPER = res("Cooper Hospital", ResourceType.MEDICAL, 10, 19.0562, 72.8341)
 LILAVATI = res("Lilavati Hospital", ResourceType.MEDICAL, 5, 19.0539, 72.8307)
-KEM = res(
-    "KEM Hospital",
-    ResourceType.MEDICAL,
-    20,
-    18.9934,
-    72.8413,
-    availability_status=AvailabilityStatus.PARTIALLY_AVAILABLE,
-)
+KEM = res("KEM Hospital", ResourceType.MEDICAL, 20, 18.9934, 72.8413)
 ANDHERI_RELIEF = res("Andheri Relief Center", ResourceType.BLANKETS, 100, 19.1197, 72.8464)
 MALAD_SHELTER = res("Malad Shelter", ResourceType.BLANKETS, 30, 19.1868, 72.8482)
 BANDRA_KITCHEN = res("Bandra Kitchen", ResourceType.FOOD, 200, 19.0544, 72.8419)
@@ -185,23 +178,8 @@ def test_missing_required_field_raises() -> None:
         match_crisis_request({"latitude": 19.0, "need_type": "food"}, MOCK_RESOURCES)
 
 
-def test_empty_stock_is_not_matched() -> None:
-    empty = res("Empty Clinic", ResourceType.MEDICAL, 0, 19.0562, 72.8341)
-    req = request(19.0562, 72.8341, "medical", 2, "U1 - Critical")
-    assert match_crisis_request(req, [empty], top_n=3) == []
-
-
-def test_unavailable_resource_is_not_matched() -> None:
-    closed = res(
-        "Closed Clinic",
-        ResourceType.MEDICAL,
-        10,
-        19.0562,
-        72.8341,
-        availability_status=AvailabilityStatus.UNAVAILABLE,
-    )
-    req = request(19.0562, 72.8341, "medical", 2, "U1 - Critical")
-    assert match_crisis_request(req, [closed], top_n=3) == []
+# Archived and out-of-stock resources are filtered by the matches query, in SQL (ADR 0026):
+# tests/test_resources_api.py checks it.
 
 
 def test_resource_in_another_city_is_not_matched() -> None:

@@ -2,10 +2,11 @@
 Resource matching engine for crisis requests.
 
 Matches crisis requests to available resources with urgency-aware weighting
-and partial fulfillment support.
+and partial fulfillment support. The caller passes only matchable resources: the query skips
+archived and out-of-stock ones (ADR 0026); this module filters by type, distance and score.
 """
 
-from app.models.crisis import AvailabilityStatus, Resource
+from app.models.crisis import Resource
 from app.utils.geo import haversine_distance
 
 # ===== CONFIGURATION =====
@@ -66,13 +67,6 @@ MAX_MATCH_RADIUS_KM = 60.0
 FALLBACK_LEVEL = "U4"  # an unknown or missing level is treated as Low, not as an emergency
 MIN_MATCH_SCORE = 0.2  # below this a match is noise (far and short of stock); hide it
 
-AVAILABILITY_LABELS = {
-    AvailabilityStatus.AVAILABLE: "Available",
-    AvailabilityStatus.PARTIALLY_AVAILABLE: "Limited",
-    AvailabilityStatus.DISPATCHED: "Dispatched",
-    AvailabilityStatus.UNAVAILABLE: "Unavailable",
-}
-
 
 def level_code(urgency_level: str | None) -> str:
     """ "U1 - Critical" -> "U1". Unknown or missing levels fall back to FALLBACK_LEVEL."""
@@ -102,18 +96,8 @@ def calculate_match_score(
         f"🎯 Match Score: {int(final_score_100)}/100 ({u_code} Profile)",
         f"📍 Distance: {dist_text} (Score: {int(dist_score)}, Weight: {int(w_dist * 100)}%)",
         f"📦 Capacity: {qty_text} (Score: {int(qty_score)}, Weight: {int(w_qty * 100)}%)",
-        f"ℹ️ Status: {AVAILABILITY_LABELS.get(resource.availability_status, 'Unknown')}",
     ]
     return round(final_score_100 / 100.0, 2), reasoning, is_partial
-
-
-def is_matchable(resource: Resource, distance_km: float) -> bool:
-    """In stock, not marked unavailable, and inside the region (MAX_MATCH_RADIUS_KM)."""
-    return (
-        resource.quantity_available > 0
-        and resource.availability_status != AvailabilityStatus.UNAVAILABLE
-        and distance_km <= MAX_MATCH_RADIUS_KM
-    )
 
 
 def match_resources(
@@ -138,7 +122,7 @@ def match_resources(
         distance_km = haversine_distance(
             request_lat, request_lng, resource.latitude, resource.longitude
         )
-        if not is_matchable(resource, distance_km):
+        if distance_km > MAX_MATCH_RADIUS_KM:
             continue
 
         match_score, reasoning, is_partial = calculate_match_score(
@@ -156,7 +140,9 @@ def match_resources(
             {
                 "resource_id": resource.id,
                 "resource_type": resource.resource_type.value,
+                "provider_id": resource.provider_id,
                 "provider_name": resource.provider_name,
+                "availability": resource.availability,
                 "quantity_available": resource.quantity_available,
                 "distance_km": round(distance_km, 2),
                 "match_score": match_score,

@@ -1,5 +1,6 @@
 """
-Migration 0004 on real rows: the status mapping, the quantity backfills, and the lossy downgrade.
+Migrations on real rows: 0004 (status mapping, quantity backfills, lossy downgrade) and 0005
+(providers from names, dropped availability, the downgrade restoring provider names).
 
 It moves the shared test database down to 0003 and back, so it commits real rows on its own
 connection, deletes them, and always returns the schema to head.
@@ -147,5 +148,136 @@ def test_the_default_queue_still_uses_the_partial_index():
                 )
             ).scalars()
             assert "ix_crisis_requests_queue_active" in "\n".join(plan)
+    finally:
+        engine.dispose()
+
+
+# ----- 0005: providers, derived availability, archive -----
+
+# (provider_name, quantity, availability_status at 0004)
+RESOURCES_0004 = {
+    "a": ("Sion Hospital", 5, "available"),
+    "b": ("SION hospital", 0, "partially_available"),  # the same provider, other case, empty
+    "c": ("KEM Hospital", 3, "unavailable"),  # stock but marked unavailable: available after 0005
+}
+
+
+def test_0005_makes_providers_and_restores_provider_names(alembic_config):
+    from seed_resources import provider_seed_id
+
+    engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
+    ids = {key: uuid.uuid4() for key in RESOURCES_0004}
+    request_id = uuid.uuid4()
+    command.downgrade(alembic_config, "0004")
+    try:
+        with engine.begin() as conn:
+            for key, (name, quantity, availability) in RESOURCES_0004.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO resources (id, resource_type, provider_name, "
+                        "quantity_available, latitude, longitude, location_name, "
+                        "availability_status) VALUES (:id, 'food', :name, :q, 19.05, 72.84, "
+                        "'Bandra', CAST(:a AS availability_status_enum))"
+                    ),
+                    {"id": ids[key], "name": name, "q": quantity, "a": availability},
+                )
+
+        command.upgrade(alembic_config, "0005")
+        with engine.begin() as conn:
+            providers = dict(
+                conn.execute(
+                    text(
+                        "SELECT r.id, p.id FROM resources r JOIN providers p "
+                        "ON p.id = r.provider_id WHERE r.id = ANY(:ids)"
+                    ),
+                    {"ids": list(ids.values())},
+                ).all()
+            )
+            names = dict(
+                conn.execute(
+                    text("SELECT id, name FROM providers WHERE id = ANY(:ids)"),
+                    {"ids": list(set(providers.values()))},
+                ).all()
+            )
+            # One provider per name ignoring case, with the seed's deterministic ids.
+            sion, kem = provider_seed_id("Sion Hospital"), provider_seed_id("KEM Hospital")
+            assert {key: providers[ids[key]] for key in ids} == {"a": sion, "b": sion, "c": kem}
+            assert names == {
+                sion: "SION hospital",
+                kem: "KEM Hospital",
+            }  # byte order: "SION" < "Sion"
+            columns = conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'resources'"
+                )
+            ).scalars()
+            assert {"provider_name", "availability_status"}.isdisjoint(columns)
+            assert (
+                conn.execute(
+                    text("SELECT count(*) FROM pg_type WHERE typname = 'availability_status_enum'")
+                ).scalar()
+                == 0
+            )
+
+            # Archive one and log a dispatch, for the downgrade to map back.
+            conn.execute(
+                text("UPDATE resources SET archived_at = now() WHERE id = :id"), {"id": ids["c"]}
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO crisis_requests (id, raw_text, urgency_score, urgency_level, "
+                    "status) VALUES (:id, 'migration test', 50, 'U3 - Moderate', 'new')"
+                ),
+                {"id": request_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO dispatch_logs (id, request_id, resource_id, dispatched_quantity) "
+                    "VALUES (gen_random_uuid(), :r, :res, 1)"
+                ),
+                {"r": request_id, "res": ids["a"]},
+            )
+
+        command.downgrade(alembic_config, "0004")
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT id, provider_name, availability_status::text FROM resources "
+                    "WHERE id = ANY(:ids)"
+                ),
+                {"ids": list(ids.values())},
+            )
+            by_id = {row_id: tuple(rest) for row_id, *rest in rows}
+            assert {key: by_id[row_id] for key, row_id in ids.items()} == {
+                "a": ("SION hospital", "available"),  # the provider's name, from the join
+                "b": ("SION hospital", "unavailable"),  # no stock
+                "c": ("KEM Hospital", "unavailable"),  # archived
+            }
+            assert conn.execute(text("SELECT to_regclass('providers')")).scalar() is None
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM crisis_requests WHERE id = :id"), {"id": request_id})
+            conn.execute(
+                text("DELETE FROM resources WHERE id = ANY(:ids)"), {"ids": list(ids.values())}
+            )
+        engine.dispose()
+
+
+def test_matching_uses_the_matchable_index():
+    """The matches query (one type, not archived, in stock) is served by ix_resources_matchable."""
+    engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SET LOCAL enable_seqscan = off"))
+            plan = conn.execute(
+                text(
+                    "EXPLAIN SELECT * FROM resources WHERE resource_type = 'medical' "
+                    "AND archived_at IS NULL AND quantity_available > 0"
+                )
+            ).scalars()
+            plan = "\n".join(plan)
+            assert "ix_resources_matchable" in plan
+            assert "Index Cond: ((resource_type = 'medical'::resource_type_enum) AND " in plan
     finally:
         engine.dispose()

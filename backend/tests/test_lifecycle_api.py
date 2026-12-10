@@ -8,7 +8,7 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
-from app.core.rate_limit import STATUS_PER_MINUTE
+from app.core.rate_limit import QUANTITY_PER_MINUTE, STATUS_PER_MINUTE
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus
 from tests.factories import create_request, create_resource
@@ -335,3 +335,96 @@ async def test_a_refused_dispatch_writes_no_audit_event(client, db_session):
     request_id = request.id
     assert (await dispatch(client, request_id, resource.id, quantity=2)).status_code == 409
     assert await audit_trail(db_session, request_id) == []
+
+
+# ----- quantity correction (6A review, question 2) -----
+
+
+async def correct(client, request_id, **body):
+    return await client.post(f"{API}/requests/{request_id}/quantity", json=body)
+
+
+async def test_correcting_the_quantity_changes_the_remaining_need(client, db_session):
+    request_id = (await create_request(db_session, quantity=3)).id
+    response = await correct(client, request_id, requested_quantity=8, reason="caller rang back")
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["requested_quantity"], body["remaining_quantity"], body["status"]) == (8, 8, "new")
+    assert await audit_trail(db_session, request_id) == [
+        (
+            "quantity_corrected",
+            {
+                "before": {"requested_quantity": 3},
+                "after": {"requested_quantity": 8, "reason": "caller rang back"},
+            },
+        )
+    ]
+
+
+async def test_a_correction_works_when_the_quantity_was_unknown(client, db_session):
+    request_id = (await create_request(db_session, quantity=None)).id
+    response = await correct(client, request_id, requested_quantity=4)
+    assert response.status_code == 200 and response.json()["remaining_quantity"] == 4
+    [(_, changes)] = await audit_trail(db_session, request_id)
+    assert changes == {"before": {"requested_quantity": None}, "after": {"requested_quantity": 4}}
+
+
+@pytest.mark.parametrize("lowered_to", [2, 1])  # equal to, and below, what was sent
+async def test_lowering_it_to_what_was_sent_fulfils_the_request(client, db_session, lowered_to):
+    request_id = (await create_request(db_session, quantity=5)).id
+    resource_id = (await create_resource(db_session)).id
+    assert (await dispatch(client, request_id, resource_id, 2)).status_code == 201
+
+    response = await correct(client, request_id, requested_quantity=lowered_to)
+    assert response.status_code == 200
+    assert (response.json()["status"], response.json()["remaining_quantity"]) == ("fulfilled", 0)
+    actions = [(a, c["after"].get("status")) for a, c in await audit_trail(db_session, request_id)]
+    assert actions[-2:] == [("quantity_corrected", None), ("status_changed", "fulfilled")]
+    *_, (_, fulfilled_event) = await audit_trail(db_session, request_id)
+    assert fulfilled_event["after"]["automatic"] is True
+
+
+async def test_raising_it_keeps_the_request_in_progress(client, db_session):
+    request_id = (await create_request(db_session, quantity=2)).id
+    resource_id = (await create_resource(db_session)).id
+    await dispatch(client, request_id, resource_id, 1)
+    response = await correct(client, request_id, requested_quantity=6)
+    assert (response.json()["status"], response.json()["remaining_quantity"]) == ("in_progress", 5)
+
+
+@pytest.mark.parametrize("status", [S.FULFILLED, S.CLOSED, S.CANCELLED])
+async def test_a_finished_request_cant_be_corrected(client, db_session, status):
+    request_id = (await create_request(db_session, status=status)).id
+    response = await correct(client, request_id, requested_quantity=4)
+    assert response.status_code == 409
+    assert "new or in-progress" in response.json()["detail"]
+    assert await audit_trail(db_session, request_id) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"requested_quantity": 0},
+        {"requested_quantity": -3},
+        {"requested_quantity": 1_000_001},
+        {},
+        {"requested_quantity": 2, "fulfilled_quantity": 2},
+        {"requested_quantity": 2, "reason": " "},
+    ],
+)
+async def test_a_bad_correction_is_422(client, db_session, body):
+    request_id = (await create_request(db_session)).id
+    assert (await correct(client, request_id, **body)).status_code == 422
+
+
+async def test_correcting_an_unknown_request_is_404(client):
+    assert (await correct(client, uuid.uuid4(), requested_quantity=2)).status_code == 404
+
+
+async def test_corrections_are_rate_limited(client, db_session):
+    request_id = (await create_request(db_session)).id
+    codes = [
+        (await correct(client, request_id, requested_quantity=2)).status_code
+        for _ in range(QUANTITY_PER_MINUTE + 1)
+    ]
+    assert codes == [200] * QUANTITY_PER_MINUTE + [429]

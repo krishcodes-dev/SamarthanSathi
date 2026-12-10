@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -55,13 +56,21 @@ class ResourceType(str, enum.Enum):
     OTHER = "other"
 
 
-class AvailabilityStatus(str, enum.Enum):
-    """Availability status of a resource."""
+class Availability(str, enum.Enum):
+    """Whether a resource can be dispatched. Derived from archived_at and stock, never stored."""
 
     AVAILABLE = "available"
-    PARTIALLY_AVAILABLE = "partially_available"
-    UNAVAILABLE = "unavailable"
-    DISPATCHED = "dispatched"
+    OUT_OF_STOCK = "out_of_stock"
+    ARCHIVED = "archived"
+
+
+def availability(archived_at: datetime | None, quantity_available: int) -> Availability:
+    """Archived wins over stock: an archived resource is never offered, whatever it holds."""
+    if archived_at is not None:
+        return Availability.ARCHIVED
+    if quantity_available <= 0:
+        return Availability.OUT_OF_STOCK
+    return Availability.AVAILABLE
 
 
 # ===== MODELS =====
@@ -195,6 +204,25 @@ Index(
 )
 
 
+class Provider(Base):
+    """An organisation that holds resources. A name only: no contact or other personal data."""
+
+    __tablename__ = "providers"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    resources: Mapped[list["Resource"]] = relationship("Resource", back_populates="provider")
+
+    __table_args__ = (
+        # Unique ignoring case: "Sion Hospital" and "sion hospital" are one provider.
+        Index("uq_providers_name_lower", func.lower(name), unique=True),
+    )
+
+
 class Resource(Base):
     """
     Available resource that can be dispatched to crisis locations.
@@ -215,8 +243,11 @@ class Resource(Base):
         index=True,  # Index for filtering by type
     )
 
-    provider_name: Mapped[str] = mapped_column(
-        String(255), nullable=False, comment="Organization or individual providing the resource"
+    provider_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("providers.id", name="fk_resources_provider_id"),
+        nullable=False,
+        index=True,
     )
 
     # Quantity tracking
@@ -239,13 +270,9 @@ class Resource(Base):
         comment="Human-readable location (e.g., 'Andheri Fire Station')",
     )
 
-    # Status
-    availability_status: Mapped[AvailabilityStatus] = mapped_column(
-        Enum(AvailabilityStatus, name="availability_status_enum", values_callable=enum_values),
-        default=AvailabilityStatus.AVAILABLE,
-        nullable=False,
-        index=True,  # Index for filtering by availability
-    )
+    # Set when a dispatcher archives the resource: it is never matched or dispatched again until
+    # restored, and its dispatch history stays (there is no delete).
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
@@ -256,15 +283,30 @@ class Resource(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    # Relationships
+    # Relationships. selectin: the provider's name comes with every load, in its own SELECT, so a
+    # locked SELECT of a resource never locks its provider's row too.
+    provider: Mapped[Provider] = relationship(Provider, back_populates="resources", lazy="selectin")
     dispatch_logs: Mapped[list["DispatchLog"]] = relationship(
-        "DispatchLog", back_populates="resource", cascade="all, delete-orphan"
+        "DispatchLog", back_populates="resource"
     )
+
+    @property
+    def availability(self) -> Availability:
+        return availability(self.archived_at, self.quantity_available)
+
+    @property
+    def provider_name(self) -> str:
+        return self.provider.name
 
     # Indexes for geospatial and type-based queries
     __table_args__ = (
-        # Composite index for resource matching queries
-        Index("ix_resources_type_availability", "resource_type", "availability_status"),
+        # The matching query: one type, not archived, in stock (quantity_available > 0).
+        Index(
+            "ix_resources_matchable",
+            "resource_type",
+            "quantity_available",
+            postgresql_where=text("archived_at IS NULL"),
+        ),
         # Index for geospatial bounding box queries
         Index("ix_resources_location", "latitude", "longitude"),
         CheckConstraint(
@@ -302,7 +344,8 @@ class DispatchLog(Base):
 
     resource_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("resources.id", ondelete="CASCADE"),
+        # RESTRICT: a resource with dispatch history can't be deleted (archive it instead).
+        ForeignKey("resources.id", ondelete="RESTRICT", name="dispatch_logs_resource_id_fkey"),
         nullable=False,
         index=True,  # Index for resource-based queries
     )

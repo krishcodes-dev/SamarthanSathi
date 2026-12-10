@@ -63,7 +63,9 @@ export function dispatched(
 export function match(quantityAvailable = 5): ResourceMatch {
     return {
         resource_id: RESOURCE_ID,
+        provider_id: '00000000-0000-4000-8000-0000000000a1',
         provider_name: 'Lilavati Hospital',
+        availability: 'available',
         resource_type: 'medical',
         quantity_available: quantityAvailable,
         location_name: 'Bandra West',

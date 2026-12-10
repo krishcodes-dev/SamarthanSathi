@@ -4,9 +4,9 @@ the 33 demo resources again. Run nightly by .github/workflows/demo-reset.yml.
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
-It deletes every request, dispatch, audit event, feedback row and correction in the database
-DATABASE_URL names, so it refuses to start unless DEMO_RESET_CONFIRM=yes, and it logs the host and
-database it is about to reset (never the password) before touching anything.
+It deletes every request, dispatch, audit event, feedback row, correction, resource and provider
+in the database DATABASE_URL names, so it refuses to start unless DEMO_RESET_CONFIRM=yes, and it
+logs the host and database it is about to reset (never the password) before touching anything.
 """
 
 import asyncio
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
-from seed_resources import RESOURCES, seed_statement
+from seed_resources import RESOURCES, seed_statements
 
 logger = logging.getLogger("reset_demo")
 # Its own level: alembic.ini sets the root logger to WARN during the migration step.
@@ -41,6 +41,7 @@ TABLES = (
     "reporter_corrections",
     "crisis_requests",
     "resources",
+    "providers",
 )
 
 
@@ -57,7 +58,8 @@ def confirmed(environ: dict[str, str]) -> bool:
 async def reset(session: AsyncSession) -> None:
     """Empty the tables and seed again, in the caller's transaction (all or nothing)."""
     await session.execute(text(f"TRUNCATE {', '.join(TABLES)}"))
-    await session.execute(seed_statement())
+    for statement in seed_statements():
+        await session.execute(statement)
 
 
 async def reset_database() -> None:
