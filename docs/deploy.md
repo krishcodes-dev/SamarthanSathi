@@ -92,6 +92,26 @@ sync now; it isn't needed.
 To change the database URL later: Render → the service → **Environment** → edit `DATABASE_URL` →
 **Save, rebuild and deploy**.
 
+### Before Phase 7A merges: set JWT_SECRET
+
+The API signs its login tokens with `JWT_SECRET`, and in production it refuses to start without
+one. If the merge deploys before the secret is set, the new version never starts and Render keeps
+serving the old one, but the dashboard (deployed by Vercel) would then call login routes that
+don't exist yet. So set it first:
+
+1. In a terminal on your own machine, run:
+   `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+2. Copy the line it prints and paste it **straight into Render**: the service → **Environment** →
+   **Add Environment Variable** → key `JWT_SECRET`, value the pasted line → **Save changes**.
+   Never paste it into a chat, an issue, a commit or any file. `render.yaml` lists the key with
+   `sync: false`, so the value lives only in Render.
+3. Close the terminal (or clear it), so the secret isn't left on screen.
+4. Merge the PR. Once CI is green, Render deploys, and the Logs show the app starting.
+
+To rotate the secret later, set a new value the same way. Every signed-in user then has to sign
+in again within 15 minutes (their access tokens stop verifying; their refresh cookies still work,
+so the dashboard usually recovers by itself).
+
 ## 4. Namecheap: how to add a CNAME record
 
 The two addresses are subdomains of krishcodes.dev, whose DNS is at Namecheap (BasicDNS). Each

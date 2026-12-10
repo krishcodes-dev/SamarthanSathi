@@ -25,7 +25,7 @@ flowchart LR
   G["GitHub Actions<br/>CI on every PR; nightly reset"] -. "migrate, truncate, reseed" .-> N
 ```
 
-Both addresses are subdomains of one domain, so the planned login cookie stays first-party
+Both addresses are subdomains of one domain, so the login cookie stays first-party
 ([ADR 0022](docs/decisions/0022-deployment-shape.md)). Write routes have per-IP rate limits
 ([ADR 0023](docs/decisions/0023-in-process-rate-limits.md)).
 
@@ -120,9 +120,9 @@ Docker build with a smoke test, on every pull request.
 ## Limitations
 
 - **Cold starts.** The free API sleeps after 15 idle minutes and takes about a minute to wake.
-- **No login yet.** Anyone with the link can report, dispatch, close or cancel requests, and
-  use the admin screens; auth and roles are Phase 7. The writes are rate-limited and the nightly
-  reset undoes them.
+- **Demo accounts are public.** Anyone can report a need; the dashboard needs a sign-in, and the
+  landing page shows a dispatcher and an admin account to use. The writes are rate-limited, and
+  the nightly reset undoes them and ends every session.
 - **Mumbai only.** The landmark table, the seed resources and the place rules are all Mumbai.
 - **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
   above). An ML or LLM tier is planned, behind a new held-out set.

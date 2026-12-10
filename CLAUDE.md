@@ -15,7 +15,8 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 - The NLP is keyword rules, regex and spaCy NER, fixed against a labelled dev set (docs/nlp.md,
   ADR 0019). Nothing is trained. It was scored once on the test set in Phase 4.5 and is now frozen
   (see "The NLP test set").
-- The schema comes from Alembic migrations. There is no auth. pytest runs in CI (GitHub Actions);
+- The schema comes from Alembic migrations. Auth (Phase 7A, ADR 0027): two roles, a JWT and a
+  rotated refresh cookie, one policy per route. pytest runs in CI (GitHub Actions);
   known bugs are strict `xfail`s.
 - Known bugs are listed in `docs/architecture.md` ("Known gaps") and `docs/api.md` ("Known issues").
 
@@ -24,16 +25,18 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/routes/          requests.py, preview.py, feedback.py, providers.py, resources.py; /health is in app/api/health.py
+  app/api/routes/          auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py; /health is in app/api/health.py
+  app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
   app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
-  app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py
+  app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py, user.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
-                           hybrid_extraction, intent, location, geocoding, urgency, matching, validator
+                           hybrid_extraction, intent, location, geocoding, urgency, matching, validator,
+                           lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes)
   app/utils/               geo.py (haversine), logger.py
-  alembic/versions/        migrations (0001_baseline … 0005); every schema change is a new migration
+  alembic/versions/        migrations (0001_baseline … 0006); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
-  seed_resources.py        idempotent upsert of 33 demo Mumbai resources and their providers
+  seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts
   reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
   Dockerfile               the production image (Render); scripts/smoke.sh tests a running API
   eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
@@ -44,7 +47,7 @@ backend/
 frontend/
   src/api/client.ts        axios client (VITE_API_BASE_URL, default http://localhost:8000/api/v1)
   src/api/schema.ts        generated from the OpenAPI schema (npm run gen:api); never edit by hand
-  src/store/useStore.ts    Zustand store
+  src/store/useStore.ts    Zustand store; useSession.ts holds the sign-in (access token in memory only)
   src/pages/, src/components/, src/utils/   TypeScript (strict); tests sit next to the code (*.test.tsx)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
 render.yaml                Render Blueprint for the API; frontend/vercel.json is the SPA rewrite

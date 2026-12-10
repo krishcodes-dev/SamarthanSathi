@@ -4,7 +4,11 @@ Accurate to the current code. Later phases update this file when the contract ch
 
 - Base URL (local): `http://localhost:8000`. Business routes are under `/api/v1`.
 - Database: PostgreSQL (see `docs/architecture.md`).
-- Auth: **none on any route** (Phase 7).
+- Auth (ADR 0027): every route has one policy, in the **Policy** column below. **public**: anyone.
+  **dispatcher**: a dispatcher or an admin, with `Authorization: Bearer <access token>`.
+  **admin**: an admin only. No token, or an expired or invalid one: `401 {"detail": …}` with
+  `WWW-Authenticate: Bearer`. The wrong role: `403 {"detail": "This needs the admin role"}`.
+  See "Auth" below.
 - Content type: JSON. FastAPI's interactive docs are at `/docs` and `/redoc`.
 - Errors (ADR 0014): every error the app raises is `{"detail": "<message>"}` with a string message.
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
@@ -12,40 +16,45 @@ Accurate to the current code. Later phases update this file when the contract ch
   A 2xx always means the action happened.
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
-  together (create, rename, edit, archive, restore), and 10 for the two feedback routes together. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  together (create, rename, edit, archive, restore), and 10 for the two feedback routes together.
+  Login: 10 per IP and 10 per email (ignoring case); refresh: 30 per IP. Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
 
 ## Routes
 
-| Method | Path | Handler | Request | Response | Status codes | Notes |
-|---|---|---|---|---|---|---|
-| GET | `/` | `main.py → root` | — | `{message, docs, health}` | 200 | — |
-| GET | `/health` | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
-| GET | `/health/live` | `api/health.py → liveness` | — | `{status: "alive"}` | 200 | Render's health check (ADR 0022 amendment): no database call, so its probe every few seconds doesn't keep Neon awake. Not in the OpenAPI schema, not rate-limited |
-| POST | `/api/v1/requests/preview` | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
-| POST | `/api/v1/requests/submit` | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
-| GET | `/api/v1/requests/queue` | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
-| GET | `/api/v1/requests/{request_id}` | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
-| GET | `/api/v1/requests/{request_id}/dispatches` | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
-| GET | `/api/v1/requests/{request_id}/events` | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id. For the detail page's timeline |
-| GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
-| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
-| POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
-| POST | `/api/v1/requests/{request_id}/quantity` | `api/routes/requests.py → correct_quantity` | path UUID; body `QuantityCorrection` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | A dispatcher's correction of `requested_quantity` (also when it was unknown). Locks the request. 409 unless NEW or IN_PROGRESS; 422 unless 1–1,000,000. An in-progress request set at or below `fulfilled_quantity` becomes fulfilled (an automatic `status_changed` event). Writes `quantity_corrected` (before/after, reason); `reporter_corrections` is untouched |
-| GET | `/api/v1/providers` | `api/routes/providers.py → list_providers` | query `limit` (1–500, default 100) | `ProviderResponse[]` | 200, 422 | By name ignoring case, then id. Bounded, not paged |
-| POST | `/api/v1/providers` | `api/routes/providers.py → create_provider` | `ProviderWrite` | `ProviderResponse` | 201, 409, 422, 429 | 409 when the name exists ignoring case. Audit `provider_created` |
-| PATCH | `/api/v1/providers/{provider_id}` | `api/routes/providers.py → rename_provider` | path UUID; `ProviderWrite` | `ProviderResponse` | 200, 404, 409, 422, 429 | Rename. Locks the provider. Audit `provider_renamed`. No delete route |
-| GET | `/api/v1/resources` | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false), `limit` (1–500, default 100) | `ResourceResponse[]` | 200, 422 | By type, then location name ignoring case, then id. Archived ones only when asked. Bounded, not paged |
-| GET | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → get_resource` | path UUID | `ResourceResponse` | 200, 404, 422 | Archived ones too |
-| POST | `/api/v1/resources` | `api/routes/resources.py → create_resource` | `ResourceCreate` | `ResourceResponse` | 201, 422, 429 | 422: unknown provider, quantity below 0, coordinates outside `MUMBAI_SERVICE_REGION`, or any extra field (availability is derived). Audit `resource_created` |
-| PATCH | `/api/v1/resources/{resource_id}` | `api/routes/resources.py → update_resource` | path UUID; `ResourceUpdate` | `ResourceResponse` | 200, 404, 422, 429 | Provider, location name, coordinates (both or neither, inside the region). The type is fixed and stock moves only through `/stock`: sending either is 422. Locks the resource. Audit `resource_updated` (only the fields that changed) |
-| POST | `/api/v1/resources/{resource_id}/stock` | `api/routes/resources.py → change_stock` | path UUID; `StockChange` | `ResourceResponse` | 200, 404, 409, 422, 429 | A signed change with a reason, never an absolute value (ADR 0026). Locks the resource `FOR UPDATE`, as dispatch does. 409 when the result would be below 0. Audit `stock_changed` |
-| POST | `/api/v1/resources/{resource_id}/archive` | `api/routes/resources.py → archive_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | Never matched or dispatched until restored. 409 if already archived. Locks the resource. Audit `resource_archived`. No delete route |
-| POST | `/api/v1/resources/{resource_id}/restore` | `api/routes/resources.py → restore_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | 409 if not archived. Audit `resource_restored` |
-| POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
-| POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
+| Method | Path | Policy | Handler | Request | Response | Status codes | Notes |
+|---|---|---|---|---|---|---|---|
+| GET | `/` | public | `main.py → root` | — | `{message, docs, health}` | 200 | — |
+| GET | `/health` | public | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
+| GET | `/health/live` | public | `api/health.py → liveness` | — | `{status: "alive"}` | 200 | Render's health check (ADR 0022 amendment): no database call, so its probe every few seconds doesn't keep Neon awake. Not in the OpenAPI schema, not rate-limited |
+| POST | `/api/v1/auth/login` | public | `api/routes/auth.py → login` | `LoginRequest` | `TokenResponse`; sets the refresh cookie | 200, 401, 403, 422, 429 | 401 "Wrong email or password" for both a wrong password and an unknown email (one argon2 verify either way). 403 for a disabled account (only with the right password) |
+| POST | `/api/v1/auth/refresh` | public (cookie + Origin) | `api/routes/auth.py → refresh` | the refresh cookie | `TokenResponse`; sets a new refresh cookie | 200, 401, 403, 429 | Rotates the token. 401 (and clears the cookie) for no cookie, an unknown, expired or revoked token, a disabled user, or a token that was already rotated, which also revokes its whole family. 403 when `Origin` isn't in `CORS_ORIGINS` |
+| POST | `/api/v1/auth/logout` | public (cookie + Origin) | `api/routes/auth.py → logout` | the refresh cookie | — | 204, 403 | Revokes the cookie's family and clears the cookie; 204 even with no cookie. 403 when `Origin` isn't in `CORS_ORIGINS` |
+| GET | `/api/v1/auth/me` | dispatcher | `api/routes/auth.py → me` | — | `UserInfo` | 200, 401 | 401 also when the user no longer exists or is disabled |
+| POST | `/api/v1/requests/preview` | public | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
+| POST | `/api/v1/requests/submit` | public | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
+| GET | `/api/v1/requests/queue` | dispatcher | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
+| GET | `/api/v1/requests/{request_id}` | dispatcher | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
+| GET | `/api/v1/requests/{request_id}/dispatches` | dispatcher | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
+| GET | `/api/v1/requests/{request_id}/events` | dispatcher | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id. For the detail page's timeline |
+| GET | `/api/v1/requests/{request_id}/matches` | dispatcher | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
+| POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | dispatcher | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
+| POST | `/api/v1/requests/{request_id}/status` | dispatcher | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
+| POST | `/api/v1/requests/{request_id}/quantity` | dispatcher | `api/routes/requests.py → correct_quantity` | path UUID; body `QuantityCorrection` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | A dispatcher's correction of `requested_quantity` (also when it was unknown). Locks the request. 409 unless NEW or IN_PROGRESS; 422 unless 1–1,000,000. An in-progress request set at or below `fulfilled_quantity` becomes fulfilled (an automatic `status_changed` event). Writes `quantity_corrected` (before/after, reason); `reporter_corrections` is untouched |
+| GET | `/api/v1/providers` | dispatcher | `api/routes/providers.py → list_providers` | query `limit` (1–500, default 100) | `ProviderResponse[]` | 200, 422 | By name ignoring case, then id. Bounded, not paged |
+| POST | `/api/v1/providers` | admin | `api/routes/providers.py → create_provider` | `ProviderWrite` | `ProviderResponse` | 201, 409, 422, 429 | 409 when the name exists ignoring case. Audit `provider_created` |
+| PATCH | `/api/v1/providers/{provider_id}` | admin | `api/routes/providers.py → rename_provider` | path UUID; `ProviderWrite` | `ProviderResponse` | 200, 404, 409, 422, 429 | Rename. Locks the provider. Audit `provider_renamed`. No delete route |
+| GET | `/api/v1/resources` | dispatcher | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false), `limit` (1–500, default 100) | `ResourceResponse[]` | 200, 422 | By type, then location name ignoring case, then id. Archived ones only when asked. Bounded, not paged |
+| GET | `/api/v1/resources/{resource_id}` | dispatcher | `api/routes/resources.py → get_resource` | path UUID | `ResourceResponse` | 200, 404, 422 | Archived ones too |
+| POST | `/api/v1/resources` | admin | `api/routes/resources.py → create_resource` | `ResourceCreate` | `ResourceResponse` | 201, 422, 429 | 422: unknown provider, quantity below 0, coordinates outside `MUMBAI_SERVICE_REGION`, or any extra field (availability is derived). Audit `resource_created` |
+| PATCH | `/api/v1/resources/{resource_id}` | admin | `api/routes/resources.py → update_resource` | path UUID; `ResourceUpdate` | `ResourceResponse` | 200, 404, 422, 429 | Provider, location name, coordinates (both or neither, inside the region). The type is fixed and stock moves only through `/stock`: sending either is 422. Locks the resource. Audit `resource_updated` (only the fields that changed) |
+| POST | `/api/v1/resources/{resource_id}/stock` | admin | `api/routes/resources.py → change_stock` | path UUID; `StockChange` | `ResourceResponse` | 200, 404, 409, 422, 429 | A signed change with a reason, never an absolute value (ADR 0026). Locks the resource `FOR UPDATE`, as dispatch does. 409 when the result would be below 0. Audit `stock_changed` |
+| POST | `/api/v1/resources/{resource_id}/archive` | admin | `api/routes/resources.py → archive_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | Never matched or dispatched until restored. 409 if already archived. Locks the resource. Audit `resource_archived`. No delete route |
+| POST | `/api/v1/resources/{resource_id}/restore` | admin | `api/routes/resources.py → restore_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | 409 if not archived. Audit `resource_restored` |
+| POST | `/api/v1/feedback/user` | public | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
+| POST | `/api/v1/feedback/dispatcher` | dispatcher | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
 ## Request lifecycle
 
@@ -82,8 +91,41 @@ Phase 6C's fixups have no cause; `quantity_corrected`: before/after `requested_q
 Providers and resources have their own (`entity_type` `provider` or `resource`): `provider_created`,
 `provider_renamed`, `resource_created`, `resource_updated`, `stock_changed` (with `change` and
 `reason`), `resource_archived`, `resource_restored`. `GET /requests/{id}/events` reads a
-request's; no route reads the provider and resource events yet. `actor` is null
-until Phase 7.
+request's; no route reads the provider and resource events yet. `actor` is the id of the
+signed-in user whose call wrote the event (an automatic status change names the user whose
+dispatch or correction caused it).
+
+## Auth
+
+ADR 0027. Sign in with `POST /auth/login`. The body's `access_token` (a JWT, HS256, 15 minutes,
+claims `sub`, `role`, `iat`, `exp`) goes in `Authorization: Bearer …`; keep it in memory only.
+The response also sets the refresh cookie:
+
+`refresh_token=<random>; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=604800`
+(host-only: no `Domain`).
+
+When a call answers 401, `POST /auth/refresh` (with credentials, from an origin in
+`CORS_ORIGINS`) returns a new access token and rotates the cookie. Refresh and logout are the only
+cookie-authenticated routes, so they're the only ones that check `Origin` (the CSRF guard). The
+nightly demo reset empties the refresh tokens, so every session ends then.
+
+**`LoginRequest`**: `email` (1–320 characters, trimmed, compared ignoring case), `password`
+(1–1024). Extra fields: 422.
+**`TokenResponse`**: `access_token`, `token_type: "bearer"`, `expires_in` (seconds, 900),
+`user: UserInfo`.
+**`UserInfo`**: `id` (UUID), `email`, `role` (`admin` or `dispatcher`).
+
+Demo accounts (seeded, published on the landing page on purpose): `dispatcher@samarthansathi.demo`
+/ `demo-dispatcher-2026` and `admin@samarthansathi.demo` / `demo-admin-2026`. <!-- pragma: allowlist secret -->
+
+### Contract changes in Phase 7A
+
+| Route | Before | After |
+|---|---|---|
+| every route except the public ones | open | needs a token: 401 without one; the admin routes also 403 for a dispatcher |
+| — | — | new: `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me` |
+| `allowed_actions` (every `CrisisRequestResponse`) | the request's actions | the caller's: empty for a public submit, the full list for a dispatcher or admin |
+| `AuditEventItem.actor` | always null | the user id from the token |
 
 ### Contract changes in Phase 6C
 
@@ -188,7 +230,7 @@ requested is null).
 **`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
 (`new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`), `status_reason`,
 `duplicate_of`, the quantities, `extraction`, `urgency_analysis`, and `allowed_actions`: the
-actions a dispatcher may take now, a subset of `correct_quantity`, `mark_fulfilled`, `close`,
+actions this caller may take now (none when signed out, as for a reporter's submit), a subset of `correct_quantity`, `mark_fulfilled`, `close`,
 `cancel`, `duplicate` in that order. `allowed_actions` in `services/lifecycle.py` computes it with
 the routes' own checks (`ensure_open`'s `DISPATCHABLE` for a correction, `check_transition` for a
 status change), so a listed action is accepted, given its input, and an unlisted one is a 409.
@@ -215,8 +257,8 @@ strings).
 **`QuantityCorrection`** (request body): `requested_quantity` (1–1,000,000), `reason` (optional;
 trimmed, 1–500 chars). Any other field is 422.
 
-**`AuditEventItem`**: `id` (int; the write order), `occurred_at`, `actor` (null until Phase 7),
-`action`, `changes` (`{before, after}`, as listed under "Request lifecycle").
+**`AuditEventItem`**: `id` (int; the write order), `occurred_at`, `actor` (the user id from the
+caller's token; null for a public caller), `action`, `changes` (`{before, after}`, as listed under "Request lifecycle").
 
 **`ProviderWrite`** (request body): `name` (trimmed, 1–255 chars). **`ProviderResponse`**: `id`,
 `name`, `created_at`.

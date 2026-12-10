@@ -10,8 +10,8 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Component | Where | What it does |
 |---|---|---|
 | Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), report page (`/report`), dashboard (`/dashboard`) and a 404 page for anything else; shared styles (buttons, cards, chips, fields, focus ring) in `src/index.css`. On load the dashboard waits for the API, retrying while a sleeping free server wakes (`connectBackend` in `useStore.ts`). Dashboard: request queue (status label, "n of m sent"), "New report" form (the same form as `/report`) with the confirm/correct dialog, match list (only on an open request), dispatch (Units default to the remaining need; the queue and that request's matches are refetched, or, when the dispatch fulfils the request, the card stays with the feedback form, Close and View details), dispatcher feedback, and an Admin entry in the header. The queue is refetched when the tab becomes visible again; a card whose feedback form is open is held (`held`, `keepHeld` in `useStore.ts`) even if its request has left the queue |
-| Request detail | `src/pages/RequestDetail.tsx`, `components/RequestActions.tsx`, `utils/lifecycle.ts`, `utils/events.ts` | `/requests/:id`, linked from every queue card. Need, place, urgency and its reasoning, "n of m sent", status and reason, the duplicate's original, dispatch history (`GET /requests/{id}/dispatches`) and a timeline of the audit events in plain words (`GET /requests/{id}/events`, `describeEvents`), relative times with the exact time on hover. Actions only where the server allows them (the request's `allowed_actions`, computed by `allowed_actions` in `services/lifecycle.py` from the routes' own checks; Phase 7 adds the role): correct quantity, mark fulfilled, close, cancel (reason required) and mark as duplicate (an open request from the queue, not this one); cancel and duplicate confirm in a dialog (`components/Modal.tsx`: role, label, Escape). The page reloads after every action and when its tab becomes visible again (`useRefetchOnReturn`); the API's 409 and 422 messages are shown as they come |
-| Admin screens | `src/pages/admin/` | `/admin` (redirects to `/admin/resources`) and `/admin/providers`, with a note that they are open to everyone until Phase 7. Resources: list with a type filter and "show archived", create, edit place and provider, stock as "+ add / − remove" with a required reason, archive (confirmed in a dialog) and restore. Providers: list, create, rename (names trimmed). Forms check what the API checks (`utils/forms.ts`: unit bounds, the Mumbai region, name and reason lengths, mirroring the backend constants) and still show the API's message when it refuses. Page state is local to each page; only the queue and matches live in the Zustand store |
+| Request detail | `src/pages/RequestDetail.tsx`, `components/RequestActions.tsx`, `utils/lifecycle.ts`, `utils/events.ts` | `/requests/:id`, linked from every queue card. Need, place, urgency and its reasoning, "n of m sent", status and reason, the duplicate's original, dispatch history (`GET /requests/{id}/dispatches`) and a timeline of the audit events in plain words (`GET /requests/{id}/events`, `describeEvents`), relative times with the exact time on hover. Actions only where the server allows them (the request's `allowed_actions`, computed by `allowed_actions` in `services/lifecycle.py` from the routes' own checks and the caller's role): correct quantity, mark fulfilled, close, cancel (reason required) and mark as duplicate (an open request from the queue, not this one); cancel and duplicate confirm in a dialog (`components/Modal.tsx`: role, label, Escape). The page reloads after every action and when its tab becomes visible again (`useRefetchOnReturn`); the API's 409 and 422 messages are shown as they come |
+| Admin screens | `src/pages/admin/` | `/admin` (redirects to `/admin/resources`) and `/admin/providers`, for admins only (a dispatcher gets a 403 page; the Admin link shows only for admins). Resources: list with a type filter and "show archived", create, edit place and provider, stock as "+ add / − remove" with a required reason, archive (confirmed in a dialog) and restore. Providers: list, create, rename (names trimmed). Forms check what the API checks (`utils/forms.ts`: unit bounds, the Mumbai region, name and reason lengths, mirroring the backend constants) and still show the API's message when it refuses. Page state is local to each page; only the queue and matches live in the Zustand store |
 | API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
 | Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
 | API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/`, `/health` and `/health/live`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
@@ -24,7 +24,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Dispatch | `api/routes/requests.py → dispatch_resource` | Locks the request, then the resource (ADR 0024); only an open request takes dispatches, and only an unarchived resource sends them. Decrements stock, adds to the request's `fulfilled_quantity`, logs the dispatch, moves the status automatically and writes audit events, all in one transaction. A plain read after a miss tells 404 from 409 |
 | Lifecycle | `services/lifecycle.py` | The transition table (`TRANSITIONS`), checked by `check_transition` on plain values and applied by `change_status`, which returns the audit event; `advance_after_dispatch` and `fulfil_if_met` make the automatic moves (ADR 0025), after a dispatch or a quantity correction. `POST /requests/{id}/status` makes the manual ones |
 | Providers and resources | `api/routes/providers.py`, `api/routes/resources.py` | List, create and rename providers; list, create, edit, change stock (a signed delta with a reason, under the row lock), archive and restore resources. No deletes; availability derived (ADR 0026) |
-| Audit | `models/audit.py`, table `audit_events` | One row per dispatch, status change, quantity correction and provider or resource write, in the change's transaction; `actor` null until Phase 7; never the message text |
+| Audit | `models/audit.py`, table `audit_events` | One row per dispatch, status change, quantity correction and provider or resource write, in the change's transaction; `actor` is the signed-in user's id (null for a public caller); never the message text |
 | Health | `api/health.py → health_check`, `liveness` | `/health`: spaCy loaded and `SELECT 1`, for people, the dashboard and `smoke.sh`. `/health/live`: no database call, not in the schema, for Render's probe every few seconds (ADR 0022 amendment), so the probe doesn't keep Neon awake |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env`. `DATABASE_URL` may be any PostgreSQL URL (e.g. Neon's, with `sslmode`); it is stored in asyncpg form (`to_asyncpg_url`) and Alembic uses `to_psycopg2_url` (ADR 0022) |
@@ -37,6 +37,25 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 All of the NLP is rules plus pretrained spaCy (`en_core_web_md`) components. Nothing is trained on
 project data.
+
+### Auth
+
+ADR 0027. Two roles, `dispatcher` and `admin`, in the `users` table. There is no sign-up: the seed
+creates the two demo accounts, and the nightly reset restores them. Passwords are argon2id at 19 MiB
+(`services/auth.py`). Login returns a 15-minute JWT, which the dashboard keeps in memory, and sets
+a 7-day refresh cookie (`HttpOnly; Secure; SameSite=Lax`, host-only, `Path=/api/v1/auth`) whose
+SHA-256 is stored in `refresh_tokens`. Each refresh rotates the token. Replaying an
+already-rotated token revokes its whole family. Every route declares one policy from
+`api/policies.py` (`public`, `require_dispatcher`, `require_admin`), and
+`tests/test_auth_policies.py` fails on a route without one. Refresh and logout check `Origin`
+against `CORS_ORIGINS`.
+
+Frontend: `store/useSession.ts` restores the session once on load (`POST /auth/refresh`). While a
+sleeping server wakes, it shows the waking message and retries like `connectBackend`. `api/client.ts`
+adds the token to every call. On a 401 it refreshes once and retries once (refreshes are shared, so
+two 401s cause one refresh). If that fails, `components/RequireAuth.tsx` sends the user to
+`/login?next=…`. Protected pages: `/dashboard`, `/requests/:id`, and `/admin/*` (admin only).
+`/`, `/report` and `/login` are public.
 
 ### Request flow
 
@@ -161,7 +180,7 @@ Created by `backend/alembic/versions/0001_baseline.py`; `0002` drops the two unu
 | `feedback_user` | `id`, `request_id` FK, `is_correct`, `corrected_text`, `created_at` | FK to `crisis_requests` | |
 | `feedback_dispatcher` | `id`, `request_id` FK, `extraction_rating`, `matching_rating`, `comment`, `created_at` | FK to `crisis_requests` | |
 | `reporter_corrections` | `request_id` (PK, FK), `corrected` JSONB, `original_extraction` JSONB, `original_urgency` JSONB, `created_at` | one row per corrected request | Labelled data for Phase 4: join `crisis_requests.raw_text` (ADR 0017) |
-| `audit_events` | `id` bigint identity, `occurred_at`, `actor` (null until Phase 7), `action`, `entity_type` (`request`, `resource`, `provider`), `entity_id`, `changes` JSONB `{before, after}` | index (`entity_type`, `entity_id`, `id`); no FK, so every entity type shares it | The id orders events written in the same transaction, which share `occurred_at` (ADR 0025) |
+| `audit_events` | `id` bigint identity, `occurred_at`, `actor` (the user's id; null for a public caller), `action`, `entity_type` (`request`, `resource`, `provider`), `entity_id`, `changes` JSONB `{before, after}` | index (`entity_type`, `entity_id`, `id`); no FK, so every entity type shares it | The id orders events written in the same transaction, which share `occurred_at` (ADR 0025) |
 
 Enums are stored by value (`in_progress`), the same strings the API returns (`enum_values` in
 `models/crisis.py` is passed as SQLAlchemy's `values_callable`).
@@ -207,11 +226,13 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | TLS to Neon doesn't verify the server certificate (`ssl=require` / `sslmode=require`, as Neon's string asks), and `channel_binding` is dropped by the URL conversion; fix with `verify-full` (ADR 0022) | 7.4 |
 | The nightly reset stops if the repository has no activity for 60 days (GitHub disables scheduled workflows in public repos); re-enable with `gh workflow enable demo-reset.yml` (docs/deploy.md) | accepted |
 | Rate-limit counters are per process and reset on restart; the client address relies on Render's proxy chain staying three hops (measured, undocumented by Render; ADR 0023, recheck with docs/deploy.md §10) | 7.4 |
-| The provider, resource and quantity-correction writes are public on the demo, like dispatch: anyone can add, edit, restock or archive a resource. They are rate-limited (20 a minute for the forms, 30 for stock and corrections) and the nightly reset undoes them | 7 |
+| The demo passwords are published (landing page, docs/api.md), so anyone can sign in as the demo admin and edit providers and resources. That is the point of the demo: the writes are rate-limited and the nightly reset undoes them and ends every session | accepted (gameplan 7.2) |
+| A role change or a disabled account takes effect at the user's next refresh, at most 15 minutes later: access tokens are trusted until they expire, with no database read (ADR 0027) | accepted |
+| Two tabs refreshing the same cookie at the same instant look like token reuse, which ends that session (reuse detection, ADR 0027); one tab never sends two at once | accepted |
+| The demo accounts share the per-email login limit (10 a minute), so a script could keep them locked out a minute at a time | 7.4 |
 | `GET /resources` and `GET /providers` are bounded (`limit`, at most 500), not paged; the admin screens ask for 500, so rows past that wouldn't show (the demo holds 33 plus a day's rate-limited creates) | accepted |
-| The status action (close, cancel, mark duplicate) is a public write on the demo, like dispatch: anyone can close or cancel any request. The nightly reset limits the damage | 7 |
 | A request that was `in_progress` before migration 0004 and whose dispatches already cover its need stays `in_progress` until its next dispatch (which fulfils it) or a cancel; on the demo the nightly reset clears such rows | accepted |
-| No auth or roles; the queue and detail page don't update live (they refresh after your own actions and when the tab becomes visible again; no polling, which would keep the free API awake) | 7 |
+| The queue and detail page don't update live (they refresh after your own actions and when the tab becomes visible again; no polling, which would keep the free API awake) | 7 |
 | Intake is the report form only (`/report` and the dashboard's "New report"); no Telegram or WhatsApp | 8 |
 
 ## Target
