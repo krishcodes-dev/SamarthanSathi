@@ -9,10 +9,10 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 
 | Component | Where | What it does |
 |---|---|---|
-| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), dashboard (`/dashboard`) and a 404 page for anything else. Dashboard: request queue, "Simulate Request" intake form with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
+| Dispatcher dashboard | `frontend/src` (React 18, TypeScript `strict`, Vite, Zustand, Tailwind, axios) | Landing page (`/`), report page (`/report`), dashboard (`/dashboard`) and a 404 page for anything else; shared styles (buttons, cards, chips, fields, focus ring) in `src/index.css`. On load the dashboard waits for the API, retrying while a sleeping free server wakes (`connectBackend` in `useStore.ts`). Dashboard: request queue, "New report" form (the same form as `/report`) with the confirm/correct dialog, match list, dispatch (suggested quantity; the queue and that request's matches are refetched), dispatcher feedback |
 | API types | `frontend/src/api/schema.ts` (generated), `backend/scripts/export_openapi.py` | `npm run gen:api` imports the app (no database), exports its OpenAPI schema and runs `openapi-typescript`; `client.ts` names the types it uses. CI regenerates and fails on a diff (ADR 0016) |
 | Frontend checks | `vitest`, React Testing Library, `typescript-eslint`, `tsc --noEmit` | `npm test` (jsdom; HTTP faked at the axios adapter, `src/test/fakeApi.ts`), `npm run lint` and `npm run typecheck`, all gates in CI; lint and typecheck also in pre-commit |
-| API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/` and `/health`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
+| API | `backend/app/main.py`, `backend/app/api/` (FastAPI) | REST endpoints under `/api/v1`, plus `/`, `/health` and `/health/live`. A global handler turns unexpected errors into a generic 500 and logs the traceback (ADR 0014) |
 | Pipeline | `services/pipeline.py → analyze_message`, `analyze_submission` | Validate, extract (location resolved once), score; submit then applies the reporter's corrections (`apply_corrections`: same resolver for a corrected place, urgency scored again; ADR 0017). Preview and submit run it in a worker thread (`run_in_threadpool`), so spaCy and Nominatim never block the event loop |
 | Validator | `services/validator.py` | Spam keywords, length 10–500, crisis-keyword check |
 | Extraction | `services/hybrid_extraction.py` → `extraction.py`, `intent.py` | Need type (whole-word keywords and negation-aware signs; place names and flood descriptions masked; primary by the labelling guide's order; `other` when none is named), non-requests flagged (`intent.py`), quantity (units of the main need, "a"/"an" = 1, the head-count for food, water and blankets, per the labelling guide), location (a gazetteer name anywhere in the message first; then Hinglish postpositions, prepositions, a sign-off and spaCy NER; extra candidates are flagged; fuzzy matches below 0.8 are rejected), phone (`phonenumbers`). One spaCy model (`extraction.nlp`, used for place names) |
@@ -20,7 +20,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Urgency scorer | `services/urgency.py` | Life-threatening and high-urgency keyword points, need-type points, two understatement bonuses → score 0–100; non-requests U5, every other request at least U3, at most U4 when the sender says it can wait → U1–U5 |
 | Matching | `services/matching.py`, `utils/geo.py` | Haversine distance (once per resource) + quantity fit, weighted by urgency level. Skips empty and UNAVAILABLE stock and anything further than 60 km, at every level (ADR 0015). Ties: distance, then id |
 | Dispatch | `api/routes/requests.py` | Row-locked stock decrement + dispatch log; a plain read after a miss tells 404 from 409 |
-| Health | `api/health.py → health_check` | spaCy loaded and `SELECT 1`; served at `/health` only (the dashboard and the platform's probe both call it) |
+| Health | `api/health.py → health_check`, `liveness` | `/health`: spaCy loaded and `SELECT 1`, for people, the dashboard and `smoke.sh`. `/health/live`: no database call, not in the schema, for Render's probe every few seconds (ADR 0022 amendment), so the probe doesn't keep Neon awake |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env`. `DATABASE_URL` may be any PostgreSQL URL (e.g. Neon's, with `sslmode`); it is stored in asyncpg form (`to_asyncpg_url`) and Alembic uses `to_psycopg2_url` (ADR 0022) |
 | Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, feedback 10), counted in process; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
@@ -119,11 +119,16 @@ erDiagram
 
 ## Deployment
 
-ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
+ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since 2026-12-09:
+
+- Dashboard: https://samarthansathi.krishcodes.dev (Vercel project `samarthan-sathi`)
+- API: https://api.samarthansathi.krishcodes.dev, also https://samarthansathi-api.onrender.com
+  (Render service `samarthansathi-api`)
+- Database: Neon Free, Singapore, reset nightly at 03:00 IST by `.github/workflows/demo-reset.yml`
 
 | Piece | Where | Config |
 |---|---|---|
-| API | Render Free web service, Singapore, one instance, at `https://api.samarthansathi.krishcodes.dev` (CNAME at Namecheap) | `render.yaml` (Blueprint), `backend/Dockerfile`: python:3.11-slim, spaCy model baked in, non-root user, one uvicorn worker on `$PORT`. The command runs `alembic upgrade head`, then uvicorn: migrations at startup because the free plan has no pre-deploy step, safe only with one instance. Health check `/health`. Deploys each push to `main` once CI passes |
+| API | Render Free web service, Singapore, one instance, at `https://api.samarthansathi.krishcodes.dev` (CNAME at Namecheap) | `render.yaml` (Blueprint), `backend/Dockerfile`: python:3.11-slim, spaCy model baked in, non-root user, one uvicorn worker on `$PORT`. The command runs `alembic upgrade head`, then uvicorn: migrations at startup because the free plan has no pre-deploy step, safe only with one instance. Health check `/health/live` (no database call). Deploys each push to `main` once CI passes |
 | Database | Neon Free, Singapore, direct (unpooled) connection | `DATABASE_URL` set in the Render dashboard; the same URL as the `DEMO_DATABASE_URL` GitHub secret for the nightly reset |
 | Dashboard | Vercel Hobby, at `https://samarthansathi.krishcodes.dev` (CNAME at Namecheap); the API is on the same site, so Phase 7's refresh cookie is first-party (ADR 0022) | `VITE_API_BASE_URL` = `https://api.samarthansathi.krishcodes.dev/api/v1` (Vercel env var, built in at build time); `frontend/vercel.json` rewrites every path to `index.html` |
 | CI image check | `.github/workflows/ci.yml → docker` | Builds the image, runs it with `--memory 512m` against Postgres 18, seeds, runs `backend/scripts/smoke.sh`, fails above 450 MiB peak memory (cgroup `memory.peak`); also brings up `docker-compose.yml`'s database |
@@ -134,14 +139,14 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`.
 |---|---|
 | An unhandled error's traceback is logged twice: by the 500 handler and by uvicorn, because Starlette re-raises after the handler responds (both as JSON on stdout) | accepted (gameplan v1.4) |
 | A corrected place that can't be resolved leaves the request without coordinates, so `/matches` is 400 for it; no way yet to set a location by hand | 6 |
-| NLP scored on the dev set only (docs/nlp.md; 80 of 100 dev messages Claude-drafted, so likely optimistic); the frozen test-set score is pending; typos of more than one letter, and places outside the gazetteer get no coordinates offline | 4.5 |
-| Deployment configured but not live yet (docs/deploy.md) | 5B |
+| NLP much weaker on held-out messages than on dev (need type 55% vs 89%, urgency exact 31% vs 81%; docs/nlp.md); rules frozen until a new held-out set exists (ADR 0021); typos of more than one letter, and places outside the gazetteer get no coordinates offline | 6+ |
+| Cold starts: the free API sleeps after 15 idle minutes and takes about a minute to wake; the dashboard waits and retries (`connectBackend` in `useStore.ts`) | accepted |
 | TLS to Neon doesn't verify the server certificate (`ssl=require` / `sslmode=require`, as Neon's string asks), and `channel_binding` is dropped by the URL conversion; fix with `verify-full` (ADR 0022) | 7.4 |
 | The nightly reset stops if the repository has no activity for 60 days (GitHub disables scheduled workflows in public repos); re-enable with `gh workflow enable demo-reset.yml` (docs/deploy.md) | accepted |
-| Rate-limit counters are per process and reset on restart; Render's `X-Forwarded-For` behaviour is undocumented and checked by hand after the first deploy (ADR 0023) | 7.4 |
+| Rate-limit counters are per process and reset on restart; the client address relies on Render's proxy chain staying three hops (measured, undocumented by Render; ADR 0023, recheck with docs/deploy.md §10) | 7.4 |
 | Requests never reach a fulfilled state; partial fulfilment is display-only; no resource management | 6 |
 | No auth or roles; queue doesn't update live | 7 |
-| Intake is a dashboard form only (no public page, Telegram or WhatsApp) | 8 |
+| Intake is the report form only (`/report` and the dashboard's "New report"); no Telegram or WhatsApp | 8 |
 
 ## Target
 

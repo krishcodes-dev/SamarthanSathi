@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { apiClient, type PreviewResponse } from '../api/client';
 import { resourceTypeValues } from '../api/schema';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { REQUEST_ID } from '../test/data';
-import CreateRequestForm from './CreateRequestForm';
+import CreateRequestForm, { SLOW_SUBMIT_MS } from './CreateRequestForm';
 
 const MESSAGE = 'Medical emergency at Bandra Station, need ambulance';
 const PREVIEW: PreviewResponse = {
@@ -119,4 +119,19 @@ test('the button spinner is a small icon in the button colour, with no "Loading.
     const button = screen.getByRole('button', { name: /Analyzing/ });
     expect(button.querySelector('svg.animate-spin')).not.toBeNull();
     expect(button).not.toHaveTextContent('Loading...');
+});
+
+test('a slow submit says it can take up to a minute after the server has been idle', async () => {
+    fakeApi(() => new Promise(() => {})); // the server is still waking
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+        await preview();
+        expect(screen.queryByText(/up to a minute/)).not.toBeInTheDocument();
+        await act(() => vi.advanceTimersByTimeAsync(SLOW_SUBMIT_MS));
+        expect(
+            screen.getByText(/up to a minute after the server has been idle/),
+        ).toBeInTheDocument();
+    } finally {
+        vi.useRealTimers();
+    }
 });

@@ -1,3 +1,53 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * The visual system, defined once. Components use these classes, not one-off styles.
+ * Colours: gray for text and surfaces; gray-900 for primary actions; blue-700 for links and the
+ * focus ring; green-700 success, red-700 errors, amber notices; the five urgency colours live in
+ * src/utils/urgency.ts and always sit next to a U1–U5 label.
+ * Type: text-xs meta, text-sm body, text-base card titles, text-lg section titles, text-2xl and
+ * up page titles. Spacing: Tailwind steps 1, 2, 3, 4, 6, 8, 12.
+ */
+
+@layer base {
+    body {
+        @apply bg-gray-50 text-gray-900 antialiased;
+    }
+    /* Visible keyboard focus everywhere, the same ring. */
+    :focus-visible {
+        @apply outline-none ring-2 ring-blue-700 ring-offset-2;
+    }
+}
+
+@layer components {
+    /* min-h-11: 44 px, the smallest comfortable tap target. */
+    .btn {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .btn-primary {
+        @apply btn bg-gray-900 text-white hover:bg-gray-700;
+    }
+    .btn-secondary {
+        @apply btn border border-gray-300 bg-white text-gray-800 hover:bg-gray-100;
+    }
+    .btn-ghost {
+        @apply btn text-gray-700 hover:bg-gray-100;
+    }
+    .card {
+        @apply rounded-xl border border-gray-200 bg-white shadow-sm;
+    }
+    .chip {
+        @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium;
+    }
+    .field {
+        @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500;
+    }
+    .label {
+        @apply mb-1 block text-sm font-medium text-gray-800;
+    }
+    .notice {
+        @apply flex items-start gap-2 rounded-lg border px-4 py-3 text-sm;
+    }
+}

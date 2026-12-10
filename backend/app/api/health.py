@@ -1,6 +1,6 @@
 """
-The one health check: the spaCy model is loaded and the database answers. Served at /health and
-/api/v1/health by the same function.
+Health checks. /health: the spaCy model is loaded and the database answers (people, the dashboard,
+smoke.sh). /health/live: the process answers, with no database call, for Render's probe (ADR 0022).
 """
 
 import logging
@@ -15,6 +15,12 @@ from app.services import extraction
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get("/health/live", include_in_schema=False)
+async def liveness() -> dict:
+    """Render probes this every few seconds; a database call would keep Neon from suspending."""
+    return {"status": "alive"}
 
 
 @router.get("/health")

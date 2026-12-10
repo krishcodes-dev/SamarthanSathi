@@ -1,55 +1,123 @@
 # SamarthanSathi
 
-A crisis-request triage system for Mumbai. A dispatcher receives free-text SOS messages
-("Need 50 blankets near Andheri station, 20 families affected"). The backend extracts the need,
-quantity, location and contact, scores urgency on a five-level scale (U1 critical to U5 minimal),
-ranks nearby resources of the right type, and records dispatches. Dispatch takes a row lock on the
-resource so two dispatchers can't both take the last units; that lock only has an effect on
-PostgreSQL.
+When a flood hits Mumbai, help requests arrive as free text: "need 50 blankets near Andheri
+station, 20 families". Someone has to read each one, work out what is needed, where and how
+urgently, find the nearest supply and send it, without two volunteers promising the same last
+units. SamarthanSathi does the reading and ranking. It turns an SOS message into a structured
+request (need, quantity, place, contact), scores its urgency from U1 (critical) to U5, ranks the
+resources that can meet it by distance and stock, and records the dispatch under a database row
+lock.
 
-## Status
+**Live demo: https://samarthansathi.krishcodes.dev**. The demo data resets every night at
+03:00 IST. The free server sleeps after 15 idle minutes, so the first visit can take about a
+minute to wake it (the dashboard says so while it waits).
 
-**Mid-rebuild.** This started as a February 2026 hackathon prototype and is being rebuilt in phases
-(see [docs/gameplan.md](docs/gameplan.md)). Today:
+![Reporting a need, confirming what was understood, then finding resources and dispatching from the queue](docs/media/flow.gif)
 
-- It runs locally on PostgreSQL, with the schema managed by Alembic migrations.
-- Extraction and urgency scoring are rule-based (keywords, regex, spaCy NER and word vectors). Their
-  accuracy hasn't been measured yet.
-- There is no authentication and no deployment yet. A pytest suite runs in CI on every pull request;
-  tests for known bugs are marked `xfail` until their fix lands.
-- Known bugs are listed in [docs/architecture.md](docs/architecture.md#known-gaps) and
-  [docs/api.md](docs/api.md).
+## What is deployed
 
-## Stack
+```mermaid
+flowchart LR
+  B["Browser"] --> V["Vercel<br/>samarthansathi.krishcodes.dev<br/>React + TypeScript dashboard"]
+  V -- "HTTPS, JSON" --> R["Render Free, Singapore<br/>api.samarthansathi.krishcodes.dev<br/>FastAPI + spaCy, one Docker container"]
+  R -- "asyncpg" --> N[("Neon Free, Singapore<br/>PostgreSQL")]
+  R -. "places not in the local table" .-> O["OpenStreetMap Nominatim"]
+  G["GitHub Actions<br/>CI on every PR; nightly reset"] -. "migrate, truncate, reseed" .-> N
+```
 
-FastAPI, async SQLAlchemy 2.0, Pydantic v2, spaCy 3.7 (`en_core_web_md`), geopy/Nominatim ·
-React 18, Vite, Zustand, Tailwind CSS.
+Both addresses are subdomains of one domain, so the planned login cookie stays first-party
+([ADR 0022](docs/decisions/0022-deployment-shape.md)). Write routes have per-IP rate limits
+([ADR 0023](docs/decisions/0023-in-process-rate-limits.md)).
+
+## How it works
+
+1. **Intake.** A reporter types a message, on the report page or from the dashboard. The app
+   first asks for a preview (nothing is stored) and shows what was understood. The reporter confirms or corrects it, then submits.
+2. **NLP.** Keyword rules, regular expressions and spaCy entity recognition pick out the need type,
+   quantity, place and phone number, and flag messages that aren't requests (questions, thanks,
+   offers of help). Places resolve against a table of Mumbai landmarks, then OpenStreetMap.
+3. **Urgency.** Rules score U1 to U5 from the need type and danger signs in English, Hindi and
+   Hinglish, ignoring negated, past or forecast mentions. Every request is at least U3, and at most
+   U4 when the sender says it can wait. Every score comes with its reasons.
+4. **Queue.** Requests are listed most urgent first.
+5. **Matching.** For a request, resources of the same type within 60 km are ranked by distance
+   and stock. The more urgent the request, the more distance counts (U1 weighs distance 80%, U5
+   20%).
+6. **Dispatch.** `SELECT … FOR UPDATE` locks the resource's row, checks the stock and records the
+   dispatch in one transaction, so two dispatchers can't hand out the same units
+   ([ADR 0004](docs/decisions/0004-pessimistic-row-locks-for-dispatch.md)).
+
+## How well the NLP does
+
+Measured on labelled messages with an offline harness ([docs/nlp.md](docs/nlp.md)). The headline
+is **42 held-out messages** the rules were never tuned on, scored once. The 100 dev messages are
+the ones the rules were tuned on, shown for comparison.
+
+| Metric | Held-out (42) | Dev (100) |
+|---|---|---|
+| Critical misses (a U1/U2 message scored U4/U5; lower is better) | 2/30 (7%) | 0/50 (0%) |
+| Emergency recall (a U1/U2 message scored U1/U2) | 18/30 (60%) | 44/50 (88%) |
+| Urgency within ±1 level | 31/42 (74%) | 96/100 (96%) |
+| Urgency exact | 13/42 (31%) | 81/100 (81%) |
+| Need type accuracy (requests) | 17/31 (55%) | 80/90 (89%) |
+| Quantity exact (requests) | 27/31 (87%) | 86/90 (96%) |
+| Non-request recall | 4/11 (36%) | 10/10 (100%) |
+
+Before the rules were tuned, the held-out set had 21/30 critical misses (70%).
+
+**Limitations.** The gap between dev and held-out is overfitting. Every keyword came from reading
+dev errors, and a keyword list only knows the words it was given. The untuned pipeline scored
+about the same on both sets. 80 of the 100 dev messages were drafted by Claude, and they are
+cleaner than real messages. The held-out set is small (one message moves emergency recall by 3
+points) and came from one author. The rules are now **frozen**: the test set has been used, so
+any further change needs a new held-out set first
+([ADR 0021](docs/decisions/0021-ml-or-llm-tier.md)).
+
+## The concurrency test
+
+[`backend/tests/test_concurrency.py`](backend/tests/test_concurrency.py) fires 20 simultaneous
+one-unit dispatches at a resource holding 5 units, over separate PostgreSQL connections, in 5
+rounds. Every round gives exactly 5 successes and 15 `409 Conflict` responses, and leaves the
+stock at 0 with 5 dispatch records: the row lock never oversells.
 
 ## Run it locally
 
-Requires Python 3.11, Node 20.19+ (`frontend/.nvmrc` pins 24), PostgreSQL and `make`.
-Without a local PostgreSQL, `docker compose up -d` starts one (see `docker-compose.yml`).
+Needs Python 3.11, Node 24 (`frontend/.nvmrc`), PostgreSQL and `make`. Without a local
+PostgreSQL, `docker compose up -d` starts one (`docker-compose.yml`).
 
 ```bash
-make setup-backend     # creates backend/.venv, installs requirements (incl. the spaCy model)
-make setup-frontend    # npm ci
+git clone https://github.com/krishcodes-dev/SamarthanSathi.git && cd SamarthanSathi
+make setup-backend      # backend/.venv and requirements, including the spaCy model
+make setup-frontend     # npm ci
 cp backend/.env.example backend/.env   # then set DATABASE_URL for your PostgreSQL
-make db-reset          # drop + create samarthansathi_dev/_test, migrate, seed 33 demo resources
-make dev-backend       # API on http://localhost:8000
-make dev-frontend      # dashboard on http://localhost:5173/dashboard
+make db-reset           # create samarthansathi_dev and _test, migrate, seed 33 demo resources
+make dev-backend        # API on http://localhost:8000
+make dev-frontend       # dashboard on http://localhost:5173/dashboard
 ```
 
-Use "Simulate Request" to submit a message, then "Find Resources" and "Dispatch Resource" on a
-queue item. Locations outside the built-in landmark list are looked up on OpenStreetMap Nominatim,
-which needs network access.
+`make test` runs pytest (on `samarthansathi_test`). In `frontend/`, `npm test` runs Vitest.
+`make lint` runs ruff, eslint and tsc, and `make eval` scores the NLP. CI runs all of them, plus a
+Docker build with a smoke test, on every pull request.
 
-Other commands: `make test` (pytest on `samarthansathi_test`, with coverage), `make db-migrate`,
-`make db-seed` (safe to re-run), `make format`, `make lint`,
-`make build-frontend`.
+## Limitations
+
+- **Cold starts.** The free API sleeps after 15 idle minutes and takes about a minute to wake.
+- **No login yet.** Anyone with the link can report and dispatch; auth and roles are Phase 7.
+- **Mumbai only.** The landmark table, the seed resources and the place rules are all Mumbai.
+- **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
+  above). An ML or LLM tier is planned, behind a new held-out set.
+- **Demo data resets nightly.** Requests and dispatches are deleted at 03:00 IST and the 33 demo
+  resources restored.
+- Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs
 
-- [docs/gameplan.md](docs/gameplan.md): rebuild plan and phases
-- [docs/architecture.md](docs/architecture.md): current system, known gaps, target architecture
+- [docs/architecture.md](docs/architecture.md): the system as it is, known gaps, target
 - [docs/api.md](docs/api.md): HTTP API reference
+- [docs/nlp.md](docs/nlp.md): how the NLP is measured, and the results
+- [docs/deploy.md](docs/deploy.md): deployment runbook
 - [docs/decisions/](docs/decisions/): architecture decision records
+- [docs/gameplan.md](docs/gameplan.md): the rebuild plan, phase by phase
+
+Stack: FastAPI, async SQLAlchemy 2.0, Pydantic v2, Alembic, spaCy 3.7, PostgreSQL · React 18,
+TypeScript, Vite, Zustand, Tailwind CSS.

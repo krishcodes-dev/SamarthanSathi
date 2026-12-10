@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.api.routes import preview
+from app.core.database import get_db
 from app.main import app
 from app.services import extraction
 from app.utils.logger import JsonFormatter, configure_logging
@@ -47,6 +48,27 @@ async def test_health_is_503_when_the_database_fails(client, db_session, monkeyp
     response = await client.get("/health")
     assert response.status_code == 503
     assert response.json() == {"detail": "Unhealthy: database"}
+
+
+async def test_health_live_answers_without_the_database(client):
+    # Render's probe: it must not open a session, so it answers even when get_db can't.
+    async def no_database():
+        raise ConnectionRefusedError("database down")
+        yield  # pragma: no cover - makes this an async generator, like get_db
+
+    app.dependency_overrides[get_db] = no_database
+    response = await client.get("/health/live")
+    assert response.status_code == 200 and response.json() == {"status": "alive"}
+    assert (await client.get("/health")).status_code == 500  # the override does bite /health
+
+
+def test_render_probes_the_route_without_the_database():
+    render_yaml = (APP_DIR.parent.parent / "render.yaml").read_text()
+    assert "    healthCheckPath: /health/live" in render_yaml.splitlines()
+
+
+def test_health_live_is_not_in_the_openapi_schema():
+    assert "/health/live" not in app.openapi()["paths"]
 
 
 # ----- unhandled errors -----

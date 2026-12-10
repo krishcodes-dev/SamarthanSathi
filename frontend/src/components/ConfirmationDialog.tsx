@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { levelCode, urgencyStyle } from '../utils/urgency';
 import type { PreviewResponse, ResourceType } from '../api/client';
 import { resourceTypeValues } from '../api/schema';
-import { Bot, Flame, MapPin, Zap, Check, X, Loader2 } from 'lucide-react';
+import { Package, MapPin, Gauge, Check, X, Loader2 } from 'lucide-react';
 
 export type Corrections = { need_type?: ResourceType; location?: string };
 
@@ -43,65 +43,52 @@ export default function ConfirmationDialog({
         }
     };
 
+    const row = (Icon: typeof MapPin, name: string, value: ReactNode) => (
+        <div className="flex items-start gap-3">
+            <Icon size={18} aria-hidden="true" className="mt-0.5 text-gray-500" />
+            <div>
+                <div className="text-xs text-gray-600">{name}</div>
+                <div className="text-base font-semibold text-gray-900">{value}</div>
+            </div>
+        </div>
+    );
+
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 animate-fade-in backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-2xl p-6 max-w-md w-full border border-gray-100">
-                <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
-                    <Bot className="text-blue-600" size={24} /> Needs Confirmation
-                </h3>
-                <p className="text-sm text-gray-600 mb-6">
-                    Help us learn! Is our interpretation correct?
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-title"
+                className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
+            >
+                <h2 id="confirm-title" className="text-lg font-semibold text-gray-900">
+                    Is this what you meant?
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                    Check what was understood before the report is sent.
                 </p>
 
-                <div className="space-y-4 mb-8 bg-gray-50 p-4 rounded-lg border border-gray-200">
-                    <div className="flex items-start gap-3">
-                        <div className="mt-1 p-1 bg-orange-100 rounded text-orange-600">
-                            <Flame size={20} />
-                        </div>
-                        <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                Need Type
-                            </div>
-                            <div className="text-lg font-semibold text-gray-800 capitalize">
-                                {extraction.need_type || 'Unknown'}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                        <div className="mt-1 p-1 bg-green-100 rounded text-green-600">
-                            <MapPin size={20} />
-                        </div>
-                        <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                Location
-                            </div>
-                            <div className="text-lg font-semibold text-gray-800">
-                                {extraction.location || 'Unknown'}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                        <div className="mt-1 p-1 bg-yellow-100 rounded text-yellow-600">
-                            <Zap size={20} />
-                        </div>
-                        <div>
-                            <div className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                Urgency
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span
-                                    className={`px-2 py-0.5 rounded text-sm font-bold ${urgency.bg} ${urgency.text}`}
-                                >
-                                    {levelCode(urgency_analysis?.level) || 'N/A'}
-                                </span>
-                                <span className="text-sm text-gray-600 uppercase font-medium">
-                                    ({urgency.name})
-                                </span>
-                            </div>
-                        </div>
-                    </div>
+                <div className="my-5 space-y-3 rounded-lg bg-gray-50 p-4">
+                    {row(
+                        Package,
+                        'Need',
+                        <span className="capitalize">{extraction.need_type || 'Unknown'}</span>,
+                    )}
+                    {row(MapPin, 'Place', extraction.location || 'Unknown')}
+                    {row(
+                        Gauge,
+                        'Urgency',
+                        <span className="flex items-center gap-2">
+                            <span
+                                className={`chip text-sm font-bold ${urgency.bg} ${urgency.text}`}
+                            >
+                                {levelCode(urgency_analysis?.level) || 'N/A'}
+                            </span>
+                            <span className="text-sm font-medium text-gray-700">
+                                ({urgency.name})
+                            </span>
+                        </span>,
+                    )}
                 </div>
 
                 {!showCorrection ? (
@@ -109,33 +96,34 @@ export default function ConfirmationDialog({
                         <button
                             onClick={handleConfirm}
                             disabled={isSubmitting}
-                            className="flex-1 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition shadow-sm hover:shadow-md flex justify-center items-center gap-2"
+                            className="btn-primary flex-1"
+                            autoFocus
                         >
                             {isSubmitting ? (
-                                <Loader2 size={18} className="animate-spin" />
+                                <Loader2 size={18} className="animate-spin" aria-label="Sending" />
                             ) : (
                                 <>
-                                    <Check size={18} /> Correct
+                                    <Check size={18} aria-hidden="true" /> Correct
                                 </>
                             )}
                         </button>
-
                         <button
                             onClick={() => setShowCorrection(true)}
                             disabled={isSubmitting}
-                            className="flex-1 bg-white border-2 border-orange-200 text-orange-600 py-3 rounded-lg font-semibold hover:bg-orange-50 hover:border-orange-300 transition hover:shadow-md flex justify-center items-center gap-2"
+                            className="btn-secondary flex-1"
                         >
-                            <X size={18} /> Incorrect
+                            <X size={18} aria-hidden="true" /> Incorrect
                         </button>
                     </div>
                 ) : (
-                    <div className="space-y-4 animate-fade-in-up">
+                    <div className="space-y-4">
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-                                Correct Need Type
+                            <label htmlFor="correct-need" className="label">
+                                Correct need
                             </label>
                             <select
-                                className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
+                                id="correct-need"
+                                className="field min-h-11"
                                 onChange={(e) =>
                                     setCorrections({
                                         ...corrections,
@@ -145,7 +133,7 @@ export default function ConfirmationDialog({
                                     })
                                 }
                             >
-                                <option value="">Select correct need...</option>
+                                <option value="">Keep as it is</option>
                                 {resourceTypeValues.map((type) => (
                                     <option key={type} value={type}>
                                         {type[0].toUpperCase() + type.slice(1)}
@@ -153,32 +141,31 @@ export default function ConfirmationDialog({
                                 ))}
                             </select>
                         </div>
-
                         <div>
-                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-                                Correct Location
+                            <label htmlFor="correct-place" className="label">
+                                Correct place
                             </label>
                             <input
+                                id="correct-place"
                                 type="text"
                                 placeholder="E.g., Andheri West"
-                                className="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none"
+                                className="field min-h-11"
                                 onChange={(e) =>
                                     setCorrections({ ...corrections, location: e.target.value })
                                 }
                             />
                         </div>
-
-                        <div className="flex gap-3 pt-2">
+                        <div className="flex gap-3">
                             <button
                                 onClick={() => setShowCorrection(false)}
-                                className="flex-1 text-gray-500 hover:text-gray-700 font-medium"
+                                className="btn-ghost flex-1"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleCorrect}
                                 disabled={isSubmitting}
-                                className="flex-1 bg-teal-600 text-white py-2 rounded-lg font-semibold hover:bg-teal-700 transition shadow-sm"
+                                className="btn-primary flex-1"
                             >
                                 {isSubmitting ? 'Submitting...' : 'Submit Correction'}
                             </button>

@@ -3,16 +3,18 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import LandingPage from './LandingPage';
 
-test('landing page links to the dashboard', () => {
+test('the landing page offers two ways in: report a need, or open the dashboard', () => {
     render(
         <MemoryRouter>
             <LandingPage />
         </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: 'Launch System' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Report a need/ })).toHaveAttribute('href', '/report');
+    expect(screen.getByRole('link', { name: 'Open the dispatcher dashboard' })).toHaveAttribute(
         'href',
         '/dashboard',
     );
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
 });
 
 test.each([

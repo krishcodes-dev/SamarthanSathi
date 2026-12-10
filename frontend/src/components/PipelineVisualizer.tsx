@@ -5,10 +5,8 @@ import {
     MapPin,
     Ambulance,
     CheckCircle,
-    ArrowRight,
     ScanLine,
     Database,
-    Radio,
 } from 'lucide-react';
 
 export default function PipelineVisualizer() {
@@ -16,6 +14,8 @@ export default function PipelineVisualizer() {
 
     // Loop through the 4 steps
     useEffect(() => {
+        // A decoration: people who asked for less motion get the still picture.
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
         const interval = setInterval(() => {
             setActiveStep((prev) => (prev + 1) % 5); // 5 steps including reset pause
         }, 2000);
@@ -106,7 +106,7 @@ export default function PipelineVisualizer() {
                         className={isActive ? 'text-green-600' : 'text-gray-400'}
                     />
                     {isActive && (
-                        <div className="absolute -bottom-2 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full animate-fade-in-up">
+                        <div className="absolute -bottom-2 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
                             SENT
                         </div>
                     )}
@@ -149,15 +149,13 @@ export default function PipelineVisualizer() {
                             >
                                 {step.visual(isActive || (isPast && activeStep !== 4))}
 
-                                <div
-                                    className={`mt-6 transition-all duration-300 ${isActive ? 'opacity-100 translate-y-0' : 'opacity-60 translate-y-2'}`}
-                                >
+                                <div className="mt-6">
                                     <h4
-                                        className={`text-lg font-bold ${isActive ? 'text-gray-900' : 'text-gray-400'}`}
+                                        className={`text-lg font-semibold ${isActive ? 'text-gray-900' : 'text-gray-700'}`}
                                     >
                                         {step.title}
                                     </h4>
-                                    <p className="text-sm text-gray-500 mt-1 max-w-[180px]">
+                                    <p className="text-sm text-gray-600 mt-1 max-w-[180px]">
                                         {step.description}
                                     </p>
                                 </div>
@@ -181,28 +179,15 @@ export default function PipelineVisualizer() {
                     {steps.map((step, idx) => (
                         <div key={step.id} className="flex items-center gap-6">
                             {step.visual(idx <= activeStep && activeStep !== 4)}
-                            <div
-                                className={`transition-all duration-300 ${idx === activeStep ? 'opacity-100' : 'opacity-60'}`}
-                            >
-                                <h4 className="text-lg font-bold text-gray-900">{step.title}</h4>
-                                <p className="text-sm text-gray-500">{step.description}</p>
+                            <div className="">
+                                <h4 className="text-lg font-semibold text-gray-900">
+                                    {step.title}
+                                </h4>
+                                <p className="text-sm text-gray-600">{step.description}</p>
                             </div>
                         </div>
                     ))}
                 </div>
-            </div>
-
-            {/* Play/Reset Indicator for UX clarity */}
-            <div className="absolute top-4 right-6 text-xs font-mono text-gray-400 flex items-center gap-2">
-                {activeStep === 4 ? (
-                    <span className="flex items-center gap-1 animate-pulse">
-                        <Radio size={12} /> REPEATING
-                    </span>
-                ) : (
-                    <span className="flex items-center gap-1">
-                        <ArrowRight size={12} /> DEMO
-                    </span>
-                )}
             </div>
         </div>
     );

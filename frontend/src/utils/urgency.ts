@@ -8,6 +8,7 @@ type UrgencyStyle = {
     bg: string;
     text: string;
     border: string;
+    bar: string; // the card's left edge: a second cue, never the only one
     icon: LucideIcon;
 };
 
@@ -19,6 +20,7 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
         bg: 'bg-red-100',
         text: 'text-red-700',
         border: 'border-red-200',
+        bar: 'border-l-red-600',
         icon: AlertOctagon,
     },
     U2: {
@@ -27,6 +29,7 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
         bg: 'bg-orange-100',
         text: 'text-orange-700',
         border: 'border-orange-200',
+        bar: 'border-l-orange-500',
         icon: AlertTriangle,
     },
     U3: {
@@ -35,6 +38,7 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
         bg: 'bg-yellow-100',
         text: 'text-yellow-800',
         border: 'border-yellow-200',
+        bar: 'border-l-yellow-500',
         icon: AlertCircle,
     },
     U4: {
@@ -43,6 +47,7 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
         bg: 'bg-blue-100',
         text: 'text-blue-700',
         border: 'border-blue-200',
+        bar: 'border-l-blue-500',
         icon: Info,
     },
     U5: {
@@ -51,6 +56,7 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
         bg: 'bg-gray-100',
         text: 'text-gray-600',
         border: 'border-gray-200',
+        bar: 'border-l-gray-300',
         icon: CheckCircle,
     },
 };
@@ -61,6 +67,7 @@ const UNKNOWN: UrgencyStyle = {
     bg: 'bg-gray-100',
     text: 'text-gray-600',
     border: 'border-gray-200',
+    bar: 'border-l-gray-300',
     icon: Info,
 };
 

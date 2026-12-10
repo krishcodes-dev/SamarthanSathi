@@ -8,18 +8,9 @@ import DispatchFeedback from './DispatchFeedback';
 import LoadingSpinner from './LoadingSpinner';
 import useStore from '../store/useStore';
 import type { EntityExtraction, QueueItem, UrgencyAnalysis } from '../api/client';
-import {
-    ChevronDown,
-    ChevronUp,
-    Search,
-    FileText,
-    MapPin,
-    Phone,
-    Box,
-    Hash,
-    BrainCircuit,
-    AlertTriangle,
-} from 'lucide-react';
+import { urgencyStyle } from '../utils/urgency';
+import { timeAgo } from '../utils/time';
+import { ChevronDown, ChevronUp, Search, MapPin, Phone, AlertTriangle } from 'lucide-react';
 
 // Set by the backend on a message that asks for nothing (app/services/intent.py).
 const NOT_A_REQUEST_FLAG = 'not_a_request';
@@ -52,188 +43,140 @@ export default function RequestCard({ request }: { request: QueueItem }) {
         }
     };
 
+    const level = urgencyStyle(urgency.level);
+    const titleId = `request-${request.id}`;
+    const need = extraction.need_type
+        ? extraction.need_type[0].toUpperCase() + extraction.need_type.slice(1)
+        : 'Need not identified';
+
     return (
-        <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-5 mb-4 hover:shadow-md transition-all duration-200">
-            {/* Header with urgency badge */}
-            <div className="flex items-start justify-between mb-4">
-                <UrgencyBadge level={urgency.level} score={urgency.score} />
-                <span className="text-xs text-gray-400 font-medium">
-                    {new Date(request.created_at).toLocaleString()}
+        <article aria-labelledby={titleId} className={`card border-l-4 ${level.bar} p-4 sm:p-5`}>
+            {/* What matters first: how urgent, what, where, how long it has waited */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <UrgencyBadge level={urgency.level} />
+                    <span className="chip bg-gray-100 capitalize text-gray-700">
+                        {request.status.replace('_', ' ')}
+                    </span>
+                </div>
+                <time
+                    dateTime={request.created_at}
+                    title={new Date(request.created_at).toLocaleString()}
+                    className="text-xs text-gray-600"
+                >
+                    {timeAgo(request.created_at)}
+                </time>
+            </div>
+
+            <h3 id={titleId} className="mt-3 text-base font-semibold text-gray-900">
+                {need}
+                {extraction.quantity ? ` · ${extraction.quantity} needed` : ''}
+            </h3>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
+                <span className="flex items-center gap-1">
+                    <MapPin size={14} aria-hidden="true" className="text-gray-500" />
+                    {extraction.location || 'Location not identified'}
                 </span>
+                {extraction.contact && (
+                    <span className="flex items-center gap-1">
+                        <Phone size={14} aria-hidden="true" className="text-gray-500" />
+                        {extraction.contact}
+                    </span>
+                )}
             </div>
 
-            {/* Crisis message */}
-            <div className="mb-4">
-                <p className="text-gray-900 text-sm leading-relaxed font-medium">
-                    {request.raw_text}
-                </p>
-            </div>
-
-            {/* Confidence Indicators */}
-            {(extraction.overall_confidence !== undefined ||
+            {/* The original message, and what the extraction is unsure of: secondary */}
+            <p className="mt-3 text-sm text-gray-600 break-words">“{request.raw_text}”</p>
+            {(extraction.overall_confidence != null ||
                 (extraction.flags && extraction.flags.length > 0)) && (
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                    {extraction.overall_confidence !== undefined && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {extraction.overall_confidence != null && (
                         <ConfidenceBadge confidence={extraction.overall_confidence} />
                     )}
-
-                    {extraction.flags &&
-                        extraction.flags.map((flag, idx) =>
-                            // Stored but asks for nothing (a question, thanks, an offer): a plain
-                            // label, not a warning. It scores U5 and sorts last.
-                            flag === NOT_A_REQUEST_FLAG ? (
-                                <span
-                                    key={idx}
-                                    className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md font-medium"
-                                >
-                                    not a request
-                                </span>
-                            ) : (
-                                <span
-                                    key={idx}
-                                    className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-md flex items-center gap-1 font-medium"
-                                >
-                                    <AlertTriangle size={10} /> {flag.replace(/_/g, ' ')}
-                                </span>
-                            ),
-                        )}
+                    {extraction.flags?.map((flag, idx) =>
+                        // Stored but asks for nothing (a question, thanks, an offer): a plain
+                        // label, not a warning. It scores U5 and sorts last.
+                        flag === NOT_A_REQUEST_FLAG ? (
+                            <span key={idx} className="chip bg-gray-100 text-gray-700">
+                                not a request
+                            </span>
+                        ) : (
+                            <span key={idx} className="chip bg-amber-50 text-amber-800">
+                                <AlertTriangle size={12} aria-hidden="true" />{' '}
+                                {flag.replace(/_/g, ' ')}
+                            </span>
+                        ),
+                    )}
                 </div>
             )}
 
-            {/* Extracted entities grid */}
-            <div className="grid grid-cols-2 gap-3 mb-5 text-xs">
-                {extraction.need_type && (
-                    <div className="flex items-center gap-2 text-gray-600">
-                        <Box size={14} className="text-gray-400" />
-                        <div>
-                            <span className="font-semibold text-gray-700">Need:</span>{' '}
-                            <span className="text-gray-900 bg-gray-50 px-1.5 py-0.5 rounded">
-                                {extraction.need_type}
-                            </span>
-                        </div>
-                    </div>
-                )}
-                {extraction.quantity && (
-                    <div className="flex items-center gap-2 text-gray-600">
-                        <Hash size={14} className="text-gray-400" />
-                        <div>
-                            <span className="font-semibold text-gray-700">Quantity:</span>{' '}
-                            <span className="text-gray-900">
-                                {extraction.quantity || extraction.affected_count}
-                            </span>
-                        </div>
-                    </div>
-                )}
-                {extraction.location && (
-                    <div className="flex items-center gap-2 text-gray-600">
-                        <MapPin size={14} className="text-gray-400" />
-                        <div>
-                            <span className="font-semibold text-gray-700">Location:</span>{' '}
-                            <span className="text-gray-900">{extraction.location}</span>
-                        </div>
-                    </div>
-                )}
-                {extraction.contact && (
-                    <div className="flex items-center gap-2 text-gray-600">
-                        <Phone size={14} className="text-gray-400" />
-                        <div>
-                            <span className="font-semibold text-gray-700">Contact:</span>{' '}
-                            <span className="text-gray-900">{extraction.contact}</span>
-                        </div>
-                    </div>
-                )}
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
+                <button
+                    onClick={handleFindResources}
+                    disabled={!extraction.need_type}
+                    aria-expanded={showMatches}
+                    className="btn-primary"
+                    title={
+                        extraction.need_type
+                            ? undefined
+                            : 'Cannot find resources: the need type was not identified'
+                    }
+                >
+                    <Search size={16} aria-hidden="true" />
+                    {extraction.need_type ? 'Find Resources' : 'Unknown Need'}
+                </button>
+                <button
+                    onClick={() => setShowReasoning(!showReasoning)}
+                    aria-expanded={showReasoning}
+                    className="btn-ghost"
+                >
+                    Why this urgency
+                    {showReasoning ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+                <button
+                    onClick={() => setShowDetails(!showDetails)}
+                    aria-expanded={showDetails}
+                    className="btn-ghost"
+                >
+                    Details
+                    {showDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
             </div>
 
-            {/* Action buttons */}
-            <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-4">
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => setShowReasoning(!showReasoning)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 rounded-md hover:bg-blue-100 transition-colors"
-                    >
-                        <BrainCircuit size={14} />
-                        Reasoning
-                        {showReasoning ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-
-                    <button
-                        onClick={() => setShowDetails(!showDetails)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-purple-50 text-purple-700 rounded-md hover:bg-purple-100 transition-colors"
-                    >
-                        <FileText size={14} />
-                        Details
-                        {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-                </div>
-
-                <div className="flex gap-2 items-center">
-                    <span
-                        className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md ${
-                            request.status === 'new'
-                                ? 'bg-gray-100 text-gray-600'
-                                : request.status === 'in_progress'
-                                  ? 'bg-yellow-100 text-yellow-800'
-                                  : request.status === 'dispatched'
-                                    ? 'bg-green-100 text-green-800'
-                                    : 'bg-gray-100 text-gray-600'
-                        }`}
-                    >
-                        {request.status.replace('_', ' ')}
-                    </span>
-
-                    <button
-                        onClick={handleFindResources}
-                        disabled={!extraction.need_type}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                            extraction.need_type
-                                ? 'bg-black text-white hover:bg-gray-800 shadow-sm'
-                                : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                        }`}
-                        title={
-                            !extraction.need_type
-                                ? 'Cannot find resources: Need type not identified'
-                                : 'Find matching resources'
-                        }
-                    >
-                        <Search size={14} />
-                        {extraction.need_type ? 'Find Resources' : 'Unknown Need'}
-                    </button>
-                </div>
-            </div>
-
-            {/* Expandable reasoning panel */}
             {showReasoning && (
-                <div className="mt-4 animate-fade-in-down">
+                <div className="mt-4">
                     <ReasoningPanel urgencyAnalysis={urgency} />
                 </div>
             )}
 
-            {/* Entity extraction details */}
             {showDetails && (
-                <div className="mt-4 animate-fade-in-down">
+                <div className="mt-4">
                     <EntityPanel extraction={extraction} />
                 </div>
             )}
 
-            {/* Resource matches */}
             {showMatches && (
-                <div className="mt-4 pt-4 border-t border-gray-100 animate-fade-in-down">
-                    <h5 className="font-semibold text-gray-900 text-xs uppercase tracking-wide mb-3 flex items-center gap-2">
-                        <Search size={14} /> Resource Matches
-                    </h5>
+                <section className="mt-4 border-t border-gray-100 pt-4">
+                    <h4 className="mb-3 text-sm font-semibold text-gray-900">Nearby resources</h4>
 
-                    {isLoadingMatches && <LoadingSpinner size="sm" text="Finding resources..." />}
+                    {isLoadingMatches && <LoadingSpinner size="sm" text="Finding resources…" />}
 
                     {matchError && (
-                        <div className="p-3 bg-red-50 border border-red-100 rounded-md text-red-600 text-xs">
-                            Error: {matchError}
+                        <div role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                            <span className="flex-1">Couldn't load resources: {matchError}</span>
+                            <button
+                                onClick={() => fetchMatches(request.id)}
+                                className="btn-secondary"
+                            >
+                                Try again
+                            </button>
                         </div>
                     )}
 
                     {!isLoadingMatches && !matchError && matches.length === 0 && (
-                        <div className="p-4 bg-gray-50 rounded-lg text-gray-500 text-sm text-center italic">
+                        <p className="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-600">
                             No matching resources found nearby.
-                        </div>
+                        </p>
                     )}
 
                     {matches.length > 0 && (
@@ -261,8 +204,8 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                             onComplete={() => setShowFeedback(false)}
                         />
                     )}
-                </div>
+                </section>
             )}
-        </div>
+        </article>
     );
 }

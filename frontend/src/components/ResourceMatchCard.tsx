@@ -14,79 +14,61 @@ export default function ResourceMatchCard({
     requestedQuantity?: number | null;
     onDispatch?: () => void;
 }) {
-    const {
-        provider_name,
-        resource_type,
-        quantity_available,
-        match_score,
-        distance_km,
-        reasoning,
-    } = match;
-
-    const [dispatchSuccess, setDispatchSuccess] = useState(false);
-    const [error] = useState<string | null>(null);
+    const { provider_name, resource_type, quantity_available, match_score, distance_km } = match;
+    const [dispatched, setDispatched] = useState(false);
 
     return (
-        <div className="p-4 bg-white border border-gray-100 rounded-lg shadow-sm hover:border-gray-200 transition-colors">
-            <div className="flex items-start justify-between mb-3">
-                <div className="flex-1">
-                    <h6 className="font-bold text-gray-900 text-sm mb-1">{provider_name}</h6>
-                    <div className="flex items-center gap-3 text-xs text-gray-500">
-                        <span className="flex items-center gap-1">
-                            <Package size={12} /> {resource_type}
+        <div className="rounded-lg border border-gray-200 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h5 className="text-sm font-semibold text-gray-900">{provider_name}</h5>
+                    <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-gray-600">
+                        <span className="flex items-center gap-1 capitalize">
+                            <Package size={12} aria-hidden="true" /> {resource_type}
                         </span>
                         <span className="flex items-center gap-1">
-                            <MapPin size={12} /> {distance_km.toFixed(1)} km
+                            <MapPin size={12} aria-hidden="true" /> {distance_km.toFixed(1)} km
                         </span>
+                        <span>{quantity_available} units available</span>
                     </div>
                 </div>
-                <div className="text-right">
-                    <div className="text-sm font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded">
-                        {(match_score * 100).toFixed(0)}% Match
-                    </div>
-                    <div className="text-xs text-gray-400 mt-1">
-                        {quantity_available} units available
-                    </div>
-                </div>
+                <span className="chip bg-gray-100 text-gray-800">
+                    {(match_score * 100).toFixed(0)}% match
+                </span>
             </div>
 
-            {/* Match reasoning */}
-            {reasoning && reasoning.length > 0 && (
-                <div className="mb-3 text-xs text-gray-500 bg-gray-50 p-2 rounded border border-gray-100">
-                    {reasoning.map((line, idx) => (
-                        <div key={idx} className="flex gap-2 mb-1 last:mb-0">
-                            <span className="text-green-500">•</span>
-                            {line}
-                        </div>
-                    ))}
-                </div>
+            {/* How the score was made: there when wanted, out of the way otherwise */}
+            {match.reasoning && match.reasoning.length > 0 && (
+                <details className="mt-2 text-xs text-gray-600">
+                    <summary className="cursor-pointer py-3.5 font-medium text-gray-700">
+                        Why this match
+                    </summary>
+                    <ul className="space-y-1 rounded-md bg-gray-50 p-2">
+                        {match.reasoning.map((line, idx) => (
+                            <li key={idx}>{line}</li>
+                        ))}
+                    </ul>
+                </details>
             )}
 
-            {/* Dispatch button or success message */}
-            <div className="mt-2 text-center">
-                {dispatchSuccess ? (
-                    <div className="p-3 bg-green-50 text-green-700 rounded-md font-medium text-sm flex items-center justify-center gap-2 animate-fade-in">
-                        <CheckCircle size={16} /> Dispatched Successfully
-                    </div>
+            <div className="mt-3">
+                {dispatched ? (
+                    <p className="flex items-center gap-2 text-sm font-medium text-green-700">
+                        <CheckCircle size={16} aria-hidden="true" /> Dispatched
+                    </p>
                 ) : (
                     <DispatchButton
                         requestId={requestId}
                         resourceId={match.resource_id}
                         suggestedQuantity={requestedQuantity ?? undefined}
-                        maxQuantity={match.quantity_available}
+                        maxQuantity={quantity_available}
                         onSuccess={() => {
-                            setDispatchSuccess(true);
-                            if (onDispatch) onDispatch();
+                            setDispatched(true);
+                            onDispatch?.();
                         }}
                     />
                 )}
             </div>
-
-            {error && (
-                <div className="mt-2 p-2 text-xs text-red-600 bg-red-50 rounded border border-red-100">
-                    {error}
-                </div>
-            )}
         </div>
     );
 }
