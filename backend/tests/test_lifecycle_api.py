@@ -380,8 +380,16 @@ async def test_lowering_it_to_what_was_sent_fulfils_the_request(client, db_sessi
     assert (response.json()["status"], response.json()["remaining_quantity"]) == ("fulfilled", 0)
     actions = [(a, c["after"].get("status")) for a, c in await audit_trail(db_session, request_id)]
     assert actions[-2:] == [("quantity_corrected", None), ("status_changed", "fulfilled")]
-    *_, (_, fulfilled_event) = await audit_trail(db_session, request_id)
-    assert fulfilled_event["after"]["automatic"] is True
+    rows = await db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_id == request_id).order_by(AuditEvent.id)
+    )
+    *_, correction, fulfilled_event = rows.all()
+    assert fulfilled_event.changes["after"] == {
+        "status": "fulfilled",
+        "automatic": True,
+        "cause": "quantity_correction",
+        "cause_event_id": correction.id,
+    }
 
 
 async def test_raising_it_keeps_the_request_in_progress(client, db_session):
@@ -510,3 +518,22 @@ async def test_allowed_actions_are_exactly_what_the_routes_accept(
         response = await client.post(f"{API}/requests/{request_id}/{route}", json=body)
         expected = 200 if action in allowed else 409
         assert response.status_code == expected, (action, response.json())
+
+
+async def test_automatic_moves_name_the_dispatch_that_caused_them(client, db_session):
+    request_id = (await create_request(db_session, quantity=2)).id
+    resource_id = (await create_resource(db_session)).id
+    assert (await dispatch(client, request_id, resource_id, 2)).status_code == 201
+
+    rows = (
+        await db_session.scalars(
+            select(AuditEvent).where(AuditEvent.entity_id == request_id).order_by(AuditEvent.id)
+        )
+    ).all()
+    assert [e.action for e in rows] == ["dispatched", "status_changed", "status_changed"]
+    dispatched, *moves = rows
+    assert [(m.changes["after"]["status"], m.changes["after"]["cause"]) for m in moves] == [
+        ("in_progress", "dispatch"),
+        ("fulfilled", "dispatch"),
+    ]
+    assert all(m.changes["after"]["cause_event_id"] == dispatched.id for m in moves)

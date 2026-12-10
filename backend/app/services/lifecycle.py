@@ -56,6 +56,13 @@ ACTION_TARGETS: dict[Action, RequestStatus] = {
 }
 
 
+class Cause(enum.StrEnum):
+    """What made an automatic status change happen; recorded in its audit event."""
+
+    DISPATCH = "dispatch"
+    QUANTITY_CORRECTION = "quantity_correction"
+
+
 class TransitionRefused(Exception):
     """The change isn't allowed from the current state: a 409."""
 
@@ -155,8 +162,11 @@ def change_status(
     manual: bool,
     reason: str | None = None,
     duplicate_of: uuid.UUID | None = None,
+    cause: Cause | None = None,
+    cause_event_id: int | None = None,
 ) -> AuditEvent:
-    """Check and apply a change to a request the caller holds locked; return its audit row."""
+    """Check and apply a change to a request the caller holds locked; return its audit row. An
+    automatic change records its cause and the id of the cause's own audit event."""
     check_transition(
         request.status,
         target,
@@ -170,6 +180,9 @@ def change_status(
     before = {"status": request.status.value}
     request.status = target
     after: dict = {"status": target.value, "automatic": not manual}
+    if cause is not None:
+        after["cause"] = cause.value
+        after["cause_event_id"] = cause_event_id
     if manual:
         request.status_reason = reason
         request.duplicate_of = duplicate_of
@@ -180,22 +193,33 @@ def change_status(
     return audit_event("status_changed", request.id, before, after)
 
 
-def fulfil_if_met(request: CrisisRequest) -> list[AuditEvent]:
+def fulfil_if_met(request: CrisisRequest, cause: Cause, cause_event_id: int) -> list[AuditEvent]:
     """IN_PROGRESS -> FULFILLED once the dispatches cover the requested quantity: after a dispatch,
-    or after a dispatcher corrects the quantity. An audit event if it moved, else nothing."""
+    or after a dispatcher corrects the quantity (the cause, whose audit event has cause_event_id).
+    An audit event if it moved, else nothing."""
     if (
         request.status is S.IN_PROGRESS
         and request.requested_quantity is not None
         and request.fulfilled_quantity >= request.requested_quantity
     ):
-        return [change_status(request, S.FULFILLED, manual=False)]
+        return [
+            change_status(
+                request, S.FULFILLED, manual=False, cause=cause, cause_event_id=cause_event_id
+            )
+        ]
     return []
 
 
-def advance_after_dispatch(request: CrisisRequest) -> list[AuditEvent]:
+def advance_after_dispatch(request: CrisisRequest, dispatch_event_id: int) -> list[AuditEvent]:
     """The automatic moves after a dispatch updated fulfilled_quantity: NEW -> IN_PROGRESS, then
-    IN_PROGRESS -> FULFILLED once the need is met. Returns one audit event per move."""
+    IN_PROGRESS -> FULFILLED once the need is met. Returns one audit event per move, each naming
+    the dispatch's audit event as its cause."""
+    cause = Cause.DISPATCH
     events = []
     if request.status is S.NEW:
-        events.append(change_status(request, S.IN_PROGRESS, manual=False))
-    return events + fulfil_if_met(request)
+        events.append(
+            change_status(
+                request, S.IN_PROGRESS, manual=False, cause=cause, cause_event_id=dispatch_event_id
+            )
+        )
+    return events + fulfil_if_met(request, cause, dispatch_event_id)

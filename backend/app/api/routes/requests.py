@@ -38,6 +38,7 @@ from app.schemas.crisis import (
 )
 from app.services.lifecycle import (
     DISPATCHABLE,
+    Cause,
     TransitionInvalid,
     TransitionRefused,
     advance_after_dispatch,
@@ -452,8 +453,10 @@ async def dispatch_resource(
         "quantity": quantity,
     }
     db.add(dispatch_log)
-    db.add(audit_event("dispatched", request_id, before, after))
-    db.add_all(advance_after_dispatch(crisis_request))
+    dispatched = audit_event("dispatched", request_id, before, after)
+    db.add(dispatched)
+    await db.flush()  # gives the event its id, which the automatic status events name as cause
+    db.add_all(advance_after_dispatch(crisis_request, dispatched.id))
     await db.commit()
     await db.refresh(dispatch_log)
 
@@ -573,8 +576,10 @@ async def correct_quantity(
     after: dict = {"requested_quantity": body.requested_quantity}
     if body.reason:
         after["reason"] = body.reason
-    db.add(audit_event("quantity_corrected", request_id, before, after))
-    db.add_all(fulfil_if_met(crisis_request))
+    corrected = audit_event("quantity_corrected", request_id, before, after)
+    db.add(corrected)
+    await db.flush()  # gives the event its id, which an automatic fulfil names as cause
+    db.add_all(fulfil_if_met(crisis_request, Cause.QUANTITY_CORRECTION, corrected.id))
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.model_validate(crisis_request)

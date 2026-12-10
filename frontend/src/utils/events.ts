@@ -22,10 +22,8 @@ export function describeEvents(
     events: AuditEvent[],
     providers: Record<string, string> = {},
 ): TimelineEntry[] {
-    return events.map((event, i) => {
+    return events.map((event) => {
         const { before = {}, after = {} } = event.changes as Changes;
-        // The event written just before this one: the same transaction when it caused it.
-        const previous = events[i + 1];
         const entry = { id: event.id, at: event.occurred_at };
 
         if (event.action === 'dispatched') {
@@ -46,13 +44,16 @@ export function describeEvents(
         if (event.action === 'status_changed') {
             const status = after.status as RequestStatus;
             if (after.automatic) {
+                // The cause is recorded since Phase 6C; an older event says only "automatically".
                 const cause =
-                    previous?.action === 'quantity_corrected'
-                        ? 'after the quantity correction'
-                        : status === 'in_progress'
-                          ? 'after the first dispatch'
-                          : 'after a dispatch';
-                return { ...entry, text: `Marked ${label(status)} automatically ${cause}` };
+                    after.cause === 'quantity_correction'
+                        ? ' after the quantity correction'
+                        : after.cause !== 'dispatch'
+                          ? ''
+                          : status === 'in_progress'
+                            ? ' after the first dispatch'
+                            : ' after a dispatch';
+                return { ...entry, text: `Marked ${label(status)} automatically${cause}` };
             }
             if (status === 'duplicate') {
                 return {

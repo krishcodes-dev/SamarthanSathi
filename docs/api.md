@@ -76,10 +76,13 @@ transaction (two audit events). Status codes for `POST /requests/{id}/status`:
 Every dispatch and every status change also writes `audit_events` rows in the same transaction
 (`dispatched`: before/after `fulfilled_quantity` and `resource_stock`, plus `dispatch_id`,
 `resource_id`, `quantity`; `status_changed`: before/after `status`, `automatic`, and `reason` or
-`duplicate_of` when given; `quantity_corrected`: before/after `requested_quantity`, and `reason`).
+`duplicate_of` when given, or for an automatic change `cause` (`dispatch` or `quantity_correction`)
+and `cause_event_id`, the id of that dispatch's or correction's own event; events written before
+Phase 6C's fixups have no cause; `quantity_corrected`: before/after `requested_quantity`, and `reason`).
 Providers and resources have their own (`entity_type` `provider` or `resource`): `provider_created`,
 `provider_renamed`, `resource_created`, `resource_updated`, `stock_changed` (with `change` and
-`reason`), `resource_archived`, `resource_restored`. No route reads them yet; `actor` is null
+`reason`), `resource_archived`, `resource_restored`. `GET /requests/{id}/events` reads a
+request's; no route reads the provider and resource events yet. `actor` is null
 until Phase 7.
 
 ### Contract changes in Phase 6C
@@ -89,6 +92,7 @@ until Phase 7.
 | `GET /resources`, `GET /providers` | every row | at most `limit` (default 100, maximum 500; `DEFAULT_LIST_LIMIT`, `MAX_LIST_LIMIT` in `api/routes/resources.py`); providers also ordered by id after the name |
 | — | — | new: `GET /requests/{id}/events` |
 | `GET /requests/{id}` (and every `CrisisRequestResponse`) | — | new field `allowed_actions` |
+| `status_changed` audit events (automatic) | `automatic: true` | also `cause` and `cause_event_id` |
 
 ### Contract changes in Phase 6B
 
