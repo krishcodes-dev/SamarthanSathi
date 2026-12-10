@@ -289,3 +289,76 @@ async def test_crossed_dispatches_never_deadlock(client, sessionmaker, rows, rou
     stock_y, logs_y = await stock_and_logs(sessionmaker, y)
     assert (stock_x, stock_y) == (0, 0) and logs_x + logs_y == 2 * PAIR_STOCK
     assert sum(totals.values()) == 2 * PAIR_STOCK
+
+
+# ----- Phase 6B: stock changes and archive against dispatch -----
+
+START_STOCK = 10
+STOCK_DISPATCHES = 12  # single units: with the write-offs below, some must run out
+STOCK_CHANGES = [+3, -4, +2, -5, +1, -2]  # restocks and write-offs, sent among the dispatches
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_stock_changes_and_dispatches_lose_no_update(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=START_STOCK)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 1}) for _ in range(STOCK_DISPATCHES)]
+    for i, change in enumerate(STOCK_CHANGES):
+        calls.insert(
+            2 * i + 1,
+            client.post(
+                f"{API}/resources/{resource_id}/stock", json={"change": change, "reason": "race"}
+            ),
+        )
+    responses = await asyncio.gather(*calls)
+    changes = [r for r in responses if r.request.url.path.endswith("/stock")]
+    dispatches = [r for r in responses if "/dispatch/" in r.request.url.path]
+    assert {r.status_code for r in changes} <= {200, 409}
+    assert {r.status_code for r in dispatches} <= {201, 409}
+
+    applied = sum(
+        change for change, r in zip(STOCK_CHANGES, changes, strict=True) if r.status_code == 200
+    )
+    sent = sum(r.status_code == 201 for r in dispatches)
+    stock, logs = await stock_and_logs(sessionmaker, resource_id)
+    assert stock == START_STOCK + applied - sent >= 0
+    assert logs == sent
+
+
+ARCHIVE_DISPATCHES = 10
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_no_dispatch_lands_after_an_archive(client, sessionmaker, rows, round_):
+    request_id, resource_id = await rows(
+        build_request(quantity=NEED), build_resource(quantity_available=100)
+    )
+    dispatch = f"{API}/requests/{request_id}/dispatch/{resource_id}"
+    calls = [client.post(dispatch, params={"quantity": 1}) for _ in range(ARCHIVE_DISPATCHES)]
+    calls.insert(ARCHIVE_DISPATCHES // 2, client.post(f"{API}/resources/{resource_id}/archive"))
+    responses = await asyncio.gather(*calls)
+    archive = responses.pop(ARCHIVE_DISPATCHES // 2)
+    assert archive.status_code == 200
+    assert {r.status_code for r in responses} <= {201, 409}
+    refused = [r.json()["detail"] for r in responses if r.status_code == 409]
+    assert all("archived" in detail for detail in refused)
+
+    # Both write their audit event while holding the resource's lock, so the ids are lock order:
+    # every logged dispatch's event comes before the archive's.
+    async with sessionmaker() as session:
+        events = (
+            await session.execute(
+                select(AuditEvent.id, AuditEvent.action).where(
+                    AuditEvent.entity_id.in_([request_id, resource_id]),
+                    AuditEvent.action.in_(["dispatched", "resource_archived"]),
+                )
+            )
+        ).all()
+    archived_at = next(i for i, action in events if action == "resource_archived")
+    dispatched = [i for i, action in events if action == "dispatched"]
+    assert all(i < archived_at for i in dispatched)
+    stock, logs = await stock_and_logs(sessionmaker, resource_id)
+    assert logs == len(dispatched) == sum(r.status_code == 201 for r in responses)
+    assert stock == 100 - logs

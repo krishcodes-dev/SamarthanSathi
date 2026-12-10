@@ -178,7 +178,8 @@ def test_missing_required_field_raises() -> None:
         match_crisis_request({"latitude": 19.0, "need_type": "food"}, MOCK_RESOURCES)
 
 
-# Archived and out-of-stock resources are filtered by the matches query, in SQL (ADR 0026).
+# Archived and out-of-stock resources are filtered by the matches query, in SQL (ADR 0026):
+# tests/test_resources_api.py checks it.
 
 
 def test_resource_in_another_city_is_not_matched() -> None:

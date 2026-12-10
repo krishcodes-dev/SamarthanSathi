@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.models.crisis import Availability, RequestStatus, ResourceType
+from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
 MAX_CORRECTED_LOCATION_CHARS = 200
@@ -294,6 +295,118 @@ class StatusChange(BaseModel):
     duplicate_of: UUID | None = Field(
         None, description="The request this one repeats; required with status duplicate"
     )
+
+
+# Most units one call may set or move: far above any real need or stock, and keeps every value
+# well inside a Postgres integer.
+MAX_UNITS = 1_000_000
+# Longest provider or location name: the columns are VARCHAR(255).
+MAX_NAME_CHARS = 255
+
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME_CHARS)
+]
+Reason = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_STATUS_REASON_CHARS)
+]
+
+
+# ===== PROVIDERS AND RESOURCES =====
+
+
+class ProviderWrite(BaseModel):
+    """Create or rename a provider."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+
+
+class ProviderResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    created_at: datetime
+
+
+def check_region(latitude: float | None, longitude: float | None) -> None:
+    """Both coordinates or neither; given ones must lie in the service region."""
+    if (latitude is None) != (longitude is None):
+        raise ValueError("latitude and longitude go together: give both or neither")
+    if latitude is not None and not in_service_region(latitude, longitude):
+        raise ValueError(
+            f"({latitude}, {longitude}) is outside the Mumbai service region "
+            f"(lat {MUMBAI_SERVICE_REGION[0]}..{MUMBAI_SERVICE_REGION[1]}, "
+            f"lng {MUMBAI_SERVICE_REGION[2]}..{MUMBAI_SERVICE_REGION[3]})"
+        )
+
+
+class ResourceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_id: UUID
+    resource_type: ResourceType
+    quantity_available: int = Field(..., ge=0, le=MAX_UNITS)
+    location_name: Name
+    latitude: float
+    longitude: float
+
+    @model_validator(mode="after")
+    def coordinates_in_region(self) -> Self:
+        check_region(self.latitude, self.longitude)
+        return self
+
+
+class ResourceUpdate(BaseModel):
+    """The descriptive fields. The type is fixed once created and stock moves only through
+    /stock, so neither is accepted here (extra="forbid": 422)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider_id: UUID | None = None
+    location_name: Name | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+
+    @model_validator(mode="after")
+    def coordinates_in_region(self) -> Self:
+        check_region(self.latitude, self.longitude)
+        return self
+
+
+class StockChange(BaseModel):
+    """A signed change to a resource's stock, never an absolute value (ADR 0026)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    change: int = Field(
+        ..., ge=-MAX_UNITS, le=MAX_UNITS, description="Units added (+) or removed (-)"
+    )
+    reason: Reason
+
+    @model_validator(mode="after")
+    def not_zero(self) -> Self:
+        if self.change == 0:
+            raise ValueError("change must not be 0")
+        return self
+
+
+class ResourceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    provider_id: UUID
+    provider_name: str
+    resource_type: ResourceType
+    quantity_available: int
+    location_name: str
+    latitude: float
+    longitude: float
+    availability: Availability = Field(..., description="Derived from archived_at and stock")
+    archived_at: datetime | None
+    created_at: datetime
+    last_updated: datetime
 
 
 # ===== FEEDBACK SCHEMAS =====

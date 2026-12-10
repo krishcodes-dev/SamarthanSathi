@@ -30,3 +30,14 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
     return round(R * c, 3)  # round for UI stability
+
+
+# The service region, (min_lat, max_lat, min_lng, max_lng): Greater Mumbai with Thane and Navi
+# Mumbai, a few km beyond the landmark table and the seeded resources, so a resource can't be put
+# in another city by a typo (ADR 0026).
+MUMBAI_SERVICE_REGION = (18.85, 19.35, 72.75, 73.10)
+
+
+def in_service_region(lat: float, lng: float) -> bool:
+    min_lat, max_lat, min_lng, max_lng = MUMBAI_SERVICE_REGION
+    return min_lat <= lat <= max_lat and min_lng <= lng <= max_lng
