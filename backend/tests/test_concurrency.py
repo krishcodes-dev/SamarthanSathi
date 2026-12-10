@@ -234,6 +234,22 @@ async def test_no_dispatch_lands_after_a_cancel(client, sessionmaker, rows, roun
     assert actions.count("dispatched") == successes
 
 
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_crossed_duplicates_never_both_succeed(client, sessionmaker, rows, round_):
+    a, b = await rows(build_request(), build_request())
+    responses = await asyncio.gather(
+        client.post(
+            f"{API}/requests/{a}/status", json={"status": "duplicate", "duplicate_of": str(b)}
+        ),
+        client.post(
+            f"{API}/requests/{b}/status", json={"status": "duplicate", "duplicate_of": str(a)}
+        ),
+    )
+    assert sorted(r.status_code for r in responses) == [200, 422]  # never both, never a 500
+    states = [(await request_state(sessionmaker, r))[0] for r in (a, b)]
+    assert sorted(states) == sorted([RequestStatus.DUPLICATE, RequestStatus.NEW])
+
+
 PAIR_DISPATCHES = 5  # per (request, resource) pair
 PAIR_STOCK = 8  # per resource: 2 requests x 5 dispatches = 10 tries, so 2 of them run out
 

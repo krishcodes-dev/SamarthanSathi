@@ -237,6 +237,37 @@ async def test_duplicate_points_at_another_existing_request(client, db_session):
     assert again.status_code == 409
 
 
+async def test_duplicates_cant_point_back_at_each_other(client, db_session):
+    a_id, b_id = (await create_request(db_session)).id, (await create_request(db_session)).id
+    assert (
+        await set_status(client, a_id, status="duplicate", duplicate_of=str(b_id))
+    ).status_code == 200
+    back = await set_status(client, b_id, status="duplicate", duplicate_of=str(a_id))
+    assert back.status_code == 422
+    assert back.json() == {
+        "detail": f"duplicate_of: crisis request {a_id} is a duplicate of {b_id}; "
+        "this request is the one it repeats"
+    }
+    # B stays open, so the message is still in the queue.
+    queue = [item["id"] for item in (await client.get(f"{API}/requests/queue")).json()]
+    assert str(b_id) in queue
+
+
+async def test_a_duplicate_of_a_duplicate_names_the_original(client, db_session):
+    c_id = (await create_request(db_session)).id
+    b_id = (await create_request(db_session, status=S.DUPLICATE, duplicate_of=c_id)).id
+    a_id = (await create_request(db_session)).id
+    response = await set_status(client, a_id, status="duplicate", duplicate_of=str(b_id))
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": f"duplicate_of: crisis request {b_id} is a duplicate of {c_id}; "
+        f"mark this one as a duplicate of {c_id}"
+    }
+    assert (
+        await set_status(client, a_id, status="duplicate", duplicate_of=str(c_id))
+    ).status_code == 200
+
+
 async def test_a_refused_change_is_409_naming_both_states(client, db_session):
     request = await create_request(db_session, status=S.CLOSED)
     response = await set_status(client, request.id, status="cancelled", reason="too late")

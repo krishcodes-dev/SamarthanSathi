@@ -133,7 +133,7 @@ async def get_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisR
     return crisis_request
 
 
-async def lock_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest:
+async def lock_request(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest | None:
     """Every change to a request starts here (ADR 0024): its row is locked until the commit.
 
     FOR NO KEY UPDATE, not FOR UPDATE: it still blocks every other change to the row, but not the
@@ -141,12 +141,16 @@ async def lock_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> Crisis
     those never wait on it. populate_existing: after waiting for the lock, use the row as the
     other transaction left it, not a copy this session already held.
     """
-    crisis_request = await db.scalar(
+    return await db.scalar(
         select(CrisisRequest)
         .where(CrisisRequest.id == request_id)
         .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
+
+
+async def lock_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest:
+    crisis_request = await lock_request(db, request_id)
     if crisis_request is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
@@ -443,7 +447,20 @@ async def dispatch_resource(
 async def change_request_status(
     request_id: uuid.UUID, change: StatusChange, db: AsyncSession = Depends(get_db)
 ) -> CrisisRequestResponse:
-    crisis_request = await lock_request_or_404(db, request_id)
+    # Marking a duplicate reads a second request, which must not change meanwhile: lock both,
+    # lower id first, so two of these on the same pair can't each hold one and wait for the
+    # other (ADR 0024).
+    target_id = change.duplicate_of
+    if change.status is not RequestStatus.DUPLICATE or target_id in (None, request_id):
+        target_id = None
+    locked: dict[uuid.UUID, CrisisRequest | None] = {}
+    for row_id in sorted({request_id, target_id} - {None}):
+        locked[row_id] = await lock_request(db, row_id)
+    crisis_request = locked[request_id]
+    if crisis_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Crisis request {request_id} not found"
+        )
     try:
         event = change_status(
             crisis_request,
@@ -456,15 +473,29 @@ async def change_request_status(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except TransitionInvalid as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
-    if change.duplicate_of is not None:
+    if target_id is not None:
         # Raising rolls the status change back (get_db).
-        original = await db.scalar(
-            select(CrisisRequest.id).where(CrisisRequest.id == change.duplicate_of)
-        )
+        original = locked[target_id]
         if original is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"duplicate_of: crisis request {change.duplicate_of} not found",
+                detail=f"duplicate_of: crisis request {target_id} not found",
+            )
+        if original.status is RequestStatus.DUPLICATE:
+            # Otherwise A -> B then B -> A would leave both out of the queue. With this rule a
+            # target is never a duplicate, so no chain of duplicates can loop.
+            repeated = original.duplicate_of
+            advice = (
+                "this request is the one it repeats"
+                if repeated == request_id
+                else f"mark this one as a duplicate of {repeated}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"duplicate_of: crisis request {target_id} is a duplicate of {repeated}; "
+                    f"{advice}"
+                ),
             )
     db.add(event)
     await db.commit()
