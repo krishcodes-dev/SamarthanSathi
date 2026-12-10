@@ -11,6 +11,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { describeEvents } from '../utils/events';
 import { statusStyle } from '../utils/status';
 import usePageTitle from '../utils/usePageTitle';
+import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 
 type Loaded = { request: CrisisRequest; dispatches: DispatchLogItem[]; events: AuditEvent[] };
 
@@ -42,7 +43,8 @@ export default function RequestDetail() {
     const [data, setData] = useState<Loaded | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    // The page's data, loaded on arrival, after every action and on "Try again".
+    // The page's data, loaded on arrival, after every action, on "Try again" and on coming back
+    // to the tab.
     const load = useCallback(
         () =>
             fetchRequest(id).then(
@@ -54,6 +56,7 @@ export default function RequestDetail() {
             ),
         [id],
     );
+    useRefetchOnReturn(load);
 
     useEffect(() => {
         fetchRequest(id).then(setData, (e: Error) => setError(e.message));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ErrorBoundary from '../components/ErrorBoundary';
 import NotificationToast from '../components/NotificationToast';
 import RequestCard from '../components/RequestCard';
@@ -17,6 +17,7 @@ import {
     X,
 } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
+import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
@@ -36,6 +37,14 @@ export default function Dashboard() {
             if (ok) fetchQueue();
         });
     }, [connectBackend, fetchQueue]); // store actions: stable, so this runs once
+
+    // Back on the tab: show what changed meanwhile. A card with an open feedback form stays
+    // (`held` in the store) even if its request has left the queue.
+    useRefetchOnReturn(
+        useCallback(() => {
+            if (useStore.getState().backendStatus === 'online') fetchQueue();
+        }, [fetchQueue]),
+    );
 
     // Escape closes the report form.
     useEffect(() => {

@@ -1,23 +1,23 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import type { CrisisRequest } from '../api/client';
 import { fakeApi, type Sent } from '../test/fakeApi';
-import { crisisRequest, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
+import { crisisRequest, leaveAndReturn, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
 import RequestDetail from './RequestDetail';
 
 const OTHER = '33333333-3333-3333-3333-333333333333';
 const path = (s: Sent) => `${s.method} ${s.url.replace(/^.*\/api\/v1/, '')}`;
 
-/** Serve one request (changing as actions succeed); `act` answers the action calls. */
+/** Serve one request; `answer` may answer any call first (the actions, a changed request). */
 function serve(
     initial: CrisisRequest,
-    act: (s: Sent) => { status: number; data: unknown } | undefined = () => undefined,
+    answer: (s: Sent) => { status: number; data: unknown } | undefined = () => undefined,
 ) {
     return fakeApi((s) => {
         const p = path(s);
-        if (p === `GET /requests/${REQUEST_ID}`) return { status: 200, data: initial };
+        if (p === `GET /requests/${REQUEST_ID}`) return answer(s) ?? { status: 200, data: initial };
         if (p.endsWith('/dispatches')) {
             return {
                 status: 200,
@@ -50,7 +50,7 @@ function serve(
                 ],
             };
         }
-        return act(s) ?? { status: 200, data: initial };
+        return answer(s) ?? { status: 200, data: initial };
     });
 }
 
@@ -219,4 +219,23 @@ test('an unknown request says so, with a retry', async () => {
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this request.");
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+});
+
+test('coming back to the tab reloads the request', async () => {
+    let current = crisisRequest({ status: 'in_progress', fulfilled_quantity: 15 });
+    serve(current, (s) =>
+        path(s) === `GET /requests/${REQUEST_ID}` ? { status: 200, data: current } : undefined,
+    );
+    renderPage();
+    expect(await screen.findByText('In progress')).toBeInTheDocument();
+
+    // Another dispatcher cancelled it meanwhile.
+    current = crisisRequest({
+        status: 'cancelled',
+        status_reason: 'roads clear',
+        allowed_actions: [],
+    });
+    act(() => leaveAndReturn());
+    expect(await screen.findByText(/roads clear/)).toBeInTheDocument();
+    expect(screen.getByText(/nothing more to do/)).toBeInTheDocument();
 });

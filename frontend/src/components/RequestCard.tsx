@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import UrgencyBadge from './UrgencyBadge';
 import ConfidenceBadge from './ConfidenceBadge';
 import ReasoningPanel from './ReasoningPanel';
@@ -39,7 +39,18 @@ export default function RequestCard({ request }: { request: QueueItem }) {
     const [closing, setClosing] = useState(false);
     const [closeError, setCloseError] = useState<string | null>(null);
 
-    const { fetchMatches, fetchQueue, resourceMatches, loading, error } = useStore();
+    const { fetchMatches, fetchQueue, hold, resourceMatches, loading, error } = useStore();
+    // While the feedback form is open, a queue refresh must not drop this card.
+    useEffect(() => {
+        if (!showFeedback) return;
+        hold(request.id, true);
+        return () => hold(request.id, false);
+    }, [showFeedback, request.id, hold]);
+    // Done with the form: let the next refresh drop the card, before asking for it.
+    const finishFeedback = () => {
+        setShowFeedback(false);
+        hold(request.id, false);
+    };
     const matchData = resourceMatches[request.id];
     const matches = matchData?.matches ?? [];
     const isLoadingMatches = loading.matches[request.id];
@@ -69,6 +80,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
         setCloseError(null);
         try {
             await api.changeStatus(request.id, { status: 'closed' });
+            finishFeedback(); // closed: nothing more to say about it
             fetchQueue();
         } catch (e) {
             setCloseError(`Couldn't close it: ${(e as Error).message}`);
@@ -283,7 +295,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                         <DispatchFeedback
                             requestId={request.id}
                             onComplete={() => {
-                                setShowFeedback(false);
+                                finishFeedback();
                                 if (fulfilledBy) fetchQueue();
                             }}
                         />

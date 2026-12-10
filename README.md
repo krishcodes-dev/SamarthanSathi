@@ -128,8 +128,9 @@ Docker build with a smoke test, on every pull request.
   above). An ML or LLM tier is planned, behind a new held-out set.
 - **Demo data resets nightly.** Requests, dispatches and audit events are deleted at 03:00 IST,
   and the 33 demo resources and their providers restored.
-- **No live updates.** The queue and the detail page refresh after your own actions, not when
-  someone else acts.
+- **No live updates.** The queue and the detail page refresh after your own actions and when you
+  come back to the tab, not while you watch: there is no polling, which would keep the free API
+  awake.
 - Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs

@@ -102,3 +102,11 @@ export function crisisRequest(overrides: Partial<CrisisRequest> = {}): CrisisReq
         ...overrides,
     } as CrisisRequest;
 }
+
+// Hide the tab, then bring it back: the browser fires visibilitychange each time.
+export function leaveAndReturn() {
+    for (const state of ['hidden', 'visible'] as const) {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }
+}
