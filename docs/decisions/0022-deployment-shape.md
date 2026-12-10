@@ -22,7 +22,7 @@ never migrated. Neon hands out connection strings like
   start, before the app serves anything. A failed migration means the container exits and Render
   keeps the previous deploy live.
 - `render.yaml` is a Blueprint for one free web service (Docker runtime, Singapore, health check
-  `/health`, deploys each push to `main` once CI passes). `render-build.sh` and `runtime.txt` are
+  `/health/live`, see the Phase 5B amendment below; deploys each push to `main` once CI passes). `render-build.sh` and `runtime.txt` are
   deleted.
 - **Addresses:** the dashboard is `https://samarthansathi.krishcodes.dev` (Vercel) and the API is
   `https://api.samarthansathi.krishcodes.dev` (Render custom domain, in `render.yaml`), each one
@@ -56,6 +56,21 @@ never migrated. Neon hands out connection strings like
   (`ssl=require` / `sslmode=require`). Certificates are not verified (`require`, as Neon's string
   asks); `verify-full` can be put in the URL if wanted.
 - Memory measured in CI: see the `docker` job's summary (Phase 5A report).
+
+## Amendment (Phase 5B, 2026-12-10): Render's health check doesn't touch the database
+
+Render probes the health check path every few seconds while the service is up. `/health` runs
+`SELECT 1`, so pointing Render at it kept Neon's compute awake for as long as the API was, including
+the 15 idle minutes before Render puts the API to sleep, and Neon Free's 100 compute-hours a month
+(gameplan §3) can't afford that. Render now probes **`GET /health/live`**: no database call, not in
+the OpenAPI schema, not rate-limited, `200 {"status": "alive"}` whenever the process answers.
+`/health` keeps its spaCy and database checks unchanged for people, the dashboard and
+`scripts/smoke.sh`.
+
+Trade-off: Render no longer notices a lost database connection by itself, so a deploy whose
+`DATABASE_URL` is wrong still goes live (the container's `alembic upgrade head` fails first on a
+bad URL in most cases, so the gap is a database that goes away after startup). `/health` still
+reports it, and the dashboard shows it.
 
 ## Alternatives considered
 

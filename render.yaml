@@ -7,7 +7,8 @@ services:
     region: singapore # nearest Render region to Mumbai; keep the Neon project in Singapore too
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    healthCheckPath: /health
+    # No database call: Render probes every few seconds, and /health's SELECT 1 would keep Neon awake.
+    healthCheckPath: /health/live
     # Same site as the dashboard (ADR 0022). DNS: a CNAME at Namecheap (docs/deploy.md).
     domains:
       - api.samarthansathi.krishcodes.dev
