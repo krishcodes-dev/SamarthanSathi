@@ -31,11 +31,11 @@ step "queue"
 call GET "$API/requests/queue" | jq -e --arg id "$REQUEST_ID" 'any(.[]; .id == $id)' >/dev/null
 
 step "matches"
-RESOURCE_ID=$(call GET "$API/requests/$REQUEST_ID/matches" | jq -er '.[0].resource_id')
+RESOURCE_ID=$(call GET "$API/requests/$REQUEST_ID/matches" | jq -er '.matches[0].resource_id')
 
 step "dispatch"
 call POST "$API/requests/$REQUEST_ID/dispatch/$RESOURCE_ID?quantity=1" |
-  jq -e '.quantity_dispatched == 1' >/dev/null
+  jq -e '.quantity_dispatched == 1 and .request_status == "fulfilled"' >/dev/null # one ambulance asked
 
 step "feedback (reporter and dispatcher)"
 call POST "$API/feedback/user" "{\"request_id\": \"$REQUEST_ID\", \"is_correct\": true}" >/dev/null

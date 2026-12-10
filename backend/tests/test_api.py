@@ -92,7 +92,7 @@ async def test_full_flow_submit_match_dispatch_feedback(client, db_session):
     await create_resource(db_session, provider_name="Food", resource_type=ResourceType.FOOD)
     matches = await client.get(f"{API}/requests/{request_id}/matches")
     assert matches.status_code == 200
-    assert [m["provider_name"] for m in matches.json()] == ["Near", "Far"]
+    assert [m["provider_name"] for m in matches.json()["matches"]] == ["Near", "Far"]
 
     dispatched = await client.post(
         f"{API}/requests/{request_id}/dispatch/{near.id}", params={"quantity": 4, "notes": "go"}
@@ -100,8 +100,11 @@ async def test_full_flow_submit_match_dispatch_feedback(client, db_session):
     assert dispatched.status_code == 201
     assert dispatched.json()["quantity_dispatched"] == 4
     assert await stock(db_session, near.id) == 6
+    # One ambulance was asked for; four were sent, so the need is met.
     await db_session.refresh(row)
-    assert row.status == RequestStatus.IN_PROGRESS
+    assert row.requested_quantity == body["extraction"]["quantity"] == 1
+    assert dispatched.json()["request_status"] == "fulfilled"
+    assert row.status == RequestStatus.FULFILLED and row.fulfilled_quantity == 4
     assert await count(db_session, DispatchLog, request_id=row.id) == 1
 
     user_fb = await client.post(
@@ -253,14 +256,15 @@ async def test_matches_use_the_indexed_columns_not_the_json(client, db_session):
     await create_resource(db_session, provider_name="Bandra Medical")
     await create_resource(db_session, provider_name="Food", resource_type=ResourceType.FOOD)
     response = await client.get(f"{API}/requests/{request.id}/matches")
-    assert [m["provider_name"] for m in response.json()] == ["Bandra Medical"]
-    assert response.json()[0]["distance_km"] == 0
+    matches = response.json()["matches"]
+    assert [m["provider_name"] for m in matches] == ["Bandra Medical"]
+    assert matches[0]["distance_km"] == 0
 
 
 async def test_matches_with_no_resources_of_type_is_empty(client, db_session):
     request = await create_request(db_session, need_type="transport")
     response = await client.get(f"{API}/requests/{request.id}/matches")
-    assert response.status_code == 200 and response.json() == []
+    assert response.status_code == 200 and response.json()["matches"] == []
 
 
 async def test_matches_top_n(client, db_session):
@@ -268,7 +272,7 @@ async def test_matches_top_n(client, db_session):
     for i in range(3):
         await create_resource(db_session, provider_name=f"R{i}")
     response = await client.get(f"{API}/requests/{request.id}/matches", params={"top_n": 2})
-    assert len(response.json()) == 2
+    assert len(response.json()["matches"]) == 2
 
 
 async def test_matches_negative_top_n_is_422(client, db_session):
