@@ -347,3 +347,9 @@ test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
         expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
     },
 );
+
+test('the header has an Admin entry', async () => {
+    fakeApi(() => ({ status: 200, data: [] }));
+    renderDashboard();
+    expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin');
+});

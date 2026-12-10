@@ -6,7 +6,16 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import useStore from '../store/useStore';
-import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    Info,
+    AlertTriangle,
+    Loader2,
+    Plus,
+    RefreshCw,
+    Settings,
+    X,
+} from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import { Link } from 'react-router-dom';
 
@@ -67,6 +76,9 @@ export default function Dashboard() {
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <Link to="/admin" className="btn-ghost">
+                            <Settings size={16} aria-hidden="true" /> Admin
+                        </Link>
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
