@@ -23,7 +23,9 @@ class AuditEvent(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     actor: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, comment="Who did it; null until Phase 7 adds users"
+        String(255),
+        nullable=True,
+        comment="The id of the user who did it; null for a public caller",
     )
     action: Mapped[str] = mapped_column(
         String(64), nullable=False, comment="e.g. dispatched, status_changed"

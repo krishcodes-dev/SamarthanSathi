@@ -1,5 +1,6 @@
 """
-Per-IP rate limits on the write routes of the public demo (gameplan 5.3, ADR 0023).
+Per-IP rate limits on the write routes of the public demo (gameplan 5.3, ADR 0023), and the
+login limits per IP and per email (ADR 0027).
 
 Counts live in this process: right for the single uvicorn worker the demo runs (ADR 0022).
 ponytail: in-process counters; with several workers or instances each would count separately, so
@@ -32,9 +33,16 @@ QUANTITY_PER_MINUTE = 30
 # A restock or write-off is one click per resource, like a dispatch: same budget.
 STOCK_PER_MINUTE = 30
 # Provider and resource forms (create, edit, archive, restore) are typed in by a person, a few a
-# minute at most; 20 allows a burst of fixes and stops a script filling the tables (public until
-# Phase 7).
+# minute at most; 20 allows a burst of fixes and stops a script filling the tables.
 ADMIN_PER_MINUTE = 20
+# A person mistypes a password a few times at most; ten a minute from one address stops a script
+# guessing, and with argon2 at ~50 ms a try it also caps the CPU one address can take.
+LOGIN_PER_MINUTE = 10
+# The same budget per account, so spreading guesses over many addresses doesn't help either. The
+# demo accounts are shared by every visitor: ten a minute is far above their real use.
+LOGIN_PER_EMAIL_PER_MINUTE = 10
+# A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
+REFRESH_PER_MINUTE = 30
 
 
 def client_ip(request: Request, trusted_proxy_hops: int) -> str:
@@ -73,15 +81,19 @@ class RateLimit:
 
     # async: runs on the event loop, never in a thread, so the counter needs no lock.
     async def __call__(self, request: Request) -> None:
+        self.hit(client_ip(request, get_settings().TRUSTED_PROXY_HOPS))
+
+    def hit(self, key: str) -> None:
+        """Count one call for `key` (an IP, or an email for the login limit); 429 past the limit.
+        Call it on the event loop only."""
         now = time.monotonic()
         window = int(now // self.window_seconds)
         if window != self._window:
-            # A new window: drop the old counts, so memory only holds the IPs seen in this one.
+            # A new window: drop the old counts, so memory only holds the keys seen in this one.
             self._window = window
             self._counts.clear()
-        ip = client_ip(request, get_settings().TRUSTED_PROXY_HOPS)
-        self._counts[ip] = self._counts.get(ip, 0) + 1
-        if self._counts[ip] > self.limit:
+        self._counts[key] = self._counts.get(key, 0) + 1
+        if self._counts[key] > self.limit:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=(
@@ -105,6 +117,9 @@ quantity_limit = RateLimit(QUANTITY_PER_MINUTE)
 stock_limit = RateLimit(STOCK_PER_MINUTE)
 # Every provider and resource form shares one budget: one feature, the same people.
 admin_limit = RateLimit(ADMIN_PER_MINUTE)
+login_limit = RateLimit(LOGIN_PER_MINUTE)
+login_email_limit = RateLimit(LOGIN_PER_EMAIL_PER_MINUTE)  # keyed by lower(email), not by IP
+refresh_limit = RateLimit(REFRESH_PER_MINUTE)
 
 ALL_LIMITS = (
     preview_limit,
@@ -115,4 +130,7 @@ ALL_LIMITS = (
     quantity_limit,
     stock_limit,
     admin_limit,
+    login_limit,
+    login_email_limit,
+    refresh_limit,
 )

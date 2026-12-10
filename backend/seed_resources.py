@@ -1,11 +1,13 @@
 """
-Seed the 33 demo Mumbai resources. Idempotent: safe to run any number of times.
+Seed the 33 demo Mumbai resources and the two demo accounts. Idempotent: safe to run any number of
+times.
 
 Each resource gets a deterministic id, uuid5(SEED_NAMESPACE, provider_name), and is upserted on
 that id; its provider likewise, uuid5(SEED_NAMESPACE, "provider:" + lower(name)), the ids migration
 0005 gives existing providers. Re-running resets the demo resources to the values below (including
-stock, and restores any that were archived) and leaves any other rows alone. Requires the schema to
-exist: run `make db-migrate` first.
+stock, and restores any that were archived) and leaves any other rows alone. Each demo account is
+uuid5(SEED_NAMESPACE, "user:" + lower(email)); a re-run sets its password, role and enabled state
+back to the values below. Requires the schema to exist: run `make db-migrate` first.
 """
 
 import asyncio
@@ -22,6 +24,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from app.core.database import get_engine, get_sessionmaker
 from app.models.crisis import Provider, Resource, ResourceType
+from app.models.user import Role, User
+from app.services.auth import hash_password
 
 # Fixed namespace for demo-resource ids. Never change it: existing ids would stop matching.
 SEED_NAMESPACE = uuid.UUID("5f0c3f4e-9a57-4d0e-8a43-3b0d6a9c2e11")
@@ -307,6 +311,28 @@ RESOURCES = [
 ]
 
 
+# The demo accounts. These passwords are public on purpose: the landing page shows them so anyone
+# can try the dashboard, and the nightly reset restores them. They protect nothing but a demo
+# database that is wiped every night (docs/architecture.md, "Known gaps").
+DEMO_ACCOUNTS = [
+    {
+        "email": "admin@samarthansathi.demo",
+        "password": "demo-admin-2026",  # pragma: allowlist secret (published demo password)
+        "role": Role.ADMIN,
+    },
+    {
+        "email": "dispatcher@samarthansathi.demo",
+        "password": "demo-dispatcher-2026",  # pragma: allowlist secret (published demo password)
+        "role": Role.DISPATCHER,
+    },
+]
+
+
+def user_seed_id(email: str) -> uuid.UUID:
+    """Stable id for a demo account, so audit events keep naming the same user after a reset."""
+    return uuid.uuid5(SEED_NAMESPACE, "user:" + email.lower())
+
+
 def seed_id(provider_name: str) -> uuid.UUID:
     """Stable id for a demo resource: the same provider name always maps to the same UUID."""
     return uuid.uuid5(SEED_NAMESPACE, provider_name)
@@ -351,7 +377,27 @@ def seed_statements() -> list[Insert]:
             "last_updated": func.now(),
         },
     )
-    return [providers, resources]
+    users = insert(User).values(
+        [
+            {
+                "id": user_seed_id(a["email"]),
+                "email": a["email"],
+                "password_hash": hash_password(a["password"]),
+                "role": a["role"],
+            }
+            for a in DEMO_ACCOUNTS
+        ]
+    )
+    users = users.on_conflict_do_update(
+        index_elements=[User.id],
+        set_={
+            "email": users.excluded.email,
+            "password_hash": users.excluded.password_hash,
+            "role": users.excluded.role,
+            "disabled_at": None,
+        },
+    )
+    return [providers, resources, users]
 
 
 async def seed_resources() -> None:
@@ -363,7 +409,10 @@ async def seed_resources() -> None:
         total = await session.scalar(select(func.count()).select_from(Resource))
 
     await get_engine().dispose()
-    print(f"✅ Upserted {len(RESOURCES)} demo resources. Total resources: {total}")
+    print(
+        f"✅ Upserted {len(RESOURCES)} demo resources (total {total}) "
+        f"and {len(DEMO_ACCOUNTS)} demo accounts"
+    )
 
 
 if __name__ == "__main__":

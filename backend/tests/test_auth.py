@@ -1,0 +1,309 @@
+"""
+Sign-in (gameplan 7.1, ADR 0027): login, tokens, refresh rotation and reuse detection, logout, the
+cookie's attributes and the Origin check.
+"""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+from sqlalchemy import select
+
+from app.api.routes import auth as auth_routes
+from app.core.rate_limit import LOGIN_PER_EMAIL_PER_MINUTE, LOGIN_PER_MINUTE
+from app.models.user import RefreshToken, Role, User
+from app.services.auth import (
+    ACCESS_TOKEN_TTL,
+    ARGON2_MEMORY_KIB,
+    REFRESH_TOKEN_TTL,
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+from tests.conftest import TEST_JWT_SECRET
+
+API = "/api/v1"
+ORIGIN = {"Origin": "http://localhost:5173"}  # in the default CORS_ORIGINS
+PASSWORD = "correct horse battery staple"  # pragma: allowlist secret
+WRONG = "not the password"  # pragma: allowlist secret
+# Hashed once: argon2 is slow on purpose.
+PASSWORD_HASH = hash_password(PASSWORD)
+
+
+async def make_user(db_session, email="ana@example.org", role=Role.DISPATCHER, **extra) -> User:
+    user = User(id=uuid.uuid4(), email=email, password_hash=PASSWORD_HASH, role=role, **extra)
+    db_session.add(user)
+    await db_session.commit()
+    return user
+
+
+async def login(client, email="ana@example.org", password=PASSWORD):
+    return await client.post(f"{API}/auth/login", json={"email": email, "password": password})
+
+
+def refresh_cookie(response) -> str:
+    """The refresh token a response set. Sent back by hand below: httpx's jar keeps a Secure
+    cookie off http://test, as a browser would."""
+    return response.cookies[auth_routes.REFRESH_COOKIE]
+
+
+async def refresh(client, token: str | None, origin=ORIGIN):
+    cookie = {"Cookie": f"{auth_routes.REFRESH_COOKIE}={token}"} if token else {}
+    return await client.post(f"{API}/auth/refresh", headers={**origin, **cookie})
+
+
+# ----- passwords -----
+
+
+def test_passwords_are_argon2id_at_owasp_minimum_parameters():
+    assert PASSWORD_HASH.startswith(f"$argon2id$v=19$m={ARGON2_MEMORY_KIB},t=2,p=1$")
+    assert ARGON2_MEMORY_KIB == 19 * 1024
+    assert verify_password(PASSWORD_HASH, PASSWORD)
+    assert not verify_password(PASSWORD_HASH, "wrong")
+    assert not verify_password(None, PASSWORD)  # an unknown email never matches
+    assert not verify_password("not a hash", PASSWORD)
+
+
+# ----- login -----
+
+
+async def test_login_returns_an_access_token_and_sets_the_refresh_cookie(anon_client, db_session):
+    user = await make_user(db_session)
+    response = await login(anon_client)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["user"] == {"id": str(user.id), "email": user.email, "role": "dispatcher"}
+    assert body["token_type"] == "bearer" and body["expires_in"] == 15 * 60
+
+    claims = jwt.decode(body["access_token"], TEST_JWT_SECRET, algorithms=["HS256"])
+    assert (claims["sub"], claims["role"]) == (str(user.id), "dispatcher")
+    assert claims["exp"] - claims["iat"] == ACCESS_TOKEN_TTL.total_seconds()
+
+    stored = (await db_session.scalars(select(RefreshToken))).one()
+    assert stored.user_id == user.id and stored.revoked_at is None
+    assert stored.token_hash != refresh_cookie(response).encode()  # only the hash is kept
+
+
+async def test_the_refresh_cookie_attributes(anon_client, db_session):
+    await make_user(db_session)
+    header = (await login(anon_client)).headers["set-cookie"]
+    attributes = {part.strip().split("=")[0].lower() for part in header.split(";")}
+    assert {"httponly", "secure", "samesite", "path", "max-age"} <= attributes
+    assert "domain" not in attributes  # host-only: the API's own host
+    assert "Path=/api/v1/auth" in header and "SameSite=lax" in header
+    assert f"Max-Age={int(REFRESH_TOKEN_TTL.total_seconds())}" in header
+
+
+async def test_login_ignores_the_case_of_the_email(anon_client, db_session):
+    await make_user(db_session, email="Ana@Example.org")
+    assert (await login(anon_client, email="  ana@EXAMPLE.org ")).status_code == 200
+
+
+async def test_a_wrong_password_and_an_unknown_email_get_the_same_answer(
+    anon_client, db_session, monkeypatch
+):
+    await make_user(db_session)
+    verified: list[str | None] = []
+
+    def spy(password_hash, password):
+        verified.append(password_hash)
+        return verify_password(password_hash, password)
+
+    monkeypatch.setattr(auth_routes, "verify_password", spy)
+    wrong = await login(anon_client, password=WRONG)
+    unknown = await login(anon_client, email="nobody@example.org")
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json() == {"detail": "Wrong email or password"}
+    # The unknown email still ran one verify (against the dummy hash), so it takes as long.
+    assert verified == [PASSWORD_HASH, None]
+    assert "set-cookie" not in wrong.headers and "set-cookie" not in unknown.headers
+
+
+async def test_a_disabled_user_cannot_sign_in(anon_client, db_session):
+    await make_user(db_session, disabled_at=datetime.now(UTC))
+    response = await login(anon_client)
+    assert response.status_code == 403 and "disabled" in response.json()["detail"]
+    # No hint about the account without the right password.
+    assert (await login(anon_client, password=WRONG)).status_code == 401
+
+
+@pytest.mark.parametrize("body", [{}, {"email": "a@b.c"}, {"email": "", "password": "x"}])
+async def test_a_bad_login_body_is_422(anon_client, body):
+    assert (await anon_client.post(f"{API}/auth/login", json=body)).status_code == 422
+
+
+async def test_login_is_rate_limited_per_email(anon_client, db_session):
+    await make_user(db_session)
+    for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
+        await login(anon_client, password=WRONG)
+    assert (await login(anon_client)).status_code == 429
+
+
+async def test_login_is_rate_limited_per_ip(anon_client):
+    for i in range(LOGIN_PER_MINUTE):
+        await login(anon_client, email=f"guess{i}@example.org")
+    assert (await login(anon_client, email="another@example.org")).status_code == 429
+
+
+# ----- access tokens -----
+
+
+async def test_me_names_the_signed_in_user(anon_client, db_session):
+    user = await make_user(db_session, role=Role.ADMIN)
+    token = (await login(anon_client)).json()["access_token"]
+    response = await anon_client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.json() == {"id": str(user.id), "email": user.email, "role": "admin"}
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "not-a-jwt",
+        # Expired: issued 16 minutes ago.
+        create_access_token(
+            uuid.uuid4(), Role.ADMIN, TEST_JWT_SECRET, datetime.now(UTC) - timedelta(minutes=16)
+        ),
+        # Signed with another key.
+        create_access_token(
+            uuid.uuid4(), Role.ADMIN, "another-secret-padded-to-32-bytes!", datetime.now(UTC)
+        ),
+        # Unsigned ("alg": "none").
+        jwt.encode(
+            {"sub": str(uuid.uuid4()), "role": "admin", "iat": 0, "exp": 2**40}, None, "none"
+        ),
+        # No role claim.
+        jwt.encode({"sub": str(uuid.uuid4()), "iat": 0, "exp": 2**40}, TEST_JWT_SECRET, "HS256"),
+    ],
+    ids=["garbage", "expired", "wrong-key", "alg-none", "no-role"],
+)
+async def test_a_bad_access_token_is_401(anon_client, token):
+    response = await anon_client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert set(response.json()) == {"detail"}  # the usual error shape (ADR 0014)
+
+
+def test_an_access_token_expires_after_15_minutes():
+    issued = datetime.now(UTC) - ACCESS_TOKEN_TTL + timedelta(seconds=5)
+    token = create_access_token(uuid.uuid4(), Role.DISPATCHER, TEST_JWT_SECRET, issued)
+    assert decode_access_token(token, TEST_JWT_SECRET).role is Role.DISPATCHER
+    stale = create_access_token(
+        uuid.uuid4(), Role.DISPATCHER, TEST_JWT_SECRET, issued - timedelta(seconds=10)
+    )
+    with pytest.raises(Exception, match="expired"):
+        decode_access_token(stale, TEST_JWT_SECRET)
+
+
+# ----- refresh -----
+
+
+async def test_refresh_rotates_the_token(anon_client, db_session):
+    user = await make_user(db_session)
+    first = refresh_cookie(await login(anon_client))
+    response = await refresh(anon_client, first)
+    assert response.status_code == 200
+    assert response.json()["user"]["id"] == str(user.id)
+    second = refresh_cookie(response)
+    assert second != first
+
+    tokens = (await db_session.scalars(select(RefreshToken))).all()
+    (old,) = [t for t in tokens if t.replaced_by is not None]
+    (new,) = [t for t in tokens if t.id == old.replaced_by]
+    assert old.revoked_at is not None and old.replaced_by == new.id
+    assert new.family_id == old.family_id and new.revoked_at is None
+    assert (await refresh(anon_client, second)).status_code == 200  # the new one works
+
+
+async def test_reusing_a_rotated_token_revokes_the_whole_family(anon_client, db_session):
+    await make_user(db_session)
+    first = refresh_cookie(await login(anon_client))
+    second = refresh_cookie(await refresh(anon_client, first))
+
+    reused = await refresh(anon_client, first)  # someone replays the old cookie
+    assert reused.status_code == 401 and "used twice" in reused.json()["detail"]
+    assert 'refresh_token=""' in reused.headers["set-cookie"]  # cleared
+    # The legitimate holder's newer token is dead too.
+    assert (await refresh(anon_client, second)).status_code == 401
+    tokens = (await db_session.scalars(select(RefreshToken))).all()
+    assert all(t.revoked_at is not None for t in tokens)
+
+
+async def test_another_login_is_another_family(anon_client, db_session):
+    await make_user(db_session)
+    laptop = refresh_cookie(await login(anon_client))
+    phone = refresh_cookie(await login(anon_client))
+    await refresh(anon_client, laptop)
+    await refresh(anon_client, laptop)  # reuse: ends the laptop's family only
+    assert (await refresh(anon_client, phone)).status_code == 200
+
+
+@pytest.mark.parametrize("token", [None, "made-up-token"], ids=["no-cookie", "unknown"])
+async def test_refresh_without_a_valid_cookie_is_401(anon_client, token):
+    assert (await refresh(anon_client, token)).status_code == 401
+
+
+async def test_an_expired_refresh_token_is_401(anon_client, db_session):
+    await make_user(db_session)
+    token = refresh_cookie(await login(anon_client))
+    stored = (await db_session.scalars(select(RefreshToken))).one()
+    stored.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    assert (await refresh(anon_client, token)).status_code == 401
+
+
+async def test_a_disabled_user_cannot_refresh(anon_client, db_session):
+    user = await make_user(db_session)
+    token = refresh_cookie(await login(anon_client))
+    user.disabled_at = datetime.now(UTC)
+    await db_session.commit()
+    assert (await refresh(anon_client, token)).status_code == 401
+    stored = (await db_session.scalars(select(RefreshToken))).one()
+    assert stored.revoked_at is not None
+
+
+async def test_a_role_change_takes_effect_at_the_next_refresh(anon_client, db_session):
+    user = await make_user(db_session)
+    token = refresh_cookie(await login(anon_client))
+    user.role = Role.ADMIN
+    await db_session.commit()
+    assert (await refresh(anon_client, token)).json()["user"]["role"] == "admin"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [{}, {"Origin": "https://evil.example"}, {"Origin": "null"}],
+    ids=["none", "foreign", "null"],
+)
+async def test_refresh_and_logout_check_the_origin(anon_client, db_session, origin):
+    await make_user(db_session)
+    token = refresh_cookie(await login(anon_client))
+    assert (await refresh(anon_client, token, origin=origin)).status_code == 403
+    cookie = {"Cookie": f"{auth_routes.REFRESH_COOKIE}={token}"}
+    logout = await anon_client.post(f"{API}/auth/logout", headers={**origin, **cookie})
+    assert logout.status_code == 403
+    assert (await refresh(anon_client, token)).status_code == 200  # still valid
+
+
+# ----- logout -----
+
+
+async def test_logout_revokes_the_family_and_clears_the_cookie(anon_client, db_session):
+    await make_user(db_session)
+    first = refresh_cookie(await login(anon_client))
+    second = refresh_cookie(await refresh(anon_client, first))
+    cookie = {"Cookie": f"{auth_routes.REFRESH_COOKIE}={second}"}
+    response = await anon_client.post(f"{API}/auth/logout", headers={**ORIGIN, **cookie})
+    assert response.status_code == 204
+    cleared = response.headers["set-cookie"]
+    assert 'refresh_token=""' in cleared and "Max-Age=0" in cleared
+    assert "Path=/api/v1/auth" in cleared
+    assert (await refresh(anon_client, second)).status_code == 401
+    tokens = (await db_session.scalars(select(RefreshToken))).all()
+    assert all(t.revoked_at is not None for t in tokens)
+
+
+async def test_logout_when_not_signed_in_is_still_204(anon_client):
+    response = await anon_client.post(f"{API}/auth/logout", headers=ORIGIN)
+    assert response.status_code == 204

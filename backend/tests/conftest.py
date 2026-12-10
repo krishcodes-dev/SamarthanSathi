@@ -5,11 +5,16 @@ Every test runs against `samarthansathi_test`, never the dev database. The schem
 `alembic upgrade head` once per session. Each test runs inside one connection's transaction that is
 rolled back at the end; the app's session joins it through SAVEPOINTs, so route commits stay
 inside the test. Outbound network calls are blocked for every test.
+
+`client` is signed in as a dispatcher; a module that needs an admin overrides the `role` fixture.
+`anon_client` sends no token.
 """
 
 import os
 import socket
+import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -23,6 +28,8 @@ from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
 from app.core.rate_limit import ALL_LIMITS
+from app.models.user import Role
+from app.services.auth import create_access_token
 
 TEST_DB_NAME = "samarthansathi_test"
 DEV_DB_NAME = "samarthansathi_dev"  # backend/.env names this one; tests swap it for TEST_DB_NAME
@@ -37,6 +44,9 @@ if _url.database == DEV_DB_NAME:
 os.environ["DATABASE_URL"] = _url.render_as_string(hide_password=False)
 # No message text goes to Nominatim from tests. The network blocker below still backs this up.
 os.environ["GEOCODING_EXTERNAL_ENABLED"] = "false"
+# A fixed signing key, so tests can mint tokens. Not a secret: it signs nothing outside the tests.
+TEST_JWT_SECRET = "test-only-jwt-secret-padded-to-32-bytes"  # pragma: allowlist secret
+os.environ["JWT_SECRET"] = TEST_JWT_SECRET
 get_settings.cache_clear()
 get_engine.cache_clear()
 get_sessionmaker.cache_clear()
@@ -132,9 +142,29 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     await engine.dispose()
 
 
+# The users the test tokens name. No row is needed: an access token is trusted until it expires.
+TEST_USER_IDS = {
+    Role.ADMIN: uuid.UUID("00000000-0000-4000-8000-00000000a0a0"),
+    Role.DISPATCHER: uuid.UUID("00000000-0000-4000-8000-00000000d0d0"),
+}
+
+
+def auth_header(role: Role, user_id: uuid.UUID | None = None) -> dict[str, str]:
+    token = create_access_token(
+        user_id or TEST_USER_IDS[role], role, TEST_JWT_SECRET, datetime.now(UTC)
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
 @pytest.fixture
-async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
-    """HTTP client for the app, with get_db replaced by the rolled-back test session."""
+def role() -> Role:
+    """Who `client` is signed in as. Override in a module for an admin."""
+    return Role.DISPATCHER
+
+
+@pytest.fixture
+async def transport(db_session: AsyncSession) -> AsyncIterator[ASGITransport]:
+    """The app, with get_db replaced by the rolled-back test session."""
 
     async def override_get_db() -> AsyncIterator[AsyncSession]:
         # Same contract as app.core.database.get_db: roll back if the route raised.
@@ -146,7 +176,20 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
 
     app.dependency_overrides[get_db] = override_get_db
     # raise_app_exceptions=False: an unhandled error becomes a 500 response, as in production.
-    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    yield ASGITransport(app=app, raise_app_exceptions=False)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def client(transport: ASGITransport, role: Role) -> AsyncIterator[AsyncClient]:
+    """HTTP client for the app, signed in as `role`."""
+    headers = auth_header(role)
+    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as c:
+        yield c
+
+
+@pytest.fixture
+async def anon_client(transport: ASGITransport) -> AsyncIterator[AsyncClient]:
+    """HTTP client for the app with no token: a reporter, or anyone on the internet."""
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
-    app.dependency_overrides.clear()
