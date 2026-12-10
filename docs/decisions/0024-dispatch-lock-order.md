@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-10
-- **Gameplan ref:** D4, Phase 6.3 (revisits ADR 0004)
+- **Gameplan ref:** D4, Phase 6.3 (revisits ADR 0004). Amended in the Phase 6A fixups: two
+  request rows, in id order.
 
 ## Context
 
@@ -29,13 +30,16 @@ transactions can deadlock: each holds one and waits for the other, until Postgre
 
 Keep pessimistic row locks, and take them in one fixed order everywhere:
 
-1. **The request first**, with `SELECT … FOR NO KEY UPDATE` (`lock_request_or_404` in
+1. **Request rows first**, each with `SELECT … FOR NO KEY UPDATE` (`lock_request` in
    `api/routes/requests.py`). Every path that changes a request starts here: dispatch and
-   `POST /requests/{id}/status`.
+   `POST /requests/{id}/status`. **When a path needs two request rows, it locks them in id order,
+   lower UUID first.** Today only marking a duplicate does: it locks the request and its
+   `duplicate_of` target, because the target must not itself be a duplicate, and that check is
+   only true while the target can't change.
 2. **Then the resource**, with `SELECT … FOR UPDATE WHERE quantity_available >= :n`, as in
    ADR 0004. Only dispatch takes it.
 
-Status actions lock only the request. Nothing locks a resource and then a request.
+Status actions lock only requests. Nothing locks a resource and then a request.
 
 **Why this rules out deadlocks.** A deadlock needs a cycle: A holds X and waits for Y while B holds
 Y and waits for X. With one order, a transaction only ever waits for a lock that comes *later* in
@@ -43,6 +47,15 @@ the order than every lock it holds. A transaction holding a request lock may wai
 lock; one holding a resource lock already holds its request lock and waits for nothing more. No
 one holding a resource ever waits for a request, so the cycle can't close. (Any single order would
 do this. What matters is that every path uses the same one.)
+
+The same argument covers two request rows: order all locks as (every request, by id), then
+(the resource). Marking A and B as duplicates of each other at once locks the lower id first in
+both transactions, so the second waits for that row before it holds anything, and the two run
+one after the other: the first succeeds, the second sees its target is now a duplicate and gets a
+422 (`test_crossed_duplicates_never_both_succeed`). A dispatch holds one request and waits only
+for a resource; a duplicate action holds requests and waits only for a request with a higher id,
+never for a resource; so no wait ever points back down the order, and no cycle can form.
+Without the target lock, both of those crossed actions succeeded (checked by removing it).
 
 **Why the request comes first.** The dispatch has to read the request before it can lock the
 resource: it checks the request is still open, and the default quantity is the remaining need,

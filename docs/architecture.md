@@ -95,8 +95,8 @@ sequenceDiagram
 The dispatch locks prevent double-dispatch: 20 concurrent single-unit dispatches against stock 5
 produce exactly 5 successes and 15 conflicts (409). Since Phase 6 `tests/test_concurrency.py` also
 checks that several resources filling one request make it FULFILLED exactly once, that no dispatch
-lands after a cancel commits, and that crossed dispatches (2 requests × 2 resources) never
-deadlock. Each runs five rounds in CI, on committed rows and separate connections.
+lands after a cancel commits, that crossed dispatches (2 requests × 2 resources) never
+deadlock, and that marking A and B as duplicates of each other at once never lets both succeed. Each runs five rounds in CI, on committed rows and separate connections.
 
 ### Request lifecycle
 
@@ -121,10 +121,12 @@ codes (ADR 0025).
 
 ### Lock order
 
-Every path that changes a request locks its row first (`lock_request_or_404`, `SELECT … FOR NO KEY
-UPDATE`). Dispatch then locks the resource (`SELECT … FOR UPDATE WHERE quantity_available >= n`);
-status actions lock only the request. Nothing locks a resource and then a request, so two
-transactions can never each hold a lock the other is waiting for (ADR 0024). `FOR NO KEY UPDATE`
+Every path that changes a request locks its row first (`lock_request`, `SELECT … FOR NO KEY
+UPDATE`); marking a duplicate locks the request and its target, lower id first, so it can check
+the target isn't itself a duplicate. Dispatch then locks the resource (`SELECT … FOR UPDATE WHERE
+quantity_available >= n`); status actions lock only requests. Nothing locks a resource and then a
+request, or a higher request id and then a lower one, so two transactions can never each hold a
+lock the other is waiting for (ADR 0024). `FOR NO KEY UPDATE`
 leaves foreign-key checks from dispatch logs, feedback and `duplicate_of` free to proceed.
 
 Every dispatch and status change writes its `audit_events` rows in the same transaction, so a

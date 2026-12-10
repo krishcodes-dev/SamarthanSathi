@@ -30,7 +30,7 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/requests/{request_id}/dispatches` | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
 | GET | `/api/v1/requests/{request_id}/matches` | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips resources with no stock or marked UNAVAILABLE, and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
 | POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, or the resource has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. Never updates `availability_status` (6.4) |
-| POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request; writes a `status_changed` audit event |
+| POST | `/api/v1/requests/{request_id}/status` | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
 | POST | `/api/v1/feedback/user` | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
 | POST | `/api/v1/feedback/dispatcher` | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
@@ -46,7 +46,7 @@ through `services/lifecycle.py → change_status`; no route sets the status itse
 | in_progress | fulfilled | manual | only when `requested_quantity` is unknown (null) |
 | fulfilled | closed | manual | — |
 | new, in_progress | cancelled | manual | `reason` required |
-| new, in_progress | duplicate | manual | `duplicate_of` required: another existing request, not itself |
+| new, in_progress | duplicate | manual | `duplicate_of` required: another existing request, not itself, and not itself a duplicate |
 | closed, cancelled, duplicate | — | — | final |
 
 A first dispatch that already meets the need moves new → in_progress → fulfilled in the same
@@ -57,7 +57,7 @@ transaction (two audit events). Status codes for `POST /requests/{id}/status`:
 | 200 | the change was made | the updated request |
 | 404 | unknown request | `Crisis request {id} not found` |
 | 409 | the pair isn't allowed, or isn't allowed by hand (`new`, `in_progress`; `fulfilled` with a known quantity) | `Can't change a request from {current} to {target}[: why]` |
-| 422 | unknown status or extra field; `cancelled` without `reason`; `duplicate` without `duplicate_of`, of itself, or of an unknown request; `duplicate_of` with any other status | a string, or FastAPI's list for schema errors |
+| 422 | unknown status or extra field; `cancelled` without `reason`; `duplicate` without `duplicate_of`, of itself, of an unknown request, or of a request that is itself a duplicate; `duplicate_of` with any other status | a string, or FastAPI's list for schema errors. A duplicate target: `duplicate_of: crisis request {B} is a duplicate of {C}; mark this one as a duplicate of {C}` (or `…; this request is the one it repeats` when C is the request being marked) |
 | 429 | over the limit (30 a minute) | as above |
 
 Every dispatch and every status change also writes `audit_events` rows in the same transaction

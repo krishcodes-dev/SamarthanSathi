@@ -17,8 +17,16 @@ extraction JSON. Nothing recorded who changed what.
 table, `TRANSITIONS` in `services/lifecycle.py`, checked by `check_transition` (plain values) and
 applied by `change_status`, which every route uses. Each pair is automatic (a side effect of a
 dispatch), manual (`POST /requests/{id}/status`) or both; anything else is a 409 naming both
-states. A missing reason, a missing or self-referencing `duplicate_of`, or one that names no
-request is a 422. The table is in `docs/api.md`.
+states. A missing reason, a missing or self-referencing `duplicate_of`, one that names no
+request, or one that names a request that is itself a duplicate is a 422. The table is in
+`docs/api.md`.
+
+**A duplicate points at an original.** The `duplicate_of` target must not be a duplicate itself;
+the 422 names the request it repeats, so the dispatcher can point at that one instead. Without
+this rule, A → B and then B → A both succeeded and both messages left the queue. Because a
+target is never a duplicate, and a duplicate is final, no chain of duplicates can loop. The check
+runs with both rows locked, in id order (ADR 0024), so the same pair sent the other way round at
+the same moment can't both pass.
 
 **FULFILLED by hand only when the quantity is unknown.** When the request says how many units it
 needs, the dispatches decide when it's met; a dispatcher can still cancel it. When it doesn't,
