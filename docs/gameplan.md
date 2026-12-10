@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.9 · 2026-12-09 (after the Phase 5A review)
+> Version 1.10 · 2026-12-10 (after the Phase 5B review)
 
 ---
 
@@ -59,7 +59,7 @@ Checked 2026-12-08. **Everything in Phases 0–9 can be done for ₹0.** The pai
 | Item | Free path | When it costs money |
 |---|---|---|
 | Backend hosting | **Render Free:** 512 MB RAM. Spins down after 15 min idle and takes about a minute to wake up. | **Render Starter, $7/month:** always on. Only worth it once the WhatsApp/Telegram webhooks are live, because a sleeping server makes webhook deliveries time out and retry. |
-| Database | **Neon Free:** 1 GB storage, 100 compute-hours a month, scales to zero, no card needed. Don't use Render's free Postgres; it expires after 30 days. 100 compute-hours is about 400 hours at the smallest size, so nothing may keep the database awake around the clock (no uptime pinger). | Only above the free limits. |
+| Database | **Neon Free:** 1 GB storage, 100 compute-hours a month, scales to zero, no card needed. Don't use Render's free Postgres; it expires after 30 days. 100 compute-hours is about 400 hours at the smallest size, so nothing may keep the database awake around the clock: no uptime pinger, and Render's health check (every few seconds while the API is up) uses a route that doesn't touch the database. | Only above the free limits. |
 | Frontend | Vercel Hobby. | — |
 | Domain | Two subdomains of krishcodes.dev (registered at Namecheap), which you already own. Render's Hobby workspace includes 2 custom domains; the API uses 1. | Each Render custom domain beyond the 2 included costs $0.25 a month. |
 | Geocoding | OSM Nominatim. Free, at most 1 request per second, with an identifying user agent. | Heavy use would need a paid geocoder. |
@@ -182,7 +182,7 @@ Run as sessions: **4A** builds the guide, the dataset format, the dev candidates
 
 ### Phase 5 — Ship v1 (4–5 h) → **resume-ready milestone**
 
-Run as sessions: **5A** builds the image, the deploy config and demo safety, with no accounts needed. **Krish** then deploys by following `docs/deploy.md`, one step at a time in the review chat. **5B** checks the live service (smoke flow, cold start, the proxy-header check) and writes the README (5.4). The resume bullets (5.5) are drafted in the review chat.
+Run as sessions: **5A** builds the image, the deploy config and demo safety, with no accounts needed. **Krish** then deploys by following `docs/deploy.md`, one step at a time in the review chat. **5B** checks the live service (smoke flow, cold start, the proxy-header check), handles cold starts in the dashboard, polishes the UI and writes the README (5.4). The resume bullets (5.5) are drafted in the review chat. After v1 the build pauses for interview preparation.
 
 | Step | What |
 |---|---|
@@ -376,6 +376,17 @@ flowchart LR
 | 2026-12-09 | Nothing keeps the free services awake (no uptime pinger); cold starts are accepted | Neon's free compute covers about 400 hours a month at the smallest size, not a full month |
 | 2026-12-09 | The Vercel project lives in the account tied to the krishcodes-dev GitHub; a project in any older account is deleted after the switch | One account owns the live link |
 | 2026-12-09 | TLS to Neon doesn't verify the server certificate, and channel binding is dropped; listed as a known gap | Fixed with `verify-full` in Phase 7.4 |
+| 2026-12-10 | Phase 5B reviewed and approved, with fixups before merge | Gameplan v1.10 |
+| 2026-12-10 | The UI/UX polish ran inside 5B, before the GIF was recorded; no UI library added | The README shows the polished UI. One visual system in `index.css`; every page fits 390 px with 44 px tap targets |
+| 2026-12-10 | `TRUSTED_PROXY_HOPS=3` on Render: `X-Forwarded-For` arrives as client-sent entries, the visitor, a Cloudflare edge, then Render's load balancer | Measured with a temporary echo route, 40 of 40 requests (ADR 0023). Fewer hops would make visitors share buckets; more would trust a forgeable entry, so re-run deploy.md §10 if Render changes its proxy chain |
+| 2026-12-10 | The dashboard starts as "Connecting", shows a waking message and retries for about 2.5 minutes before "Backend unreachable"; the report form warns that a submit can take a minute after idle | A sleeping free server must not look broken to a first-time visitor |
+| 2026-12-10 | `/report`: the existing report form on its own public page, with no API change | The landing page needed a way in; Phase 8.2 adds the reference code and status lookup |
+| 2026-12-10 | Render's health check uses a route that doesn't touch the database; `/health` keeps its database check for people and the dashboard | Render checks every few seconds while the API is up, so a database check there keeps Neon awake for as long as the API is |
+| 2026-12-10 | Timer-based polling in the dashboard pauses while its tab is hidden | A forgotten tab must not keep the API and Neon awake |
+| 2026-12-10 | The Blueprint uses Render's default auto-sync: a `render.yaml` change on `main` applies by itself. "Manual sync" is a button that forces a sync | Corrects the 5B prompt, which read the button as the setting |
+| 2026-12-10 | README GIF at 640 px (418 KB), under the repo's 500 KB large-file hook | The hook stays as it is |
+| 2026-12-10 | Phase 5 exit: the 14 README links pass; the cold-start check is still open, because the API was never found asleep (four tries, up to 46 idle minutes) | Krish finds what keeps it awake (Render logs, Neon usage) and watches one real cold start |
+| 2026-12-10 | After v1 the build pauses for interview preparation; Phase 6 starts when Krish resumes it | The job search comes first (D10) |
 
 ---
 
@@ -383,6 +394,7 @@ flowchart LR
 
 - Render free tier: https://render.com/docs/free · pricing: https://render.com/pricing
 - Render custom domains (Hobby includes 2; checked 2026-12-09): https://render.com/docs/custom-domains
+- Render health checks (every few seconds while a service runs; checked 2026-12-10): https://render.com/docs/health-checks
 - Neon free plan: https://neon.com/faqs/free-plan-limits-and-quotas
 - WhatsApp pricing: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
 - WhatsApp test number: https://developers.facebook.com/docs/whatsapp/cloud-api/get-started/
