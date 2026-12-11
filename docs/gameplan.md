@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.20 · 2026-12-11 (after the Phase 8A review)
+> Version 1.21 · 2026-12-12 (after the Phase 8A fixups)
 
 ---
 
@@ -474,6 +474,16 @@ flowchart LR
 | 2026-12-11 | A redelivery is matched on its text alone | The form gives changed corrections a new id, and the bots send no corrections |
 | 2026-12-11 | A new reference code is checked against existing ones by a read; two requests drawing the same new code at the same instant would give one 500, whose retry succeeds | About 1 in 10^12 per pair (ADR 0030) |
 | 2026-12-11 | The per-commit check keeps the names of failing tests | One failure in 8A couldn't be identified |
+| 2026-12-12 | Phase 8A fixups reviewed and approved; #20 merged (main `6378cd1`) | Live: the rows from before the merge got codes, a redelivery made no new request, and no response carried an unmasked digit |
+| 2026-12-12 | The Telegram bot is @samarthansathi_bot, created by Krish with BotFather. Its token and webhook secret live only in Render's environment | A token in a chat, a file or a URL could leak. The Bot API puts the token in every request URL, so no log line may carry one |
+| 2026-12-12 | Render stays on the free plan for now; Starter perhaps next month. The first Telegram message after 15 idle minutes waits about a minute for its reply | Krish's call. Telegram retries, and intake is idempotent, so nothing is lost or doubled |
+| 2026-12-12 | The site and the bot say plainly that this is a demo, not an emergency service, and to call 112 in an emergency | A public bot could reach someone in real trouble |
+| 2026-12-12 | Every outbound message is an outbox row with a unique key, written in the transaction of the change that causes it and sent after the commit. Leftovers are sent at startup; nothing polls the table | A message exists exactly when its change does, goes out once, and survives a restart. A poll would keep Neon awake (section 4) |
+| 2026-12-12 | A reporter on a chat channel is messaged when the report is received, goes in progress, is fulfilled, is cancelled or is merged as a duplicate. Never a reason or a note | One message per real change; staff text is internal |
+| 2026-12-12 | The bot answers in private chats only and keeps the chat id, nothing else about the sender | In a group, other members would see the reports; the chat id is all a reply needs |
+| 2026-12-12 | The Telegram webhook is limited per sender, not per IP | Every update comes from Telegram's servers, so a per-IP limit would throttle every reporter together |
+| 2026-12-12 | The app registers the Telegram webhook itself at startup, keeping pending updates; a failure is logged and never blocks the boot | The token lives in one place, and Krish has no command to run |
+| 2026-12-12 | The status sentences move to the API, used by the status page and the bot alike | One wording for reporters on every channel |
 
 ---
 
