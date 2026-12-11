@@ -261,6 +261,19 @@ class CrisisRequestQueueItem(RequestQuantities):
     )
 
 
+class StatusLookupResponse(BaseModel):
+    """The public status lookup (gameplan 8.2): nothing about the report but where it stands."""
+
+    code: str = Field(..., description="The code looked up, as stored: XXXX-XXXX")
+    status: RequestStatus = Field(
+        ..., description="Never duplicate: a merged report shows the status of the one it repeats"
+    )
+    status_changed_at: datetime = Field(
+        ..., description="When that status was set (the report's arrival, if it never changed)"
+    )
+    merged: bool = Field(..., description="This report repeated another, whose status is shown")
+
+
 class ResourceMatchResponse(BaseModel):
     """Schema for resource match result."""
 

@@ -543,6 +543,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/status/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a report stands, by its reference code
+         * @description Public, 30 a minute per IP. Any case, with or without the dash; I and L read as 1, O as 0. A duplicate shows the status of the report it repeats, marked merged. 404 for an unknown or malformed code.
+         */
+        get: operations["look_up_status_api_v1_status__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream": {
         parameters: {
             query?: never;
@@ -1279,6 +1299,30 @@ export interface components {
              */
             reason?: string | null;
             status: components["schemas"]["RequestStatus"];
+        };
+        /**
+         * StatusLookupResponse
+         * @description The public status lookup (gameplan 8.2): nothing about the report but where it stands.
+         */
+        StatusLookupResponse: {
+            /**
+             * Code
+             * @description The code looked up, as stored: XXXX-XXXX
+             */
+            code: string;
+            /**
+             * Merged
+             * @description This report repeated another, whose status is shown
+             */
+            merged: boolean;
+            /** @description Never duplicate: a merged report shows the status of the one it repeats */
+            status: components["schemas"]["RequestStatus"];
+            /**
+             * Status Changed At
+             * Format: date-time
+             * @description When that status was set (the report's arrival, if it never changed)
+             */
+            status_changed_at: string;
         };
         /**
          * StockChange
@@ -2423,6 +2467,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ResourceResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_up_status_api_v1_status__code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusLookupResponse"];
+                };
+            };
+            /** @description No report has this code. Check it and try again. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

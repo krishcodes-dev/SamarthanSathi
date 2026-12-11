@@ -46,6 +46,9 @@ LOGIN_PER_EMAIL_PER_MINUTE = 10
 # most 6 times on load (useStore's HEALTH_MAX_ATTEMPTS, 5 s apart); 30 covers several reloads.
 # /health/live (Render's probe, no database) has no limit.
 HEALTH_PER_MINUTE = 30
+# The public status lookup: a reporter checks a code now and then, so 30 is generous; it is also
+# what makes reference codes unguessable (services/reference_codes.py does the arithmetic).
+STATUS_LOOKUP_PER_MINUTE = 30
 # A person signs out once; ten covers several tabs, and stops a script revoking in a loop.
 LOGOUT_PER_MINUTE = 10
 # A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
@@ -150,6 +153,7 @@ login_email_limit = RateLimit(LOGIN_PER_EMAIL_PER_MINUTE)
 refresh_limit = RateLimit(REFRESH_PER_MINUTE)
 health_limit = RateLimit(HEALTH_PER_MINUTE)
 logout_limit = RateLimit(LOGOUT_PER_MINUTE)
+lookup_limit = RateLimit(STATUS_LOOKUP_PER_MINUTE)
 
 ALL_LIMITS = (
     preview_limit,
@@ -165,4 +169,5 @@ ALL_LIMITS = (
     refresh_limit,
     health_limit,
     logout_limit,
+    lookup_limit,
 )
