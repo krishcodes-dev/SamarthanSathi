@@ -36,6 +36,7 @@ PUBLIC = {
     f"POST {API}/auth/login",
     f"POST {API}/auth/refresh",
     f"POST {API}/auth/logout",
+    f"GET {API}/status/{{code}}",
 }
 ADMIN = {
     f"POST {API}/providers",

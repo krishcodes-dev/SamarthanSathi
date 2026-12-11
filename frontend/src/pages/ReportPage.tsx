@@ -1,14 +1,12 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import CreateRequestForm from '../components/CreateRequestForm';
 import usePageTitle from '../utils/usePageTitle';
 
 // The report form on a page of its own, for a reporter who isn't a dispatcher. Same form, same API
-// as the dashboard's "New report".
+// as the dashboard's "New report". Once sent, the form shows the report's code.
 export default function ReportPage() {
     usePageTitle('Report a need');
-    const [sent, setSent] = useState(false);
     return (
         <main className="mx-auto max-w-xl px-4 py-6">
             <Link to="/" className="btn-ghost -ml-3 px-3">
@@ -20,17 +18,14 @@ export default function ReportPage() {
                 before anything is sent. This is a demo: please use made-up details.
             </p>
             <div className="card p-4 sm:p-6">
-                <CreateRequestForm onSuccess={() => setSent(true)} />
+                <CreateRequestForm />
             </div>
-            {sent && (
-                <p className="mt-4 text-sm text-gray-700">
-                    It is now in the{' '}
-                    <Link to="/dashboard" className="font-medium text-blue-700 underline">
-                        dispatcher queue
-                    </Link>
-                    .
-                </p>
-            )}
+            <p className="mt-4 text-sm text-gray-700">
+                Already sent one?{' '}
+                <Link to="/status" className="font-medium text-blue-700 underline">
+                    Check a report
+                </Link>
+            </p>
         </main>
     );
 }

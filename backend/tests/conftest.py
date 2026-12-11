@@ -25,6 +25,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
 from app.core.rate_limit import ALL_LIMITS
@@ -102,12 +103,21 @@ def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
 
 
+# Where the limiter's clock stands at the start of every test: the middle of a window, so a burst
+# of limit + 1 calls can't straddle a window's edge and start a fresh count halfway through.
+PINNED_CLOCK = 1000 * rate_limit.WINDOW_SECONDS + rate_limit.WINDOW_SECONDS / 2
+
+
 @pytest.fixture(autouse=True)
-def fresh_rate_limits() -> None:
-    """Every test starts with empty rate-limit counters: the suite sends far more than a minute's
-    worth of requests from one address."""
+def fresh_rate_limits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Every test starts with empty rate-limit counters (the suite sends far more than a minute's
+    worth of requests from one address) and the limiter's clock stopped mid-window. A test that
+    needs time to pass asks for this fixture and moves the clock: `fresh_rate_limits[0] += …`."""
     for limit in ALL_LIMITS:
         limit.reset()
+    now = [PINNED_CLOCK]
+    monkeypatch.setattr(rate_limit, "clock", lambda: now[0])
+    return now
 
 
 @pytest.fixture(scope="session", autouse=True)

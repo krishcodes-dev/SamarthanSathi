@@ -61,6 +61,12 @@ export default function LandingPage() {
                             Open the dispatcher dashboard
                         </Link>
                     </div>
+                    <p className="mt-4 text-sm text-gray-600">
+                        Sent a report already?{' '}
+                        <Link to="/status" className="font-medium text-blue-700 underline">
+                            Check a report
+                        </Link>
+                    </p>
                 </section>
 
                 <section aria-labelledby="demo-title" className="pb-16">

@@ -5,10 +5,10 @@ the 33 demo resources and the two demo accounts again. Run nightly by
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
-It deletes every request, dispatch, audit event, feedback row, correction, resource, provider,
-user and refresh token in the database DATABASE_URL names, so it refuses to start unless
-DEMO_RESET_CONFIRM=yes, and it logs the host and database it is about to reset (never the
-password) before touching anything.
+It deletes every request, inbound message, dispatch, audit event, feedback row, correction,
+resource, provider, user and refresh token in the database DATABASE_URL names, so it refuses to
+start unless DEMO_RESET_CONFIRM=yes, and it logs the host and database it is about to reset (never
+the password) before touching anything.
 """
 
 import asyncio
@@ -44,6 +44,7 @@ TABLES = (
     "feedback_user",
     "feedback_dispatcher",
     "reporter_corrections",
+    "inbound_messages",
     "crisis_requests",
     "resources",
     "providers",
@@ -86,8 +87,8 @@ def main() -> int:
     command.upgrade(config, "head")
     asyncio.run(reset_database())
     logger.info(
-        "Done: requests, dispatches, audit events, feedback, corrections and sessions deleted; "
-        "%d resources and %d demo accounts seeded",
+        "Done: requests, inbound messages, dispatches, audit events, feedback, corrections and "
+        "sessions deleted; %d resources and %d demo accounts seeded",
         len(RESOURCES),
         len(DEMO_ACCOUNTS),
     )

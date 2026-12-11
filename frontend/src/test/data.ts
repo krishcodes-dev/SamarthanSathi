@@ -15,6 +15,7 @@ import useSession from '../store/useSession';
 
 export const REQUEST_ID = '11111111-1111-1111-1111-111111111111';
 export const RESOURCE_ID = '22222222-2222-2222-2222-222222222222';
+export const REFERENCE_CODE = 'K7M2-9QXA';
 
 // The extraction's quantity becomes the requested quantity, as submit stores it.
 export function queueItem(
@@ -24,6 +25,7 @@ export function queueItem(
     const requested = (extraction.quantity as number | null | undefined) ?? null;
     return {
         id: REQUEST_ID,
+        reference_code: REFERENCE_CODE,
         raw_text: 'Medical emergency at Bandra Station',
         created_at: '2026-12-09T10:00:00Z',
         status: 'new',
@@ -88,6 +90,7 @@ export function match(quantityAvailable = 5): ResourceMatch {
 export function crisisRequest(overrides: Partial<CrisisRequest> = {}): CrisisRequest {
     return {
         id: REQUEST_ID,
+        reference_code: REFERENCE_CODE,
         raw_text: 'Need 40 food packets at Dharavi',
         created_at: '2026-12-11T10:00:00Z',
         updated_at: '2026-12-11T10:00:00Z',

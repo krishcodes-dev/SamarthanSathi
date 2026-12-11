@@ -16,6 +16,7 @@ test('the landing page offers two ways in: report a need, or open the dashboard'
         '/dashboard',
     );
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Check a report' })).toHaveAttribute('href', '/status');
 });
 
 test.each([

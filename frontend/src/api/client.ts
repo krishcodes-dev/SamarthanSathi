@@ -29,6 +29,7 @@ export type Availability = Resource['availability'];
 export type User = Schemas['UserInfo'];
 export type Role = User['role'];
 export type Session = Schemas['TokenResponse'];
+export type StatusLookup = Schemas['StatusLookupResponse'];
 
 /** An API failure: the server's message, and its HTTP status when it answered. */
 export class ApiError extends Error {
@@ -159,12 +160,30 @@ const api = {
         return apiClient.get<QueueItem[], QueueItem[]>('/requests/queue', { params: { limit } });
     },
 
-    // Submit new request, with the reporter's corrections to the preview if any
-    submitRequest: async (raw_text: string, corrections?: SubmitCorrections) => {
+    // Submit a new request, with the reporter's corrections to the preview if any. The same
+    // client_message_id again returns the request it made (200), so a retry never makes two.
+    submitRequest: async (
+        raw_text: string,
+        corrections?: SubmitCorrections,
+        client_message_id?: string,
+    ) => {
         return apiClient.post<CrisisRequest, CrisisRequest>('/requests/submit', {
             raw_text,
             corrections,
+            client_message_id,
         });
+    },
+
+    // ----- reference codes -----
+    // Public: where a report stands, and nothing else about it
+    getStatus: async (code: string) => {
+        return apiClient.get<StatusLookup, StatusLookup>(`/status/${encodeURIComponent(code)}`);
+    },
+    // Dispatchers: the whole request
+    findByCode: async (code: string) => {
+        return apiClient.get<CrisisRequest, CrisisRequest>(
+            `/requests/by-code/${encodeURIComponent(code)}`,
+        );
     },
 
     // Preview request (no persistence)

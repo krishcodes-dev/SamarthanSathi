@@ -25,18 +25,21 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/routes/          audit.py, auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py, stream.py (SSE); /health is in app/api/health.py
+  app/api/routes/          audit.py, auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py, stream.py (SSE),
+                           status.py (the public status lookup); /health is in app/api/health.py
   app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
   app/core/                config.py (get_settings, reads backend/.env; database URLs and verified TLS), database.py (get_engine,
                            get_db), rate_limit.py, security_headers.py
-  app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py, user.py
+  app/models/              SQLAlchemy models: crisis.py (requests, inbound messages, providers, resources, dispatch logs), feedback.py, audit.py, user.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
                            hybrid_extraction, intent, location, geocoding, urgency, matching, validator,
                            lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes), live (the SSE broker;
-                           events published after commit), audit (events with actor emails and labels, one query)
+                           events published after commit), audit (events with actor emails and labels, one query),
+                           intake (every channel's entry point, idempotent on the message), reference_codes,
+                           masking (phone numbers, applied only in the response schemas)
   app/utils/               geo.py (haversine), logger.py
-  alembic/versions/        migrations (0001_baseline … 0007); every schema change is a new migration
+  alembic/versions/        migrations (0001_baseline … 0008); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   scripts/                 also smoke.sh, login_waves.sh + stream_load.sh (memory gates), stop_with_stream.sh (stop in the grace), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts
@@ -52,12 +55,13 @@ frontend/
   src/api/schema.ts        generated from the OpenAPI schema (npm run gen:api); never edit by hand
   src/store/useStore.ts    Zustand store; useSession.ts holds the sign-in (access token in memory only)
   src/pages/, src/components/, src/utils/   TypeScript (strict); tests sit next to the code (*.test.tsx)
-                           pages: landing, report, login, dashboard, request and resource pages,
+                           pages: landing, report, status (public, by reference code), login, dashboard,
+                           request and resource pages,
                            resources list (both roles), admin/ (providers, audit log: admins only)
   src/utils/useLiveEvents.ts  the live stream (refetch on every open; useLiveState for LiveStatus)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
 render.yaml                Render Blueprint for the API; frontend/vercel.json is the SPA rewrite
-docs/                      deploy (runbook), gameplan, architecture, api, nlp, nlp-labelling, ADRs (docs/decisions/)
+docs/                      deploy (runbook), gameplan, architecture, api, privacy, nlp, nlp-labelling, ADRs (docs/decisions/)
 .reports/                  local-only audit and phase reports (gitignored)
 ```
 

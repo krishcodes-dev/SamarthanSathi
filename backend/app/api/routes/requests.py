@@ -6,8 +6,7 @@ Thin layer that wires business logic services to HTTP endpoints.
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +15,7 @@ from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.database import get_db
 from app.core.rate_limit import dispatch_limit, quantity_limit, status_limit, submit_limit
 from app.models.crisis import (
+    Channel,
     CrisisRequest,
     DispatchLog,
     Provider,
@@ -23,7 +23,6 @@ from app.models.crisis import (
     Resource,
     ResourceType,
 )
-from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import (
     AuditEventItem,
     AuditLogItem,
@@ -39,6 +38,7 @@ from app.schemas.crisis import (
 )
 from app.services.audit import entity_events
 from app.services.auth import Principal
+from app.services.intake import InboundText, MessageConflict, intake
 from app.services.lifecycle import (
     DISPATCHABLE,
     Cause,
@@ -51,9 +51,10 @@ from app.services.lifecycle import (
 )
 from app.services.live import EventKind, announce
 from app.services.matching import match_resources
-from app.services.pipeline import InvalidMessage, analyze_submission
+from app.services.pipeline import InvalidMessage
+from app.services.reference_codes import normalize
 from app.utils.geo import haversine_distance
-from app.utils.logger import log_dispatch, log_request_processing
+from app.utils.logger import log_dispatch
 
 router = APIRouter(prefix="/requests", tags=["Crisis Requests"])
 
@@ -68,78 +69,49 @@ MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per 
     response_model=CrisisRequestResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Submit a new crisis request",
-    description="Validates, extracts entities, scores urgency, and stores a crisis request",
+    description=(
+        "The web channel's intake (ADR 0030). 201 when this call created the request; 200 with the "
+        "same body when its client_message_id was already taken; 409 when that id came with "
+        "another text. Phone numbers in the response are masked (ADR 0031)."
+    ),
+    responses={
+        status.HTTP_200_OK: {
+            "model": CrisisRequestResponse,
+            "description": "This client_message_id was already taken: the request it made",
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "This client_message_id was already taken with a different text"
+        },
+    },
     dependencies=[Depends(submit_limit)],
 )
 async def submit_crisis_request(
     request_data: CrisisRequestCreate,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     caller: Principal | None = Depends(public),
 ) -> CrisisRequestResponse:
-    """
-    Submit a new crisis request for processing.
-
-    **Process:**
-    1. Validate message (spam filtering, crisis indicators)
-    2. Extract entities (need type, location, quantity, contact)
-    3. Resolve location to coordinates
-    4. Calculate urgency score (U1-U5)
-    5. Apply the reporter's corrections, if any (ADR 0017)
-    6. Store in database with structured outputs
-
-    **Returns:** Complete crisis request with extraction and urgency analysis
-    """
-    raw_text = request_data.raw_text
-
-    # 1-5. Validate, extract, resolve the location once, score, correct; off the event loop.
+    """Validate, extract, resolve the place, score, apply the reporter's corrections (ADR 0017),
+    then store the request with its reference code: all in services/intake.py."""
+    # Without an id from the form, a fresh one: no idempotency, as before Phase 8.
+    message_id = request_data.client_message_id or uuid.uuid4()
+    message = InboundText(
+        channel=Channel.WEB,
+        external_id=str(message_id),
+        sender=None,
+        text=request_data.raw_text,
+        corrections=request_data.corrections,
+    )
     try:
-        submission = await run_in_threadpool(analyze_submission, raw_text, request_data.corrections)
+        crisis_request, created = await intake(db, message)
     except InvalidMessage as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid crisis message: {e}"
         ) from e
-
-    # 6. Store in database. The indexed columns copy values from the same objects as the JSON, so
-    # matching uses the corrected values.
-    extraction, urgency = submission.extraction, submission.urgency
-    crisis_request = CrisisRequest(
-        id=uuid.uuid4(),
-        raw_text=raw_text,
-        extraction=extraction.model_dump(exclude_none=True),
-        urgency_analysis=urgency.model_dump(exclude_none=True),
-        urgency_score=urgency.score,
-        urgency_level=urgency.level,
-        need_type=extraction.need_type,
-        latitude=extraction.latitude,
-        longitude=extraction.longitude,
-        # A quantity of 0 means none was found: the column only holds a real need (CHECK > 0).
-        requested_quantity=extraction.quantity if extraction.quantity else None,
-        status=RequestStatus.NEW,
-    )
-
-    db.add(crisis_request)
-    if submission.original is not None:
-        original_extraction, original_urgency = submission.original
-        db.add(
-            ReporterCorrection(
-                request=crisis_request,
-                corrected=request_data.corrections.model_dump(mode="json", exclude_none=True),
-                original_extraction=original_extraction.model_dump(exclude_none=True),
-                original_urgency=original_urgency.model_dump(exclude_none=True),
-            )
-        )
-    await db.flush()  # the request gets its id here
-    announce(db, EventKind.REQUEST_CREATED, crisis_request.id)
-    await db.commit()
-    await db.refresh(crisis_request)
-
-    # Audit Logging
-    log_request_processing(
-        request_id=str(crisis_request.id),
-        need_type=extraction.need_type,
-        urgency_level=urgency.level,
-        message_length=len(raw_text),
-    )
+    except MessageConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    if not created:
+        response.status_code = status.HTTP_200_OK
 
     # A reporter gets no actions; a dispatcher reporting from the dashboard gets theirs.
     return CrisisRequestResponse.for_caller(crisis_request, caller.role if caller else None)
@@ -244,6 +216,28 @@ async def get_crisis_queue(
     requests = result.scalars().all()
 
     return [CrisisRequestQueueItem.model_validate(r) for r in requests]
+
+
+@router.get(
+    "/by-code/{code}",
+    response_model=CrisisRequestResponse,
+    summary="Find a request by its reference code",
+    description="Any case, with or without the dash; I and L read as 1, O as 0. 404 if none",
+)
+async def find_by_code(
+    code: str,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_dispatcher),
+) -> CrisisRequestResponse:
+    stored = normalize(code)
+    crisis_request = stored and await db.scalar(
+        select(CrisisRequest).where(CrisisRequest.reference_code == stored)
+    )
+    if not crisis_request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"No request has the code {code!r}"
+        )
+    return CrisisRequestResponse.for_caller(crisis_request, caller.role)
 
 
 @router.get(

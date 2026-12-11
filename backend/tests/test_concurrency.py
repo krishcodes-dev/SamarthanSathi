@@ -8,6 +8,7 @@ test deletes what it created.
 """
 
 import asyncio
+import threading
 import uuid
 from collections.abc import AsyncIterator
 
@@ -21,8 +22,16 @@ from app.api.routes.auth import REFRESH_COOKIE
 from app.core.database import get_db
 from app.main import app
 from app.models.audit import AuditEvent
-from app.models.crisis import CrisisRequest, DispatchLog, Provider, RequestStatus, Resource
+from app.models.crisis import (
+    CrisisRequest,
+    DispatchLog,
+    InboundMessage,
+    Provider,
+    RequestStatus,
+    Resource,
+)
 from app.models.user import RefreshToken, Role, User
+from app.services import intake as intake_module
 from app.services.auth import hash_password
 from tests.conftest import TEST_DATABASE_URL, auth_header
 from tests.factories import build_request, build_resource
@@ -465,3 +474,54 @@ async def test_simultaneous_refreshes_with_one_cookie_keep_the_family(
     for response in responses:
         again = {"Cookie": f"{REFRESH_COOKIE}={response.cookies[REFRESH_COOKIE]}", **ORIGIN}
         assert (await client.post(f"{API}/auth/refresh", headers=again)).status_code == 200
+
+
+# ----- Phase 8A: the same message delivered several times at once -----
+
+# Deliveries of one message in each round: under SUBMIT_PER_MINUTE, so the limiter never answers.
+DELIVERIES = 8
+# Long enough for every delivery to reach the pipeline; it opens as soon as they all have.
+GATE_SECONDS = 10
+
+
+@pytest.mark.parametrize("round_", range(REPEATS))
+async def test_the_same_message_at_once_makes_exactly_one_request(
+    client, sessionmaker, monkeypatch, round_
+):
+    """Every delivery passes the already-taken check before any of them commits (the gate holds
+    them in the pipeline until all have arrived), so the unique (channel, external_id) alone must
+    decide: one 201, the rest 200 with the same request, and no orphan request."""
+    gate = threading.Barrier(DELIVERIES, timeout=GATE_SECONDS)
+    arrived: list[int] = []
+    real_pipeline = intake_module.analyze_submission
+
+    def gated(text, corrections):
+        arrived.append(1)
+        gate.wait()
+        return real_pipeline(text, corrections)
+
+    monkeypatch.setattr(intake_module, "analyze_submission", gated)
+    text = f"Medical emergency at Bandra Station, need ambulance, round {round_} {uuid.uuid4().hex}"
+    body = {"raw_text": text, "client_message_id": str(uuid.uuid4())}
+    try:
+        responses = await asyncio.gather(
+            *(client.post(f"{API}/requests/submit", json=body) for _ in range(DELIVERIES))
+        )
+        assert sorted(r.status_code for r in responses) == [200] * (DELIVERIES - 1) + [201]
+        assert len({r.json()["id"] for r in responses}) == 1
+        assert len(arrived) == DELIVERIES  # all of them really raced
+        async with sessionmaker() as session:
+            requests = await session.scalar(
+                select(func.count()).select_from(CrisisRequest).filter_by(raw_text=text)
+            )
+            messages = await session.scalar(
+                select(func.count())
+                .select_from(InboundMessage)
+                .filter_by(external_id=body["client_message_id"])
+            )
+        assert (requests, messages) == (1, 1)
+    finally:
+        async with sessionmaker() as session:
+            # inbound_messages go with the request (ON DELETE CASCADE)
+            await session.execute(delete(CrisisRequest).where(CrisisRequest.raw_text == text))
+            await session.commit()

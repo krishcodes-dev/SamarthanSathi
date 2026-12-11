@@ -21,6 +21,7 @@ from pydantic import (
 from app.models.crisis import Availability, RequestStatus, ResourceType
 from app.models.user import Role
 from app.services.lifecycle import Action, allowed_actions
+from app.services.masking import mask_changes, mask_phones
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
@@ -143,6 +144,12 @@ class CrisisMessage(BaseModel):
 class CrisisRequestCreate(CrisisMessage):
     """Schema for creating a new crisis request."""
 
+    client_message_id: UUID | None = Field(
+        None,
+        description="The form's id for this message (ADR 0030): the same id again returns the "
+        "request it made (200) instead of making another. A new text or new corrections need a "
+        "new id. Omitted: the server makes one, so every call creates a request",
+    )
     corrections: "SubmitCorrections | None" = Field(
         None, description="The reporter's corrections to the preview; omit when it was right"
     )
@@ -198,15 +205,40 @@ class RequestQuantities(BaseModel):
     )
 
 
-class CrisisRequestResponse(RequestQuantities):
-    """Schema for crisis request API response."""
+class MaskedRequest(BaseModel):
+    """A stored request leaving the API: phone numbers masked in the message, the contact and the
+    reason a dispatcher gave for its status (gameplan 8.6, ADR 0031). The one place a request's
+    masking happens; preview, which stores nothing and echoes the caller's own text, doesn't use
+    it."""
+
+    @model_validator(mode="after")
+    def mask_phone_numbers(self) -> Self:
+        self.raw_text = mask_phones(self.raw_text)
+        if getattr(self, "status_reason", None):  # the queue item doesn't carry it
+            self.status_reason = mask_phones(self.status_reason)
+        if self.extraction is not None and self.extraction.contact:
+            # A copy: pydantic reuses an EntityExtraction it is given, and that one isn't ours.
+            self.extraction = self.extraction.model_copy(
+                update={"contact": mask_phones(self.extraction.contact)}
+            )
+        return self
+
+
+REFERENCE_CODE_DESCRIPTION = "The reporter's reference code, XXXX-XXXX (ADR 0030)"
+
+
+class CrisisRequestResponse(RequestQuantities, MaskedRequest):
+    """Schema for crisis request API response. Phone numbers are masked."""
 
     id: UUID
-    raw_text: str
+    reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
+    raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     updated_at: datetime
     status: RequestStatus
-    status_reason: str | None = Field(None, description="Why a dispatcher set this status")
+    status_reason: str | None = Field(
+        None, description="Why a dispatcher set this status, phone numbers masked"
+    )
     duplicate_of: UUID | None = Field(None, description="The request this one repeats")
 
     extraction: EntityExtraction | None = None
@@ -232,11 +264,13 @@ class CrisisRequestResponse(RequestQuantities):
         )
 
 
-class CrisisRequestQueueItem(RequestQuantities):
-    """One queue row. Every field but the two explanation payloads is a real column (ADR 0003)."""
+class CrisisRequestQueueItem(RequestQuantities, MaskedRequest):
+    """One queue row. Every field but the two explanation payloads is a real column (ADR 0003).
+    Phone numbers are masked."""
 
     id: UUID
-    raw_text: str
+    reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
+    raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     status: RequestStatus
     urgency_score: int = Field(..., description="Urgency score 0-100")
@@ -248,6 +282,19 @@ class CrisisRequestQueueItem(RequestQuantities):
     urgency_analysis: UrgencyAnalysis | None = Field(
         None, description="The stored urgency analysis, for display (reasoning)"
     )
+
+
+class StatusLookupResponse(BaseModel):
+    """The public status lookup (gameplan 8.2): nothing about the report but where it stands."""
+
+    code: str = Field(..., description="The code looked up, as stored: XXXX-XXXX")
+    status: RequestStatus = Field(
+        ..., description="Never duplicate: a merged report shows the status of the one it repeats"
+    )
+    status_changed_at: datetime = Field(
+        ..., description="When that status was set (the report's arrival, if it never changed)"
+    )
+    merged: bool = Field(..., description="This report repeated another, whose status is shown")
 
 
 class ResourceMatchResponse(BaseModel):
@@ -275,7 +322,19 @@ class RequestMatchesResponse(RequestQuantities):
     matches: list[ResourceMatchResponse]
 
 
-class DispatchResponse(RequestQuantities):
+class MaskedNotes(BaseModel):
+    """A dispatch leaving the API: phone numbers masked in the notes the dispatcher typed (ADR
+    0031)."""
+
+    notes: str | None = Field(None, description="The dispatcher's notes, phone numbers masked")
+
+    @model_validator(mode="after")
+    def mask_phone_numbers(self) -> Self:
+        self.notes = mask_phones(self.notes)
+        return self
+
+
+class DispatchResponse(RequestQuantities, MaskedNotes):
     """Schema for dispatch operation response. The quantities are the request's after this one."""
 
     dispatch_id: UUID
@@ -284,14 +343,13 @@ class DispatchResponse(RequestQuantities):
     quantity_dispatched: int
     resource_provider: str
     dispatched_at: datetime
-    notes: str | None = None
     message: str
     request_status: RequestStatus = Field(
         ..., description="The request's status after this dispatch (fulfilled once the need is met)"
     )
 
 
-class DispatchLogItem(BaseModel):
+class DispatchLogItem(MaskedNotes):
     """One dispatch in a request's history."""
 
     dispatch_id: UUID
@@ -299,7 +357,6 @@ class DispatchLogItem(BaseModel):
     resource_provider: str
     quantity_dispatched: int
     dispatched_at: datetime
-    notes: str | None = None
 
 
 class AuditEventItem(BaseModel):
@@ -321,7 +378,15 @@ class AuditEventItem(BaseModel):
         "resource_created, resource_updated, stock_changed, resource_archived or "
         "resource_restored; a provider's provider_created or provider_renamed",
     )
-    changes: dict[str, Any] = Field(..., description="{before: {...}, after: {...}}")
+    changes: dict[str, Any] = Field(
+        ...,
+        description="{before: {...}, after: {...}}; phone numbers masked in reason and notes",
+    )
+
+    @model_validator(mode="after")
+    def mask_phone_numbers(self) -> Self:
+        self.changes = mask_changes(self.changes)
+        return self
 
 
 class AuditLogItem(AuditEventItem):
@@ -339,7 +404,7 @@ class AuditLogItem(AuditEventItem):
     )
 
 
-class ResourceDispatchItem(BaseModel):
+class ResourceDispatchItem(MaskedNotes):
     """One dispatch in a resource's history: where its units went."""
 
     dispatch_id: UUID
@@ -347,7 +412,6 @@ class ResourceDispatchItem(BaseModel):
     request_label: str = Field(..., description="The request's need and place")
     quantity_dispatched: int
     dispatched_at: datetime
-    notes: str | None = None
 
 
 # Longest reason a dispatcher can give for a status change: a sentence or two, not a report.

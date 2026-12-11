@@ -4,7 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import type { CrisisRequest } from '../api/client';
 import { fakeApi, type Sent } from '../test/fakeApi';
-import { crisisRequest, leaveAndReturn, queueItem, REQUEST_ID, RESOURCE_ID } from '../test/data';
+import {
+    crisisRequest,
+    leaveAndReturn,
+    queueItem,
+    REFERENCE_CODE,
+    REQUEST_ID,
+    RESOURCE_ID,
+} from '../test/data';
 import RequestDetail from './RequestDetail';
 
 const OTHER = '33333333-3333-3333-3333-333333333333';
@@ -242,4 +249,20 @@ test('coming back to the tab reloads the request', async () => {
     act(() => leaveAndReturn());
     expect(await screen.findByText(/roads clear/)).toBeInTheDocument();
     expect(screen.getByText(/nothing more to do/)).toBeInTheDocument();
+});
+
+test('the page shows the reference code and the numbers as the API masked them', async () => {
+    const masked = 'Need 40 food packets at Dharavi, call ••••••••10';
+    serve(
+        crisisRequest({
+            raw_text: masked,
+            extraction: { need_type: 'food', location: 'Dharavi', contact: '+••••••••••10' },
+        }),
+    );
+    renderPage();
+    expect(await screen.findByText(REFERENCE_CODE)).toBeInTheDocument();
+    expect(screen.getByText(/^Reference/)).toHaveTextContent(`Reference ${REFERENCE_CODE}`);
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('+••••••••••10')).toBeInTheDocument();
+    expect(within(summary).getByText(`“${masked}”`)).toBeInTheDocument();
 });

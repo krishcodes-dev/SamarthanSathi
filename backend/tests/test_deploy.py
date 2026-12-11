@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import make_url
 from starlette.requests import Request
@@ -27,7 +28,14 @@ from app.core.config import (
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
 from app.models.audit import AuditEvent
-from app.models.crisis import CrisisRequest, DispatchLog, Provider, Resource
+from app.models.crisis import (
+    Channel,
+    CrisisRequest,
+    DispatchLog,
+    InboundMessage,
+    Provider,
+    Resource,
+)
 from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 from app.models.user import RefreshToken, Role, User
 from reset_demo import TABLES, confirmed, describe_target, reset
@@ -189,13 +197,26 @@ async def test_each_address_has_its_own_count():
     await limit(make_request("10.0.0.2"))  # a different client is not blocked
 
 
-async def test_a_new_window_starts_the_count_again(monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: clock[0])
+async def test_a_new_window_starts_the_count_again(fresh_rate_limits):
     limit = RateLimit(limit=1)
     await limit(make_request("10.0.0.1"))
-    clock[0] += rate_limit.WINDOW_SECONDS
+    fresh_rate_limits[0] += rate_limit.WINDOW_SECONDS
     await limit(make_request("10.0.0.1"))
+
+
+async def test_a_burst_across_a_windows_edge_starts_a_fresh_count(fresh_rate_limits):
+    """The documented fixed-window behaviour: up to 2 × limit calls fit across an edge."""
+    limit = RateLimit(limit=3)
+    window_end = (fresh_rate_limits[0] // rate_limit.WINDOW_SECONDS + 1) * rate_limit.WINDOW_SECONDS
+    fresh_rate_limits[0] = window_end - 0.001
+    for _ in range(3):
+        await limit(make_request("10.0.0.1"))
+    fresh_rate_limits[0] = window_end
+    for _ in range(3):
+        await limit(make_request("10.0.0.1"))  # a fresh count: none of these is refused
+    with pytest.raises(HTTPException) as excinfo:
+        await limit(make_request("10.0.0.1"))
+    assert excinfo.value.status_code == 429
 
 
 @pytest.mark.parametrize(
@@ -320,6 +341,7 @@ async def test_the_reset_empties_a_row_in_every_table(db_session):
             ),
             UserFeedback(request_id=request.id, is_correct=True),
             DispatcherFeedback(request_id=request.id, extraction_rating=4),
+            InboundMessage(channel=Channel.WEB, external_id="night-1", request_id=request.id),
             ReporterCorrection(
                 request_id=request.id,
                 corrected={},

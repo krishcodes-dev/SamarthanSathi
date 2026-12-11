@@ -14,7 +14,6 @@ import pytest
 from sqlalchemy import select, update
 
 from app.api.routes import auth as auth_routes
-from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.rate_limit import LOGIN_PER_EMAIL_PER_MINUTE, LOGIN_PER_MINUTE
 from app.models.user import RefreshToken, Role, User
@@ -169,21 +168,14 @@ async def test_a_bad_login_body_is_422(anon_client, body):
     assert (await anon_client.post(f"{API}/auth/login", json=body)).status_code == 422
 
 
-@pytest.fixture
-def frozen_clock(monkeypatch):
-    """The limits count in fixed one-minute windows: with the clock stopped, a slow run (argon2 on
-    CI) can't cross into the next window halfway through and start the count again."""
-    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: 1000.0)
-
-
-async def test_login_is_rate_limited_per_email(anon_client, db_session, frozen_clock):
+async def test_login_is_rate_limited_per_email(anon_client, db_session):
     await make_user(db_session)
     for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
         await login(anon_client, password=WRONG)
     assert (await login(anon_client)).status_code == 429
 
 
-async def test_only_failed_logins_count_against_an_email(anon_client, db_session, frozen_clock):
+async def test_only_failed_logins_count_against_an_email(anon_client, db_session):
     await make_user(db_session)
     for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
         assert (await login(anon_client)).status_code == 200
@@ -195,7 +187,7 @@ def from_ip(ip: str) -> dict[str, str]:
 
 
 async def test_a_demo_account_is_not_locked_out_by_failed_logins(
-    anon_client, db_session, frozen_clock, monkeypatch
+    anon_client, db_session, monkeypatch
 ):
     """Its password is public, so there's nothing to guess: many failures from many addresses
     don't stop a visitor signing in."""
@@ -217,7 +209,7 @@ async def test_a_demo_account_is_not_locked_out_by_failed_logins(
 
 
 async def test_a_non_demo_email_is_still_limited_on_failures_from_many_ips(
-    anon_client, db_session, frozen_clock, monkeypatch
+    anon_client, db_session, monkeypatch
 ):
     monkeypatch.setattr(get_settings(), "TRUSTED_PROXY_HOPS", 1)
     await make_user(db_session)
@@ -236,7 +228,7 @@ def test_the_exempt_emails_are_the_seeded_demo_accounts():
     assert DEMO_ACCOUNT_EMAILS == {a["email"] for a in DEMO_ACCOUNTS}
 
 
-async def test_login_is_rate_limited_per_ip(anon_client, frozen_clock):
+async def test_login_is_rate_limited_per_ip(anon_client):
     for i in range(LOGIN_PER_MINUTE):
         await login(anon_client, email=f"guess{i}@example.org")
     assert (await login(anon_client, email="another@example.org")).status_code == 429

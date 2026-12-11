@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import useStore, {
     HEALTH_MAX_ATTEMPTS,
@@ -9,11 +9,13 @@ import useStore, {
 } from '../store/useStore';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import {
+    crisisRequest,
     dispatched as dispatchResult,
     leaveAndReturn,
     match,
     matches,
     queueItem,
+    REFERENCE_CODE,
     REQUEST_ID,
     RESOURCE_ID,
     signInAs,
@@ -420,4 +422,99 @@ test('a hidden tab never refetches by itself', async () => {
     const before = sent.length;
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000)); // ten minutes: no polling
     expect(sent.length).toBe(before);
+});
+
+// ----- Phase 8A: reference codes and masked numbers -----
+
+const MASKED = {
+    raw_text: 'Medical emergency at Bandra Station, call +•• ••••• •••10',
+    contact: '+••••••••••10',
+};
+
+test('a card shows the reference code and the numbers as the API masked them', async () => {
+    fakeApi((req: Sent) => ({
+        status: 200,
+        data: isHealth(req)
+            ? {}
+            : [queueItem({ contact: MASKED.contact }, { raw_text: MASKED.raw_text })],
+    }));
+    renderDashboard();
+    const card = await screen.findByRole('article');
+    expect(within(card).getByTitle('Reference code')).toHaveTextContent(REFERENCE_CODE);
+    expect(within(card).getByText(MASKED.contact)).toBeInTheDocument();
+    expect(within(card).getByText(`“${MASKED.raw_text}”`)).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/\d{3}/); // no run of digits from a phone number is left
+});
+
+function renderWithRequestPage() {
+    render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+            <Routes>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/requests/:id" element={<p>Request page {REQUEST_ID}</p>} />
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+test('find by code opens the request', async () => {
+    const sent = fakeApi((req: Sent) => {
+        if (isHealth(req)) return { status: 200, data: {} };
+        if (req.url.includes('/by-code/')) return { status: 200, data: crisisRequest() };
+        return { status: 200, data: [] };
+    });
+    renderWithRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2 9qxa');
+    await userEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByText(`Request page ${REQUEST_ID}`)).toBeInTheDocument();
+    expect(sent.some((s) => s.url.endsWith('/requests/by-code/k7m2%209qxa'))).toBe(true);
+});
+
+test('find by code shows the API’s answer for an unknown code', async () => {
+    fakeApi((req: Sent) => {
+        if (isHealth(req)) return { status: 200, data: {} };
+        if (req.url.includes('/by-code/'))
+            return { status: 404, data: { detail: "No request has the code 'ZZZZ-ZZZZ'" } };
+        return { status: 200, data: [] };
+    });
+    renderWithRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'ZZZZ-ZZZZ');
+    await userEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+        "No request has the code 'ZZZZ-ZZZZ'",
+    );
+});
+
+test('New report stays open once sent, to show the code, and refreshes the queue', async () => {
+    const sent = fakeApi((req: Sent) => {
+        if (isHealth(req)) return { status: 200, data: {} };
+        if (req.url.endsWith('/preview'))
+            return {
+                status: 200,
+                data: {
+                    preview_id: 'p1',
+                    raw_text: 'x',
+                    flags: [],
+                    extraction: { need_type: 'medical', location: 'Bandra Station' },
+                    urgency_analysis: {
+                        score: 90,
+                        level: 'U1 - Critical',
+                        reasoning: [],
+                        confidence: 1,
+                    },
+                },
+            };
+        if (req.url.endsWith('/submit')) return { status: 201, data: crisisRequest() };
+        if (req.url.endsWith('/feedback/user')) return { status: 201, data: { success: true } };
+        return { status: 200, data: [] };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /New report/ }));
+    await userEvent.type(screen.getByLabelText(/What is happening/), 'Need an ambulance at Bandra');
+    await userEvent.click(screen.getByRole('button', { name: /Submit Report/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Correct$/ }));
+    const dialog = screen.getByRole('dialog', { name: 'New report' });
+    expect(await within(dialog).findByTestId('reference-code')).toHaveTextContent(REFERENCE_CODE);
+    const queueFetches = sent.filter((s) => s.url.endsWith('/queue'));
+    expect(queueFetches.length).toBeGreaterThanOrEqual(2); // on load, and after the report
 });
