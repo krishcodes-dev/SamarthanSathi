@@ -16,12 +16,14 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.crisis import Channel, CrisisRequest, InboundMessage, RequestStatus
+from app.models.crisis import Channel, CrisisRequest, InboundMessage, MessageKind, RequestStatus
 from app.models.feedback import ReporterCorrection
 from app.schemas.crisis import SubmitCorrections
 from app.services.live import EventKind, announce
+from app.services.outbox import REPLY_CHANNELS, enqueue
 from app.services.pipeline import analyze_submission
 from app.services.reference_codes import new_code
+from app.services.reporter_messages import acknowledgement
 from app.utils.logger import log_request_processing
 
 # Draws of a fresh reference code before giving up. With a thousand codes stored, one draw
@@ -145,6 +147,18 @@ async def intake(db: AsyncSession, message: InboundText) -> tuple[CrisisRequest,
         assert winner is not None  # the conflicting row is committed, so it is visible now
         return winner, False
 
+    if message.channel in REPLY_CHANNELS and message.sender:
+        # The reporter's acknowledgement, in this transaction: it exists exactly when the request
+        # does (a losing delivery rolled back above takes nothing with it).
+        await enqueue(
+            db,
+            key=f"ack:{request.id}",
+            channel=message.channel,
+            recipient=message.sender,
+            kind=MessageKind.ACKNOWLEDGEMENT,
+            text=acknowledgement(request.reference_code),
+            request_id=request.id,
+        )
     announce(db, EventKind.REQUEST_CREATED, request.id)
     await db.commit()
     await db.refresh(request)

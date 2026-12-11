@@ -10,13 +10,16 @@ inside the test. Outbound network calls are blocked for every test.
 `anon_client` sends no token.
 """
 
+import json
 import os
 import socket
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -25,12 +28,16 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.routes import stream as stream_route
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
 from app.core.rate_limit import ALL_LIMITS
+from app.models.crisis import Channel
 from app.models.user import Role
+from app.services import outbox as outbox_service
 from app.services.auth import create_access_token
+from app.services.telegram import TelegramTransport
 
 TEST_DB_NAME = "samarthansathi_test"
 DEV_DB_NAME = "samarthansathi_dev"  # backend/.env names this one; tests swap it for TEST_DB_NAME
@@ -170,6 +177,23 @@ def auth_header(
 
 
 @pytest.fixture
+def stream_clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
+    """The stream's clock, as a list of the times it will read, in order (the last one repeats).
+    Empty: real time. A stream test sets times around its token's expiry instead of waiting for
+    it: a JWT's exp is whole seconds, so a token made to expire "in 1 s" really expires 0-1 s
+    later and a slow runner could find it expired before the stream opens."""
+    times: list[datetime] = []
+
+    def now() -> datetime:
+        if not times:
+            return datetime.now(UTC)
+        return times.pop(0) if len(times) > 1 else times[0]
+
+    monkeypatch.setattr(stream_route, "utcnow", now)
+    return times
+
+
+@pytest.fixture
 def role() -> Role:
     """Who `client` is signed in as. Override in a module for an admin."""
     return Role.DISPATCHER
@@ -206,3 +230,82 @@ async def anon_client(transport: ASGITransport) -> AsyncIterator[AsyncClient]:
     """HTTP client for the app with no token: a reporter, or anyone on the internet."""
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+# ----- the outbox and the Telegram channel (gameplan 8.3 and 8.5) -----
+
+TEST_BOT_TOKEN = "123456:test-only-token-never-real"  # pragma: allowlist secret
+TEST_WEBHOOK_SECRET = "test-only-webhook-secret-of-32-chars-at-least"  # pragma: allowlist secret
+TEST_TELEGRAM_API = "https://telegram.test"
+
+
+@pytest.fixture(autouse=True)
+def quiet_sender() -> Iterator[None]:
+    """No test sends anything unless it asks for the `outbox` fixture: committed rows just wait,
+    as they would for the next startup's sweep."""
+    outbox_service.sender.stop()
+    yield
+    outbox_service.sender.stop()
+
+
+@pytest.fixture
+def telegram_on(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The Telegram channel configured, with a test token and secret."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TEST_BOT_TOKEN)
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", TEST_WEBHOOK_SECRET)
+    monkeypatch.setenv("TELEGRAM_API_BASE", TEST_TELEGRAM_API)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()  # monkeypatch then restores the environment
+
+
+class FakeTelegram:
+    """Telegram's Bot API, in process (httpx.MockTransport): records every call and answers each
+    with the next of `answers` (status, body), or 200 ok."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.answers: list[tuple[int, dict]] = []
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        method = request.url.path.rsplit("/", 1)[-1]
+        self.calls.append((method, json.loads(request.content or b"{}")))
+        status, body = self.answers.pop(0) if self.answers else (200, {"ok": True})
+        return httpx.Response(status, json=body)
+
+    @property
+    def sent(self) -> list[tuple[str, str]]:
+        return [(c["chat_id"], c["text"]) for m, c in self.calls if m == "sendMessage"]
+
+    def transport(self) -> TelegramTransport:
+        return TelegramTransport(TEST_BOT_TOKEN, TEST_TELEGRAM_API, self.client)
+
+
+def borrowing(session: AsyncSession):  # noqa: ANN201  (a session factory)
+    """A session factory that hands out the test's own session, so the sender sees its rows."""
+
+    @asynccontextmanager
+    async def borrowed() -> AsyncIterator[AsyncSession]:
+        yield session
+
+    return borrowed
+
+
+@pytest.fixture
+async def fake_telegram() -> AsyncIterator[FakeTelegram]:
+    fake = FakeTelegram()
+    yield fake
+    await fake.client.aclose()
+
+
+@pytest.fixture
+def outbox(db_session: AsyncSession, fake_telegram: FakeTelegram) -> FakeTelegram:
+    """The sender on, through a fake Telegram, in the test's session. Woken rows wait in
+    sender.woken until the test calls `await sender.run_woken()`."""
+    outbox_service.sender.start(
+        borrowing(db_session),
+        {Channel.TELEGRAM: fake_telegram.transport()},
+        autostart=False,
+    )
+    return fake_telegram

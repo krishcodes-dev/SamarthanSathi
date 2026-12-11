@@ -121,6 +121,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channels/telegram/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Telegram's updates for @samarthansathi_bot
+         * @description Telegram only: checks X-Telegram-Bot-Api-Secret-Token (401 without it). 404 while the channel isn't configured. 200 for every update handled or ignored; an error only when the API failed, so Telegram retries then. Limited per chat, not per IP.
+         */
+        post: operations["telegram_webhook_api_v1_channels_telegram_webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback/dispatcher": {
         parameters: {
             query?: never;
@@ -368,6 +388,26 @@ export interface paths {
          * @description Find top matching resources for a request's remaining need
          */
         get: operations["get_resource_matches_api_v1_requests__request_id__matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages sent to a request's reporter
+         * @description Acknowledgement and status messages on the reporter's channel (none for the web), newest first: kind, when, and whether each was sent. Never the recipient.
+         */
+        get: operations["get_request_messages_api_v1_requests__request_id__messages_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -710,6 +750,13 @@ export interface components {
          */
         Availability: "available" | "out_of_stock" | "archived";
         /**
+         * Channel
+         * @description Where a request came in (gameplan 8.1): the web form, the Telegram bot (8B), WhatsApp
+         *     (8C).
+         * @enum {string}
+         */
+        Channel: "web" | "telegram" | "whatsapp";
+        /**
          * CrisisMessage
          * @description A crisis message to analyse: the preview body, and the base of the submit body.
          */
@@ -746,6 +793,8 @@ export interface components {
          *     Phone numbers are masked.
          */
         CrisisRequestQueueItem: {
+            /** @description Where it came in: web, telegram or whatsapp */
+            channel: components["schemas"]["Channel"];
             /**
              * Created At
              * Format: date-time
@@ -812,6 +861,8 @@ export interface components {
              * @description What this caller may do now, by the same checks the routes make (empty when signed out)
              */
             readonly allowed_actions: components["schemas"]["Action"][];
+            /** @description Where it came in: web, telegram or whatsapp */
+            channel: components["schemas"]["Channel"];
             /**
              * Created At
              * Format: date-time
@@ -1063,6 +1114,46 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * MessageKind
+         * @description What an outbound message is (gameplan 8.5). The status kinds name the status they report.
+         * @enum {string}
+         */
+        MessageKind: "acknowledgement" | "in_progress" | "fulfilled" | "cancelled" | "duplicate" | "reply";
+        /**
+         * MessageState
+         * @description Where an outbound message is. Moves only through services/outbox.py.
+         * @enum {string}
+         */
+        MessageState: "pending" | "sent" | "failed";
+        /**
+         * OutboundMessageItem
+         * @description A message to a request's reporter, for the dashboard (gameplan 8.5). Never the recipient,
+         *     and never the text: the kind says what it was.
+         */
+        OutboundMessageItem: {
+            /** Attempts */
+            attempts: number;
+            channel: components["schemas"]["Channel"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** @description acknowledgement, or the status it reported: in_progress, fulfilled, … */
+            kind: components["schemas"]["MessageKind"];
+            /**
+             * Last Error
+             * @description Why it isn't sent, in plain words
+             */
+            last_error?: string | null;
+            /** Sent At */
+            sent_at?: string | null;
+            /** @description pending (or waiting to retry), sent or failed */
+            state: components["schemas"]["MessageState"];
         };
         /** ProviderResponse */
         ProviderResponse: {
@@ -1331,6 +1422,16 @@ export interface components {
              * @description This report repeated another, whose status is shown
              */
             merged: boolean;
+            /**
+             * Merged Note
+             * @description A merged report's explanation; else null
+             */
+            merged_note?: string | null;
+            /**
+             * Sentence
+             * @description Where it stands in plain words for the reporter, the same on every channel
+             */
+            sentence: string;
             /** @description Never duplicate: a merged report shows the status of the one it repeats */
             status: components["schemas"]["RequestStatus"];
             /**
@@ -1640,6 +1741,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    telegram_webhook_api_v1_channels_telegram_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Telegram-Bot-Api-Secret-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Missing or wrong secret token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The Telegram channel isn't configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2129,6 +2277,37 @@ export interface operations {
             };
         };
     };
+    get_request_messages_api_v1_requests__request_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboundMessageItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     correct_quantity_api_v1_requests__request_id__quantity_post: {
         parameters: {
             query?: never;
@@ -2595,6 +2774,9 @@ export const pathsApiV1AuditGetParametersQueryEntity_typeAnyOf0Values: ReadonlyA
 export const actionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Action"]> = ["correct_quantity", "mark_fulfilled", "close", "cancel", "duplicate"];
 export const auditLogItemEntity_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AuditLogItem"]["entity_type"]> = ["request", "resource", "provider"];
 export const availabilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Availability"]> = ["available", "out_of_stock", "archived"];
+export const channelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Channel"]> = ["web", "telegram", "whatsapp"];
+export const messageKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MessageKind"]> = ["acknowledgement", "in_progress", "fulfilled", "cancelled", "duplicate", "reply"];
+export const messageStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MessageState"]> = ["pending", "sent", "failed"];
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "fulfilled", "closed", "cancelled", "duplicate"];
 export const resourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ResourceType"]> = ["medical", "food", "water", "shelter", "rescue", "transport", "blankets", "other"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["admin", "dispatcher"];

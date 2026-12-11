@@ -11,6 +11,7 @@ from app.api.routes.requests import router as requests_router
 from app.api.routes.resources import router as resources_router
 from app.api.routes.status import router as status_router
 from app.api.routes.stream import router as stream_router
+from app.api.routes.telegram import router as telegram_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -22,3 +23,4 @@ api_router.include_router(resources_router)
 api_router.include_router(stream_router)
 api_router.include_router(audit_router)
 api_router.include_router(status_router)
+api_router.include_router(telegram_router)

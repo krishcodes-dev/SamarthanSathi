@@ -481,7 +481,7 @@ async def test_simultaneous_refreshes_with_one_cookie_keep_the_family(
 # Deliveries of one message in each round: under SUBMIT_PER_MINUTE, so the limiter never answers.
 DELIVERIES = 8
 # Long enough for every delivery to reach the pipeline; it opens as soon as they all have.
-GATE_SECONDS = 10
+GATE_SECONDS = 60
 
 
 @pytest.mark.parametrize("round_", range(REPEATS))

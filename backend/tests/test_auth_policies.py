@@ -37,6 +37,7 @@ PUBLIC = {
     f"POST {API}/auth/refresh",
     f"POST {API}/auth/logout",
     f"GET {API}/status/{{code}}",
+    f"POST {API}/channels/telegram/webhook",  # Telegram only: the secret header (ADR 0033)
 }
 ADMIN = {
     f"POST {API}/providers",
@@ -108,7 +109,7 @@ async def test_a_dispatcher_on_an_admin_route_is_403(anon_client, route):
 
 @pytest.mark.parametrize("role", list(Role))
 @pytest.mark.parametrize("route", SIGNED_IN, ids=name)
-async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role):
+async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role, stream_clock):
     """The request reaches the route (and fails there on the made-up ids). /auth/me's own 401,
     for a user the database doesn't have, is the route's answer, not the policy's."""
     if name(route) in ADMIN and role is not Role.ADMIN:
@@ -116,18 +117,14 @@ async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role)
     (method,) = route.methods
     headers = auth_header(role)
     if name(route) == f"GET {API}/stream":
-        # The stream ends when the token expires: one with a second left returns at once.
-        headers = auth_header(role, issued_at=expiring_in(seconds=1))
+        # The stream ends when its clock passes the token's expiry: put it there, so it returns
+        # at once (the token itself has its whole life ahead).
+        stream_clock[:] = [datetime.now(UTC) + ACCESS_TOKEN_TTL + timedelta(minutes=1)]
     response = await anon_client.request(method, concrete(route), headers=headers)
     if name(route) == f"GET {API}/auth/me":
         assert response.json() == {"detail": "This account no longer exists or is disabled"}
     else:
         assert response.status_code not in (401, 403)
-
-
-def expiring_in(seconds: float) -> datetime:
-    """An issue time that makes a token expire `seconds` from now."""
-    return datetime.now(UTC) - ACCESS_TOKEN_TTL + timedelta(seconds=seconds)
 
 
 # ----- allowed_actions depends on the caller -----
@@ -161,6 +158,9 @@ async def test_a_bad_token_on_a_public_route_is_ignored(anon_client):
 
 # No database and no CPU-heavy work: a limit would protect nothing. /health/live is Render's probe.
 UNLIMITED_PUBLIC = {"GET /", "GET /health/live"}
+# Limited per sender inside the route instead (telegram_chat_limit, ADR 0033): every update comes
+# from Telegram's servers, so a per-IP limit would throttle every reporter together.
+PER_SENDER_LIMIT = {f"POST {API}/channels/telegram/webhook"}
 
 
 def limits(dependant: Dependant) -> list:
@@ -175,4 +175,14 @@ def limits(dependant: Dependant) -> list:
 
 def test_every_public_route_has_a_rate_limit_except_the_static_ones():
     unlimited = {name(r) for r in ROUTES if not limits(r.dependant)} & PUBLIC
-    assert unlimited == UNLIMITED_PUBLIC
+    assert unlimited == UNLIMITED_PUBLIC | PER_SENDER_LIMIT
+
+
+def test_the_per_sender_routes_use_the_per_chat_limit():
+    """The webhook counts each chat with telegram_chat_limit (tested in test_telegram.py)."""
+    import inspect
+
+    from app.services import telegram
+
+    assert PER_SENDER_LIMIT <= PUBLIC
+    assert "telegram_chat_limit.tally" in inspect.getsource(telegram.handle_update)

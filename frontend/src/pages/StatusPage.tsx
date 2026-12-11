@@ -4,7 +4,6 @@ import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
 import api, { type StatusLookup } from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
 import RelativeTime from '../components/RelativeTime';
-import { MERGED_NOTE, STATUS_SENTENCE } from '../utils/reportStatus';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 
@@ -58,13 +57,13 @@ function ReportStatus({ code }: { code: string }) {
             <p className="text-sm text-gray-600">
                 Report <span className="font-mono font-semibold text-gray-900">{data.code}</span>
             </p>
-            {data.merged && <p className="mt-3 text-sm text-gray-700">{MERGED_NOTE}</p>}
+            {data.merged_note && <p className="mt-3 text-sm text-gray-700">{data.merged_note}</p>}
             <p
                 id="status-sentence"
                 role="status"
                 className="mt-2 text-2xl font-semibold text-gray-900"
             >
-                {STATUS_SENTENCE[data.status]}
+                {data.sentence}
             </p>
             <p className="mt-1 text-sm text-gray-600">
                 Last changed <RelativeTime iso={data.status_changed_at} />

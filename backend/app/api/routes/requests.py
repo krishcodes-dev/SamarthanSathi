@@ -18,6 +18,7 @@ from app.models.crisis import (
     Channel,
     CrisisRequest,
     DispatchLog,
+    OutboundMessage,
     Provider,
     RequestStatus,
     Resource,
@@ -31,6 +32,7 @@ from app.schemas.crisis import (
     CrisisRequestResponse,
     DispatchLogItem,
     DispatchResponse,
+    OutboundMessageItem,
     QuantityCorrection,
     RequestMatchesResponse,
     ResourceMatchResponse,
@@ -305,6 +307,29 @@ async def get_request_events(
 ) -> list[AuditLogItem]:
     await get_request_or_404(db, request_id)
     return await entity_events(db, "request", request_id, limit)
+
+
+@router.get(
+    "/{request_id}/messages",
+    response_model=list[OutboundMessageItem],
+    summary="The messages sent to a request's reporter",
+    description=(
+        "Acknowledgement and status messages on the reporter's channel (none for the web), "
+        "newest first: kind, when, and whether each was sent. Never the recipient."
+    ),
+)
+async def get_request_messages(
+    request_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
+) -> list[OutboundMessageItem]:
+    await get_request_or_404(db, request_id)
+    rows = await db.scalars(
+        select(OutboundMessage)
+        .where(OutboundMessage.request_id == request_id)
+        .order_by(OutboundMessage.created_at.desc(), OutboundMessage.id.desc())
+    )
+    return [OutboundMessageItem.model_validate(row) for row in rows]
 
 
 @router.get(

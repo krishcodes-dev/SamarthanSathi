@@ -30,6 +30,9 @@ export type User = Schemas['UserInfo'];
 export type Role = User['role'];
 export type Session = Schemas['TokenResponse'];
 export type StatusLookup = Schemas['StatusLookupResponse'];
+export type Channel = Schemas['Channel'];
+export type OutboundMessage = Schemas['OutboundMessageItem'];
+export type MessageKind = OutboundMessage['kind'];
 
 /** An API failure: the server's message, and its HTTP status when it answered. */
 export class ApiError extends Error {
@@ -217,6 +220,13 @@ const api = {
     // Newest first
     getEvents: async (requestId: string) => {
         return apiClient.get<AuditEvent[], AuditEvent[]>(`/requests/${requestId}/events`);
+    },
+
+    // The messages sent to a request's reporter on their channel (none for the web)
+    getMessages: async (requestId: string) => {
+        return apiClient.get<OutboundMessage[], OutboundMessage[]>(
+            `/requests/${requestId}/messages`,
+        );
     },
     changeStatus: async (requestId: string, change: StatusChange) => {
         return apiClient.post<CrisisRequest, CrisisRequest>(

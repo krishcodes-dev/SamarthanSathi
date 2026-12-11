@@ -49,6 +49,10 @@ HEALTH_PER_MINUTE = 30
 # The public status lookup: a reporter checks a code now and then, so 30 is generous; it is also
 # what makes reference codes unguessable (services/reference_codes.py does the arithmetic).
 STATUS_LOOKUP_PER_MINUTE = 30
+# Messages from one Telegram chat (ADR 0033). Counted per chat, not per IP: every update comes
+# from Telegram's servers. A reporter sends a message or two and maybe /status; ten a minute
+# stops a script in one chat from filling the queue or running the pipeline in a loop.
+TELEGRAM_PER_CHAT_PER_MINUTE = 10
 # A person signs out once; ten covers several tabs, and stops a script revoking in a loop.
 LOGOUT_PER_MINUTE = 10
 # A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
@@ -126,8 +130,15 @@ class RateLimit:
 
     def count(self, key: str) -> None:
         """Count one call for `key` without refusing it; the next `check` does that."""
+        self.tally(key)
+
+    def tally(self, key: str) -> int:
+        """Count one call for `key` and return this window's count so far, refusing nothing: for
+        a caller that answers the excess itself (the Telegram webhook replies once, then stays
+        silent). Over the limit when the result is above `limit`."""
         self._current_window()
         self._counts[key] = self._counts.get(key, 0) + 1
+        return self._counts[key]
 
     def _too_many(self, now: float) -> HTTPException:
         return HTTPException(
@@ -160,6 +171,8 @@ refresh_limit = RateLimit(REFRESH_PER_MINUTE)
 health_limit = RateLimit(HEALTH_PER_MINUTE)
 logout_limit = RateLimit(LOGOUT_PER_MINUTE)
 lookup_limit = RateLimit(STATUS_LOOKUP_PER_MINUTE)
+# Keyed by Telegram chat id, inside the webhook (tally); not a route dependency.
+telegram_chat_limit = RateLimit(TELEGRAM_PER_CHAT_PER_MINUTE)
 
 ALL_LIMITS = (
     preview_limit,
@@ -176,4 +189,5 @@ ALL_LIMITS = (
     health_limit,
     logout_limit,
     lookup_limit,
+    telegram_chat_limit,
 )

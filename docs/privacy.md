@@ -8,7 +8,8 @@ kept. Accurate as of Phase 8A; 8B (Telegram) and 8C (WhatsApp) extend it.
 | Where | What | Personal data |
 |---|---|---|
 | `crisis_requests` | the message as sent (`raw_text`), the extraction (need, place, quantity, the phone number found, as `contact`), the urgency analysis, the status and its reason, the reference code, the channel | the message may hold a name, an address and a phone number |
-| `inbound_messages` | the channel, the channel's message id, the sender, the request, when it arrived | the sender: none for the web form; a Telegram chat id or a WhatsApp number from 8B and 8C. Never the text |
+| `inbound_messages` | the channel, the channel's message id, the sender, the request, when it arrived | the sender: none for the web form; a Telegram chat id (a number; never a name, username or phone number from Telegram); a WhatsApp number from 8C. Never the text |
+| `outbound_messages` | each message sent to a reporter: channel, recipient, the request (if any), kind, the text, its state, attempts and last error | the recipient (the Telegram chat id); the text holds only the reference code and fixed sentences, never a reason a dispatcher typed |
 | `reporter_corrections` | the reporter's corrections and the original extraction | as the request |
 | `feedback_user` | whether the reporter confirmed the preview | none |
 | `audit_events` | who changed what: dispatches, status changes, quantity corrections, resource and provider edits | the dispatcher's user id; a reason a dispatcher typed. Never a message's text |
@@ -23,6 +24,14 @@ No account is needed to report a need or to check on one, and the web form store
 | Anyone (no account) | Preview: their own message's analysis, unmasked (nothing is stored). After submitting: their own request, with phone numbers masked, and its reference code. The status lookup: for a code, only its status, when it changed and whether it was merged; never the text, place, need or a phone number, and never another report's code |
 | Dispatcher, admin | Every request, with phone numbers masked; the queue, matches, dispatch history and timelines. Admins also the audit log, which names requests by need and place only |
 
+## Telegram
+
+Messages to and from the bot pass through Telegram's servers and stay in the chat on the
+reporter's phone and on Telegram's side; the nightly reset can't delete them. The API stores only
+the chat id, to answer and to list a chat's reports for `/status`. It is never returned by an API
+response: the request page shows what each message was and whether it was sent, not to whom. A
+reporter who blocks the bot gets no more messages (the send fails and isn't retried).
+
 ## Phone numbers are masked by the API
 
 ADR 0031. Every response that returns a stored request shows each phone number with all but its
@@ -35,16 +44,16 @@ value. Storage keeps the real number. There is no reveal in the demo: its passwo
 ## Retention
 
 The demo deletes everything every night: `reset_demo.py`, run by `.github/workflows/demo-reset.yml`
-at 02:47 IST, empties every table the app writes (requests, inbound messages, corrections,
-feedback, dispatches, audit events, sessions) and seeds the demo resources and accounts again. A
-report lives at most about a day in the tables. Neon's own restore history (its plan's history
+at 02:47 IST, empties every table the app writes (requests, inbound and outbound messages,
+corrections, feedback, dispatches, audit events, sessions) and seeds the demo resources and
+accounts again. A report lives at most about a day in the tables. Neon's own restore history (its plan's history
 window) is outside the app's control and not covered here.
 
 ## What's never logged
 
 The API logs one JSON line per event on stdout (Render keeps them). It never logs a message's
-text, a phone number, a sender or a password. `request_processed` has only the request id, the
-channel, the need type, the urgency level and the message's length; tests check that a submitted
-number never reaches the logs. Two things do appear: uvicorn's access log records each request's
+text, a phone number, a sender (a chat id), the bot's token or a password. `request_processed`
+has only the request id, the channel, the need type, the urgency level and the message's length;
+tests check that a submitted number and the bot's token never reach the logs. Two things do appear: uvicorn's access log records each request's
 path and the address it received the request from, so a reference code looked up
 (`/status/{code}`, `/requests/by-code/{code}`) is in it; a code reveals only a status.

@@ -26,7 +26,7 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
   app/api/routes/          audit.py, auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py, stream.py (SSE),
-                           status.py (the public status lookup); /health is in app/api/health.py
+                           status.py (the public status lookup), telegram.py (the bot's webhook); /health is in app/api/health.py
   app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
   app/core/                config.py (get_settings, reads backend/.env; database URLs and verified TLS), database.py (get_engine,
                            get_db), rate_limit.py, security_headers.py
@@ -37,9 +37,11 @@ backend/
                            lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes), live (the SSE broker;
                            events published after commit), audit (events with actor emails and labels, one query),
                            intake (every channel's entry point, idempotent on the message), reference_codes,
-                           masking (phone numbers, applied only in the response schemas)
+                           masking (phone numbers, applied only in the response schemas), outbox (messages to reporters,
+                           sent after the commit), reporter_messages (every text a reporter reads), report_status,
+                           telegram (the Bot API transport and the update handler)
   app/utils/               geo.py (haversine), logger.py
-  alembic/versions/        migrations (0001_baseline … 0008); every schema change is a new migration
+  alembic/versions/        migrations (0001_baseline … 0009); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   scripts/                 also smoke.sh, login_waves.sh + stream_load.sh (memory gates), stop_with_stream.sh (stop in the grace), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts

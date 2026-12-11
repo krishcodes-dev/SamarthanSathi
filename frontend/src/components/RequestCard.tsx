@@ -1,3 +1,4 @@
+import ChannelBadge from './ChannelBadge';
 import { useEffect, useState } from 'react';
 import UrgencyBadge from './UrgencyBadge';
 import ConfidenceBadge from './ConfidenceBadge';
@@ -129,6 +130,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     <span className="font-mono font-semibold text-gray-800" title="Reference code">
                         {request.reference_code}
                     </span>
+                    <ChannelBadge channel={request.channel} />
                     <time
                         dateTime={request.created_at}
                         title={new Date(request.created_at).toLocaleString()}

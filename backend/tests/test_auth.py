@@ -5,7 +5,6 @@ cookie's attributes and the Origin check.
 
 import asyncio
 import threading
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -80,6 +79,9 @@ async def test_passwords_are_checked_on_the_hash_pool_two_at_a_time(monkeypatch)
     """More simultaneous logins than the pool: they all run on its 2 threads, 2 at a time, so
     argon2's memory is only ever in those threads (ADR 0027)."""
     running, peak, threads, lock = [0], [0], set(), threading.Lock()
+    # Each verify waits for a second one to be running beside it: two at once is then certain,
+    # not a matter of how fast the threads start. A pool of one would time out here.
+    pair = threading.Barrier(HASH_THREADS, timeout=30)
 
     class SlowHasher:
         def verify(self, stored: str, password: str) -> bool:
@@ -87,7 +89,7 @@ async def test_passwords_are_checked_on_the_hash_pool_two_at_a_time(monkeypatch)
                 running[0] += 1
                 peak[0] = max(peak[0], running[0])
                 threads.add(threading.current_thread().name)
-            time.sleep(0.05)
+            pair.wait()
             with lock:
                 running[0] -= 1
             return True

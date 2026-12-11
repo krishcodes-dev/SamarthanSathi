@@ -47,12 +47,31 @@ class RequestStatus(str, enum.Enum):
 
 
 class Channel(str, enum.Enum):
-    """Where a request came in (gameplan 8.1). Only web is used in Phase 8A; 8B and 8C add the
-    adapters for the other two."""
+    """Where a request came in (gameplan 8.1): the web form, the Telegram bot (8B), WhatsApp
+    (8C)."""
 
     WEB = "web"
     TELEGRAM = "telegram"
     WHATSAPP = "whatsapp"
+
+
+class MessageKind(str, enum.Enum):
+    """What an outbound message is (gameplan 8.5). The status kinds name the status they report."""
+
+    ACKNOWLEDGEMENT = "acknowledgement"  # a new request: its code and what happens next
+    IN_PROGRESS = "in_progress"
+    FULFILLED = "fulfilled"
+    CANCELLED = "cancelled"
+    DUPLICATE = "duplicate"
+    REPLY = "reply"  # an answer to a command, a refused text or anything else; no request
+
+
+class MessageState(str, enum.Enum):
+    """Where an outbound message is. Moves only through services/outbox.py."""
+
+    PENDING = "pending"  # written; not sent yet (or waiting for a retry)
+    SENT = "sent"
+    FAILED = "failed"  # refused, out of attempts, or expired
 
 
 # A reference code as stored and shown: 8 Crockford base32 characters (no I, L, O or U) as
@@ -442,4 +461,72 @@ class InboundMessage(Base):
 
     __table_args__ = (
         UniqueConstraint("channel", "external_id", name="uq_inbound_messages_channel_external_id"),
+    )
+
+
+# The sweep's partial index condition; outside the class, whose `text` column shadows text().
+PENDING_ONLY = text("state = 'pending'")
+
+
+class OutboundMessage(Base):
+    """One message to a reporter on their channel (gameplan 8.5, ADR 0032): the outbox. Written in
+    the transaction of the change that causes it, so it exists exactly when the change does; sent
+    after the commit by services/outbox.py. The unique key makes every message idempotent: writing
+    a key that exists does nothing."""
+
+    __tablename__ = "outbound_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    key: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="e.g. ack:<request>, in_progress:<request>, reply:<…>"
+    )
+    channel: Mapped[Channel] = mapped_column(
+        Enum(Channel, name="channel_enum", values_callable=enum_values, create_type=False),
+        nullable=False,
+    )
+    recipient: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="The channel's address: a Telegram chat id"
+    )
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "crisis_requests.id", ondelete="CASCADE", name="fk_outbound_messages_request_id"
+        ),
+        nullable=True,
+        index=True,
+        comment="The request it is about; null for a reply to a command",
+    )
+    kind: Mapped[MessageKind] = mapped_column(
+        Enum(MessageKind, name="message_kind_enum", values_callable=enum_values), nullable=False
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[MessageState] = mapped_column(
+        Enum(MessageState, name="message_state_enum", values_callable=enum_values),
+        nullable=False,
+        server_default=MessageState.PENDING.value,
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        comment="No sender may claim it before this: a retry's time, or a claim's lease",
+    )
+    last_error: Mapped[str | None] = mapped_column(
+        String(500), nullable=True, comment="Why it isn't sent, in plain words; never a URL"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_outbound_messages_key"),
+        CheckConstraint("attempts >= 0", name="ck_outbound_messages_attempts_non_negative"),
+        # The startup sweep reads only what is still pending.
+        Index(
+            "ix_outbound_messages_pending",
+            "created_at",
+            postgresql_where=PENDING_ONLY,
+        ),
     )

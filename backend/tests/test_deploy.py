@@ -33,6 +33,8 @@ from app.models.crisis import (
     CrisisRequest,
     DispatchLog,
     InboundMessage,
+    MessageKind,
+    OutboundMessage,
     Provider,
     Resource,
 )
@@ -342,6 +344,13 @@ async def test_the_reset_empties_a_row_in_every_table(db_session):
             UserFeedback(request_id=request.id, is_correct=True),
             DispatcherFeedback(request_id=request.id, extraction_rating=4),
             InboundMessage(channel=Channel.WEB, external_id="night-1", request_id=request.id),
+            OutboundMessage(
+                key="night-1",
+                channel=Channel.TELEGRAM,
+                recipient="1",
+                kind=MessageKind.REPLY,
+                text="night",
+            ),
             ReporterCorrection(
                 request_id=request.id,
                 corrected={},
