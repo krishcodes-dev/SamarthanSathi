@@ -125,13 +125,17 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                         </span>
                     )}
                 </div>
-                <time
-                    dateTime={request.created_at}
-                    title={new Date(request.created_at).toLocaleString()}
-                    className="text-xs text-gray-600"
-                >
-                    {timeAgo(request.created_at)}
-                </time>
+                <span className="flex items-center gap-2 text-xs text-gray-600">
+                    <span className="font-mono font-semibold text-gray-800" title="Reference code">
+                        {request.reference_code}
+                    </span>
+                    <time
+                        dateTime={request.created_at}
+                        title={new Date(request.created_at).toLocaleString()}
+                    >
+                        {timeAgo(request.created_at)}
+                    </time>
+                </span>
             </div>
 
             <h3 id={titleId} className="mt-3 text-base font-semibold text-gray-900">

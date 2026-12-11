@@ -5,6 +5,7 @@ import RequestCard from '../components/RequestCard';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
+import FindByCode from '../components/FindByCode';
 import useStore from '../store/useStore';
 import AccountMenu from '../components/AccountMenu';
 import ScreenNav from '../components/ScreenNav';
@@ -123,6 +124,10 @@ export default function Dashboard() {
             </header>
 
             <main className="mx-auto max-w-5xl px-4 py-6">
+                <div className="mb-6">
+                    <FindByCode />
+                </div>
+
                 {showDemoForm && (
                     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
                         <div
@@ -148,12 +153,8 @@ export default function Dashboard() {
                                 Stands in for a citizen's SOS message: the text goes through the
                                 same pipeline.
                             </p>
-                            <CreateRequestForm
-                                onSuccess={() => {
-                                    setShowDemoForm(false);
-                                    fetchQueue();
-                                }}
-                            />
+                            {/* Stays open once sent, to show the report's code. */}
+                            <CreateRequestForm onSuccess={() => fetchQueue()} />
                         </div>
                     </div>
                 )}

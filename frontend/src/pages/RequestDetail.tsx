@@ -109,7 +109,15 @@ export default function RequestDetail() {
 
     return (
         <>
-            <PageHeader title={title} subtitle={<>Request #{shortId(r.id)}</>} />
+            <PageHeader
+                title={title}
+                subtitle={
+                    <>
+                        Reference{' '}
+                        <span className="font-mono font-semibold">{r.reference_code}</span>
+                    </>
+                }
+            />
             <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
                 {error && (
                     <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
