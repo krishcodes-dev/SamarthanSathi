@@ -27,8 +27,11 @@ flowchart LR
 ```
 
 Both addresses are subdomains of one domain, so the login cookie stays first-party
-([ADR 0022](docs/decisions/0022-deployment-shape.md)). Write routes have per-IP rate limits
-([ADR 0023](docs/decisions/0023-in-process-rate-limits.md)).
+([ADR 0022](docs/decisions/0022-deployment-shape.md)). Every public route that does work has a
+per-IP rate limit ([ADR 0023](docs/decisions/0023-in-process-rate-limits.md)). The API sends
+security headers on every response and allows only the dashboard's origin; the dashboard runs
+under a strict Content-Security-Policy. The database connection is TLS with the certificate and
+host name verified ([ADR 0029](docs/decisions/0029-verified-tls-to-the-database.md)).
 
 ## How it works
 
@@ -58,6 +61,11 @@ Both addresses are subdomains of one domain, so the login cookie stays first-par
    only by "+ add / − remove" with a reason, never "set to", under the same row lock as dispatch;
    resources are archived, never deleted, so history stays
    ([ADR 0026](docs/decisions/0026-derived-availability-stock-deltas-archive.md)).
+9. **Live queue.** Dashboards update while you watch: a new request or another dispatcher's change
+   shows up within a second, without a reload, over Server-Sent Events. Events say only what
+   changed, never the message, and the browser refetches it through the normal routes. A hidden
+   tab closes its stream, so a forgotten tab doesn't keep the free server awake
+   ([ADR 0028](docs/decisions/0028-live-updates-in-process-sse.md)).
 
 ## How well the NLP does
 
@@ -130,9 +138,6 @@ Docker build with a smoke test, on every pull request.
   above). An ML or LLM tier is planned, behind a new held-out set.
 - **Demo data resets nightly.** Requests, dispatches and audit events are deleted at about 03:00 IST,
   and the 33 demo resources and their providers restored.
-- **No live updates.** The queue and the detail page refresh after your own actions and when you
-  come back to the tab, not while you watch: there is no polling, which would keep the free API
-  awake.
 - Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs

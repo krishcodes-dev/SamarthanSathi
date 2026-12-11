@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import ErrorBoundary from '../components/ErrorBoundary';
 import NotificationToast from '../components/NotificationToast';
 import RequestCard from '../components/RequestCard';
@@ -20,7 +20,13 @@ import {
 } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
+import useLiveEvents from '../utils/useLiveEvents';
+import throttle from '../utils/throttle';
 import { Link } from 'react-router-dom';
+
+// Live updates refetch the queue at most this often: a burst of events (a dispatch announces the
+// request and the resource; several dispatchers at work) costs one or two requests, not dozens.
+export const LIVE_QUEUE_REFETCH_MS = 2_000;
 
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
@@ -47,6 +53,25 @@ export default function Dashboard() {
         useCallback(() => {
             if (useStore.getState().backendStatus === 'online') fetchQueue();
         }, [fetchQueue]),
+    );
+
+    // Another dispatcher changed something: refetch the same way, so held cards stay. Resource
+    // events don't change the queue.
+    const liveRefetch = useMemo(
+        () =>
+            throttle(() => {
+                if (useStore.getState().backendStatus === 'online') fetchQueue();
+            }, LIVE_QUEUE_REFETCH_MS),
+        [fetchQueue],
+    );
+    useEffect(() => liveRefetch.cancel, [liveRefetch]);
+    useLiveEvents(
+        useCallback(
+            (event) => {
+                if (event.kind !== 'resource_changed') liveRefetch();
+            },
+            [liveRefetch],
+        ),
     );
 
     // Escape closes the report form.

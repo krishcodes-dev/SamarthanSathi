@@ -48,6 +48,7 @@ from app.services.lifecycle import (
     change_status,
     fulfil_if_met,
 )
+from app.services.live import EventKind, announce
 from app.services.matching import match_resources
 from app.services.pipeline import InvalidMessage, analyze_submission
 from app.utils.geo import haversine_distance
@@ -126,6 +127,8 @@ async def submit_crisis_request(
                 original_urgency=original_urgency.model_dump(exclude_none=True),
             )
         )
+    await db.flush()  # the request gets its id here
+    announce(db, EventKind.REQUEST_CREATED, crisis_request.id)
     await db.commit()
     await db.refresh(crisis_request)
 
@@ -470,6 +473,8 @@ async def dispatch_resource(
     db.add(dispatched)
     await db.flush()  # gives the event its id, which the automatic status events name as cause
     db.add_all(advance_after_dispatch(crisis_request, dispatched.id, caller.id))
+    announce(db, EventKind.REQUEST_CHANGED, request_id)
+    announce(db, EventKind.RESOURCE_CHANGED, resource_id)  # its stock went down
     await db.commit()
     await db.refresh(dispatch_log)
 
@@ -567,6 +572,7 @@ async def change_request_status(
                 ),
             )
     db.add(event)
+    announce(db, EventKind.REQUEST_CHANGED, crisis_request.id)
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.for_caller(crisis_request, caller.role)
@@ -600,6 +606,7 @@ async def correct_quantity(
     db.add(corrected)
     await db.flush()  # gives the event its id, which an automatic fulfil names as cause
     db.add_all(fulfil_if_met(crisis_request, Cause.QUANTITY_CORRECTION, corrected.id, caller.id))
+    announce(db, EventKind.REQUEST_CHANGED, request_id)
     await db.commit()
     await db.refresh(crisis_request)
     return CrisisRequestResponse.for_caller(crisis_request, caller.role)

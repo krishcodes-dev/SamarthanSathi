@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.policies import public
 from app.core.database import get_db
+from app.core.rate_limit import health_limit
 from app.services import extraction
 
 logger = logging.getLogger(__name__)
@@ -24,7 +25,7 @@ async def liveness() -> dict:
     return {"status": "alive"}
 
 
-@router.get("/health")
+@router.get("/health", dependencies=[Depends(health_limit)])
 async def health_check(db: AsyncSession = Depends(get_db)) -> dict:
     """200 with each dependency's state, or 503 naming what is down."""
     failing = []

@@ -10,6 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# The database's TLS is verified against this CA bundle (ADR 0029). python:3.11-slim ships it
+# (Debian's ca-certificates); fail the build if a new base image ever doesn't.
+RUN test -s /etc/ssl/certs/ca-certificates.crt
+
 # Dependencies first, so a code change doesn't reinstall them. Includes the pinned spaCy model wheel.
 COPY requirements.txt .
 RUN pip install -r requirements.txt

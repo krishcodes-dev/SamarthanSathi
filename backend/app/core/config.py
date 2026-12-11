@@ -5,9 +5,11 @@ Settings are built on first use through `get_settings()`, not at import time, so
 import this one (models, services, tests) don't need DATABASE_URL until they touch the database.
 """
 
+import os
+import ssl
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -87,6 +89,43 @@ class Settings(BaseSettings):
 # the connection is still TLS, as `ssl` asks.
 LIBPQ_ONLY_PARAMS = ("sslmode", "channel_binding")
 
+# sslmode values that ask for TLS. With any of them both drivers verify in full, whatever the URL
+# says: the certificate must chain to a trusted CA and name the host (verify-full). Neon's URLs say
+# `require`, which on its own checks nothing. Other modes (disable, allow, prefer) pass through:
+# the local and CI databases have no TLS.
+TLS_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
+# The system CA bundle from Debian's and Ubuntu's ca-certificates: the API image (python:3.11-slim)
+# and the GitHub runner that runs the nightly reset.
+SYSTEM_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
+# libpq 11 added channel binding (SCRAM-SHA-256-PLUS), which Neon supports.
+LIBPQ_CHANNEL_BINDING_VERSION = 110000
+
+
+def ca_bundle() -> str:
+    """The CA file both drivers verify the database against: SSL_CERT_FILE if set, else the
+    system bundle, else Python's default. Not libpq's `sslrootcert=system`: the psycopg2-binary
+    wheel's own OpenSSL looks for that in a build directory that doesn't exist in the image."""
+    candidates = (
+        os.environ.get("SSL_CERT_FILE"),
+        SYSTEM_CA_BUNDLE,
+        ssl.get_default_verify_paths().cafile,
+    )
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    raise RuntimeError("No CA bundle to verify the database's TLS: install ca-certificates")
+
+
+def asyncpg_engine_args(url: str) -> tuple[str, dict[str, Any]]:
+    """The app engine's URL and connect_args. A URL asking for TLS loses its `ssl` parameter and
+    gets a verifying SSL context instead (certificate chain and host name: verify-full)."""
+    parsed = make_url(url)
+    if parsed.query.get("ssl") not in TLS_SSLMODES:
+        return url, {}
+    context = ssl.create_default_context(cafile=ca_bundle())  # CERT_REQUIRED, check_hostname
+    query = {k: v for k, v in parsed.query.items() if k != "ssl"}
+    return parsed.set(query=query).render_as_string(hide_password=False), {"ssl": context}
+
 
 def _postgres_url(url: str) -> URL:
     parsed = make_url(url)
@@ -113,9 +152,19 @@ def to_psycopg2_url(url: str) -> str:
     query = dict(parsed.query)
     if "ssl" in query:
         query.setdefault("sslmode", query.pop("ssl"))
+    if query.get("sslmode") in TLS_SSLMODES:
+        query.update(sslmode="verify-full", sslrootcert=ca_bundle())
+        if _libpq_version() >= LIBPQ_CHANNEL_BINDING_VERSION:
+            query["channel_binding"] = "require"
     return parsed.set(drivername="postgresql+psycopg2", query=query).render_as_string(
         hide_password=False
     )
+
+
+def _libpq_version() -> int:
+    import psycopg2  # here, not at the top: only Alembic and the tests need libpq
+
+    return psycopg2.__libpq_version__
 
 
 def check_production_auth(settings: Settings) -> None:

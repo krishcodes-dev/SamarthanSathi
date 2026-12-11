@@ -98,6 +98,8 @@ class Principal:
 
     id: uuid.UUID
     role: Role
+    # When the access token expires: the live stream ends then (ADR 0028).
+    expires_at: datetime
 
 
 class InvalidToken(Exception):
@@ -117,7 +119,11 @@ def decode_access_token(token: str, secret: str) -> Principal:
             algorithms=[JWT_ALGORITHM],  # never "none", never a key confusion
             options={"require": ["sub", "role", "iat", "exp"]},
         )
-        return Principal(id=uuid.UUID(claims["sub"]), role=Role(claims["role"]))
+        return Principal(
+            id=uuid.UUID(claims["sub"]),
+            role=Role(claims["role"]),
+            expires_at=datetime.fromtimestamp(claims["exp"], UTC),
+        )
     except (jwt.InvalidTokenError, ValueError) as error:
         raise InvalidToken(str(error)) from error
 

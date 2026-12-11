@@ -19,6 +19,7 @@ from app.models.crisis import Provider, Resource, ResourceType
 from app.schemas.crisis import ResourceCreate, ResourceResponse, ResourceUpdate, StockChange
 from app.services.auth import Principal
 from app.services.lifecycle import audit_event
+from app.services.live import EventKind, announce
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
@@ -68,6 +69,9 @@ async def provider_or_422(db: AsyncSession, provider_id: uuid.UUID) -> Provider:
 
 
 async def saved(db: AsyncSession, resource: Resource) -> ResourceResponse:
+    """Commit a resource change (create, edit, stock, archive, restore); tell the live streams."""
+    await db.flush()  # a new resource gets its id here
+    announce(db, EventKind.RESOURCE_CHANGED, resource.id)
     await db.commit()
     await db.refresh(resource)  # last_updated is set by the database
     return ResourceResponse.model_validate(resource)

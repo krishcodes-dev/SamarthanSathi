@@ -42,6 +42,14 @@ jobs:
           alembic downgrade base
           alembic upgrade head
       - run: pytest --cov=app --cov-report=term-missing
+      - name: Verified TLS to the database, on the runner (the nightly reset runs here)
+        env:
+          # A throwaway self-signed server (scripts/tls_postgres.sh); require, as Neon's URL says.
+          url: postgresql://postgres:tlstest@localhost:5441/postgres?sslmode=require&channel_binding=require # pragma: allowlist secret
+        run: |
+          scripts/tls_postgres.sh 5441 "$RUNNER_TEMP/pgtls"
+          python -m scripts.check_db_tls "$url"
+          SSL_CERT_FILE="$RUNNER_TEMP/pgtls/server.crt" python -m scripts.check_db_tls "$url" --expect-trusted
 
   frontend:
     runs-on: ubuntu-latest
@@ -113,6 +121,9 @@ jobs:
       WAVE_GROWTH_LIMIT_MIB: 5
       # The peak after the waves: the gate above, with room to spare for real traffic.
       WAVES_PEAK_LIMIT_MIB: 420
+      # Every live stream open at once (MAX_STREAMS in app/services/live.py): the same gate.
+      MAX_STREAMS: 100
+      STREAMS_PEAK_LIMIT_MIB: 420
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
@@ -126,6 +137,19 @@ jobs:
           fi
           echo "$out" | tail -3
           echo "$out" | grep -q "JWT_SECRET must be set"
+      - name: Verified TLS to the database, in the image
+        env:
+          # A throwaway self-signed server (scripts/tls_postgres.sh); require, as Neon's URL says.
+          url: postgresql://postgres:tlstest@localhost:5441/postgres?sslmode=require&channel_binding=require # pragma: allowlist secret
+        run: |
+          # The image's own Python, OpenSSL, CA store and drivers; the check script is mounted in
+          # (scripts/ isn't part of the image).
+          backend/scripts/tls_postgres.sh 5441 "$RUNNER_TEMP/pgtls"
+          run="docker run --rm --network host -v $PWD/backend/scripts:/app/scripts:ro"
+          $run "$IMAGE" python -m scripts.check_db_tls "$url"
+          $run -v "$RUNNER_TEMP/pgtls:/certs:ro" -e SSL_CERT_FILE=/certs/server.crt "$IMAGE" \
+            python -m scripts.check_db_tls "$url" --expect-trusted
+          docker rm -f pgtls
       - name: Start it (migrations run at startup)
         run: |
           # Production mode, as on Render, with a throwaway signing key for this job.
@@ -158,6 +182,13 @@ jobs:
           # Flat: argon2 memory stays in the 2 hash threads, so more waves don't keep more.
           test $((last - first)) -le "$WAVE_GROWTH_LIMIT_MIB"
           test "$peak" -lt "$WAVES_PEAK_LIMIT_MIB"
+      - name: Every live stream open at once, through a heartbeat; one more gets 503
+        run: |
+          set -o pipefail
+          backend/scripts/stream_load.sh http://localhost:8000 api "$MAX_STREAMS" | tee streams.txt
+          peak=$(awk '/^peak:/ {print $2}' streams.txt)
+          echo "Streams: $(grep -E '^(streams|open)' streams.txt | tr '\n' ' '); peak $peak MiB" >> "$GITHUB_STEP_SUMMARY"
+          test "$peak" -lt "$STREAMS_PEAK_LIMIT_MIB"
       - name: Peak memory (includes the simultaneous logins)
         run: |
           peak=$(docker exec api sh -c \
