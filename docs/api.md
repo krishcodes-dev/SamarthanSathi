@@ -17,7 +17,7 @@ Accurate to the current code. Later phases update this file when the contract ch
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
   together (create, rename, edit, archive, restore), and 10 for the two feedback routes together.
-  Login: 10 per IP and 10 per email (ignoring case); refresh: 30 per IP. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  Login: 10 per IP, and 10 failed logins per email (ignoring case; the two demo accounts are exempt); refresh: 30 per IP. Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.

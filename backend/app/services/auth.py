@@ -30,6 +30,11 @@ ARGON2_PARALLELISM = 1  # lanes: one, so a hash uses one CPU of the single free 
 # docker job fires more logins than this at once and checks the memory peak.
 MAX_CONCURRENT_HASHES = 2
 
+# The seeded demo accounts (seed_resources.DEMO_ACCOUNTS). Their passwords are published on the
+# landing page, so there is nothing to guess: the per-email login limit skips them (the per-IP
+# limit still applies), and a script can't lock visitors out of the shared demo.
+DEMO_ACCOUNT_EMAILS = frozenset({"admin@samarthansathi.demo", "dispatcher@samarthansathi.demo"})
+
 # An access token lives this long: short, because it can't be revoked (it isn't looked up).
 ACCESS_TOKEN_TTL = timedelta(minutes=15)
 # A refresh token lives this long, so a dispatcher signs in about once a week (the nightly demo

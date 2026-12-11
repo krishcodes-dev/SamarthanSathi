@@ -22,6 +22,7 @@ from app.models.user import RefreshToken, User
 from app.schemas.auth import LoginRequest, TokenResponse, UserInfo
 from app.services.auth import (
     ACCESS_TOKEN_TTL,
+    DEMO_ACCOUNT_EMAILS,
     REFRESH_TOKEN_TTL,
     Principal,
     create_access_token,
@@ -107,7 +108,11 @@ async def login(
     body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
 ) -> TokenResponse:
     email = body.email.lower()
-    login_email_limit.hit(email)
+    # Failed attempts per account, checked before the verify, so the attempt after the limit
+    # can't guess right either. The published demo accounts are exempt.
+    limited = email not in DEMO_ACCOUNT_EMAILS
+    if limited:
+        login_email_limit.check(email)
     user = await db.scalar(select(User).where(func.lower(User.email) == email))
     # Always one verify, against a dummy hash for an unknown email: the timing doesn't say which
     # emails have accounts. In a thread: argon2 takes ~50 ms of CPU.
@@ -115,6 +120,8 @@ async def login(
         verify_password, user.password_hash if user else None, body.password
     )
     if user is None or not matches:
+        if limited:
+            login_email_limit.count(email)
         raise unauthorized("Wrong email or password")
     if user.disabled_at is not None:
         raise HTTPException(

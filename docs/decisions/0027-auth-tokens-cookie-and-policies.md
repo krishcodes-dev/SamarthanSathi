@@ -50,8 +50,12 @@ it.
 of `CORS_ORIGINS`. Every other route authenticates with the `Authorization` header, which a
 cross-site form can't send.
 
-**Rate limits.** Login: 10 a minute per IP and 10 a minute per email. Refresh: 30 a minute per IP.
-The same fixed-window counters as ADR 0023, with a `hit(key)` method for the per-email count.
+**Rate limits.** Login: 10 a minute per IP, and 10 *failed* logins a minute per email. Refresh: 30
+a minute per IP. The same fixed-window counters as ADR 0023. The per-email limit is checked before
+the verify (`check`) and counted only on a failure (`count`), so signing in as someone can't lock
+them out. The two published demo accounts (`DEMO_ACCOUNT_EMAILS`) skip it: their passwords are
+public, so there is nothing to guess, and a script could otherwise keep every visitor out of the
+shared demo a minute at a time. The per-IP limit still applies to them.
 
 **Policies.** Three dependencies in `api/policies.py`. `public` reads a token if one is sent and
 ignores a bad one. `require_dispatcher` accepts a dispatcher or an admin. `require_admin` accepts
@@ -77,8 +81,6 @@ on the caller: empty for a signed-out reporter, the full list for either role.
   reloads.
 - The demo passwords are public by design. The nightly reset restores the accounts and empties
   `refresh_tokens`, so every session ends then.
-- The shared demo accounts share the per-email login budget, so a script could keep them locked
-  for a minute at a time.
 
 ## Alternatives considered
 

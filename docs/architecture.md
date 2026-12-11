@@ -229,7 +229,6 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | The demo passwords are published (landing page, docs/api.md), so anyone can sign in as the demo admin and edit providers and resources. That is the point of the demo: the writes are rate-limited and the nightly reset undoes them and ends every session | accepted (gameplan 7.2) |
 | A role change or a disabled account takes effect at the user's next refresh, at most 15 minutes later: access tokens are trusted until they expire, with no database read (ADR 0027) | accepted |
 | Two tabs refreshing the same cookie at the same instant look like token reuse, which ends that session (reuse detection, ADR 0027); one tab never sends two at once | accepted |
-| The demo accounts share the per-email login limit (10 a minute), so a script could keep them locked out a minute at a time | 7.4 |
 | `GET /resources` and `GET /providers` are bounded (`limit`, at most 500), not paged; the admin screens ask for 500, so rows past that wouldn't show (the demo holds 33 plus a day's rate-limited creates) | accepted |
 | A request that was `in_progress` before migration 0004 and whose dispatches already cover its need stays `in_progress` until its next dispatch (which fulfils it) or a cancel; on the demo the nightly reset clears such rows | accepted |
 | The queue and detail page don't update live (they refresh after your own actions and when the tab becomes visible again; no polling, which would keep the free API awake) | 7 |

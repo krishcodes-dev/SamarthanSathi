@@ -38,8 +38,9 @@ ADMIN_PER_MINUTE = 20
 # A person mistypes a password a few times at most; ten a minute from one address stops a script
 # guessing, and with argon2 at ~50 ms a try it also caps the CPU one address can take.
 LOGIN_PER_MINUTE = 10
-# The same budget per account, so spreading guesses over many addresses doesn't help either. The
-# demo accounts are shared by every visitor: ten a minute is far above their real use.
+# Failed logins per account, so spreading guesses over many addresses doesn't help either. Only
+# failures count, so a script can't lock a real user out by signing in as them; the published demo
+# accounts are exempt (DEMO_ACCOUNT_EMAILS), since their passwords are public.
 LOGIN_PER_EMAIL_PER_MINUTE = 10
 # A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
 REFRESH_PER_MINUTE = 30
@@ -83,28 +84,48 @@ class RateLimit:
     async def __call__(self, request: Request) -> None:
         self.hit(client_ip(request, get_settings().TRUSTED_PROXY_HOPS))
 
-    def hit(self, key: str) -> None:
-        """Count one call for `key` (an IP, or an email for the login limit); 429 past the limit.
-        Call it on the event loop only."""
+    def _current_window(self) -> float:
+        """The clock now; a new window drops the old counts, so memory only holds the keys seen
+        in this one."""
         now = time.monotonic()
         window = int(now // self.window_seconds)
         if window != self._window:
-            # A new window: drop the old counts, so memory only holds the keys seen in this one.
             self._window = window
             self._counts.clear()
+        return now
+
+    def hit(self, key: str) -> None:
+        """Count one call for `key` (an IP, or an email for the login limit); 429 past the limit.
+        Call it on the event loop only."""
+        now = self._current_window()
         self._counts[key] = self._counts.get(key, 0) + 1
         if self._counts[key] > self.limit:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=(
-                    f"Too many requests: this demo allows {self.limit} of these per minute. "
-                    "Please wait a minute and try again."
-                ),
-                # Seconds until this window ends and the count starts again.
-                headers={
-                    "Retry-After": str(math.ceil(self.window_seconds - now % self.window_seconds))
-                },
-            )
+            raise self._too_many(now)
+
+    def check(self, key: str) -> None:
+        """429 if `key` has used up this window's budget, without counting this call. With
+        `count`, for a limit on failures only: check first, count only when the call fails."""
+        now = self._current_window()
+        if self._counts.get(key, 0) >= self.limit:
+            raise self._too_many(now)
+
+    def count(self, key: str) -> None:
+        """Count one call for `key` without refusing it; the next `check` does that."""
+        self._current_window()
+        self._counts[key] = self._counts.get(key, 0) + 1
+
+    def _too_many(self, now: float) -> HTTPException:
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Too many requests: this demo allows {self.limit} of these per minute. "
+                "Please wait a minute and try again."
+            ),
+            # Seconds until this window ends and the count starts again.
+            headers={
+                "Retry-After": str(math.ceil(self.window_seconds - now % self.window_seconds))
+            },
+        )
 
 
 preview_limit = RateLimit(PREVIEW_PER_MINUTE)
@@ -118,7 +139,8 @@ stock_limit = RateLimit(STOCK_PER_MINUTE)
 # Every provider and resource form shares one budget: one feature, the same people.
 admin_limit = RateLimit(ADMIN_PER_MINUTE)
 login_limit = RateLimit(LOGIN_PER_MINUTE)
-login_email_limit = RateLimit(LOGIN_PER_EMAIL_PER_MINUTE)  # keyed by lower(email), not by IP
+# Keyed by lower(email), not by IP; failures only (check, then count on a failure).
+login_email_limit = RateLimit(LOGIN_PER_EMAIL_PER_MINUTE)
 refresh_limit = RateLimit(REFRESH_PER_MINUTE)
 
 ALL_LIMITS = (

@@ -15,12 +15,14 @@ from sqlalchemy import select
 
 from app.api.routes import auth as auth_routes
 from app.core import rate_limit
+from app.core.config import get_settings
 from app.core.rate_limit import LOGIN_PER_EMAIL_PER_MINUTE, LOGIN_PER_MINUTE
 from app.models.user import RefreshToken, Role, User
 from app.services import auth as auth_service
 from app.services.auth import (
     ACCESS_TOKEN_TTL,
     ARGON2_MEMORY_KIB,
+    DEMO_ACCOUNT_EMAILS,
     MAX_CONCURRENT_HASHES,
     REFRESH_TOKEN_TTL,
     create_access_token,
@@ -28,6 +30,7 @@ from app.services.auth import (
     hash_password,
     verify_password,
 )
+from seed_resources import DEMO_ACCOUNTS
 from tests.conftest import TEST_JWT_SECRET
 
 API = "/api/v1"
@@ -172,6 +175,59 @@ async def test_login_is_rate_limited_per_email(anon_client, db_session, frozen_c
     for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
         await login(anon_client, password=WRONG)
     assert (await login(anon_client)).status_code == 429
+
+
+async def test_only_failed_logins_count_against_an_email(anon_client, db_session, frozen_clock):
+    await make_user(db_session)
+    for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
+        assert (await login(anon_client)).status_code == 200
+
+
+def from_ip(ip: str) -> dict[str, str]:
+    """Headers for a request through one trusted proxy from `ip` (see `client_ip`)."""
+    return {"X-Forwarded-For": ip}
+
+
+async def test_a_demo_account_is_not_locked_out_by_failed_logins(
+    anon_client, db_session, frozen_clock, monkeypatch
+):
+    """Its password is public, so there's nothing to guess: many failures from many addresses
+    don't stop a visitor signing in."""
+    monkeypatch.setattr(get_settings(), "TRUSTED_PROXY_HOPS", 1)
+    email = "dispatcher@samarthansathi.demo"
+    await make_user(db_session, email=email)
+    for i in range(LOGIN_PER_EMAIL_PER_MINUTE * 3):
+        body = {"email": email, "password": WRONG}
+        response = await anon_client.post(
+            f"{API}/auth/login", json=body, headers=from_ip(f"198.51.100.{i}")
+        )
+        assert response.status_code == 401
+    response = await anon_client.post(
+        f"{API}/auth/login",
+        json={"email": email, "password": PASSWORD},
+        headers=from_ip("203.0.113.9"),
+    )
+    assert response.status_code == 200
+
+
+async def test_a_non_demo_email_is_still_limited_on_failures_from_many_ips(
+    anon_client, db_session, frozen_clock, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "TRUSTED_PROXY_HOPS", 1)
+    await make_user(db_session)
+    for i in range(LOGIN_PER_EMAIL_PER_MINUTE):
+        body = {"email": "ana@example.org", "password": WRONG}
+        await anon_client.post(f"{API}/auth/login", json=body, headers=from_ip(f"198.51.100.{i}"))
+    response = await anon_client.post(
+        f"{API}/auth/login",
+        json={"email": "ana@example.org", "password": PASSWORD},
+        headers=from_ip("203.0.113.9"),
+    )
+    assert response.status_code == 429
+
+
+def test_the_exempt_emails_are_the_seeded_demo_accounts():
+    assert DEMO_ACCOUNT_EMAILS == {a["email"] for a in DEMO_ACCOUNTS}
 
 
 async def test_login_is_rate_limited_per_ip(anon_client, frozen_clock):
