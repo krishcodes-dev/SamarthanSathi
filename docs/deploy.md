@@ -115,6 +115,42 @@ To rotate the secret later, set a new value the same way. Every signed-in user t
 in again within 15 minutes (their access tokens stop verifying; their refresh cookies still work,
 so the dashboard usually recovers by itself).
 
+### Phase 8B: turn on the Telegram bot
+
+The bot is @samarthansathi_bot (https://t.me/samarthansathi_bot). Until both values below are
+set, the webhook answers 404 and nothing is sent; the rest of the API works the same.
+`render.yaml` already sets `PUBLIC_API_URL` (`https://api.samarthansathi.krishcodes.dev`) and
+lists `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` with `sync: false`.
+
+**The bot token is a password.** Anyone with it can read and send as the bot. Paste it only into
+Render, never into a file, a commit, a chat or a screenshot. If it leaks, @BotFather →
+`/revoke` gives a new one.
+
+1. Generate the webhook secret on your Mac (Telegram accepts letters, digits, `_` and `-`; the
+   API wants 32 or more):
+   `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+2. Render → the service → **Environment** → **Add Environment Variable**:
+   - `TELEGRAM_WEBHOOK_SECRET`: the line from step 1;
+   - `TELEGRAM_BOT_TOKEN`: the token @BotFather gave you (`/mybots` → the bot → **API Token**).
+   Then **Save, rebuild and deploy** and wait until the service is **Live**. Set both in one save:
+   production refuses to start with only one, and Render keeps the old version running if so.
+3. Render → **Logs**: within a few seconds of the start, a line with
+   `Telegram webhook registered at https://api.samarthansathi.krishcodes.dev/api/v1/channels/telegram/webhook`.
+   A failure says `Telegram webhook not registered:` and Telegram's reason; the token is never in
+   the logs.
+4. On your phone, open https://t.me/samarthansathi_bot:
+   - `/start`: the help, ending with the demo notice and "call 112";
+   - a made-up report, e.g. "Need 3 ambulances at Bandra Station": a reply with a code like
+     `K7M2-9QXA` (the first after a sleep can take about a minute);
+   - `/status`: the report and "Received, waiting for a dispatcher.";
+   - sign in to the dashboard as the demo dispatcher, find the card (it has a **Telegram**
+     badge) and dispatch to it: the bot sends "Report K7M2-9QXA: Help is on the way.";
+   - the request page's "Messages to the reporter" lists both as **Sent**.
+
+To rotate the secret, set a new value and deploy: the startup registers the new one. Removing
+both values and deploying turns the bot off (the webhook stays registered at Telegram and gets
+404s; @BotFather or `deleteWebhook` clears it).
+
 ## 4. Namecheap: how to add a CNAME record
 
 The two addresses are subdomains of krishcodes.dev, whose DNS is at Namecheap (BasicDNS). Each

@@ -59,6 +59,7 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/requests/{request_id}` | dispatcher | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | The request page's data |
 | GET | `/api/v1/requests/{request_id}/dispatches` | dispatcher | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
 | GET | `/api/v1/requests/{request_id}/events` | dispatcher | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id, each with `actor_email`. For the detail page's timeline |
+| GET | `/api/v1/requests/{request_id}/messages` | dispatcher | `api/routes/requests.py → get_request_messages` | path UUID | `OutboundMessageItem[]` | 200, 404, 422 | The messages sent (or waiting) to the request's reporter on their channel, newest first. Never the recipient or the text: the kind says what it was. Empty for a web request. See "Telegram and the outbox" |
 | GET | `/api/v1/requests/{request_id}/matches` | dispatcher | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
 | POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | dispatcher | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
 | POST | `/api/v1/requests/{request_id}/status` | dispatcher | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
@@ -76,6 +77,7 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | POST | `/api/v1/resources/{resource_id}/stock` | admin | `api/routes/resources.py → change_stock` | path UUID; `StockChange` | `ResourceResponse` | 200, 404, 409, 422, 429 | A signed change with a reason, never an absolute value (ADR 0026). Locks the resource `FOR UPDATE`, as dispatch does. 409 when the result would be below 0. Audit `stock_changed` |
 | POST | `/api/v1/resources/{resource_id}/archive` | admin | `api/routes/resources.py → archive_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | Never matched or dispatched until restored. 409 if already archived. Locks the resource. Audit `resource_archived`. No delete route |
 | POST | `/api/v1/resources/{resource_id}/restore` | admin | `api/routes/resources.py → restore_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | 409 if not archived. Audit `resource_restored` |
+| POST | `/api/v1/channels/telegram/webhook` | public (secret header; per-chat limit) | `api/routes/telegram.py → telegram_webhook` | a Telegram `Update` | `{ok: true}` | 200, 401, 404 | Telegram's webhook (ADR 0033). 404 when the bot isn't configured. 401, storing nothing, unless `X-Telegram-Bot-Api-Secret-Token` matches `TELEGRAM_WEBHOOK_SECRET` (constant time). 200 for every update it handles or ignores, including a body that isn't an update, so Telegram doesn't redeliver it. Not limited per IP (every update comes from Telegram); 10 a minute per chat instead |
 | POST | `/api/v1/feedback/user` | public | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
 | POST | `/api/v1/feedback/dispatcher` | dispatcher | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
@@ -149,6 +151,35 @@ base of the two response schemas. A phone number is whatever `phonenumbers` find
 a long number that isn't a phone is masked too. The database, the pipeline, the logs (which never
 held the text) and the eval keep the real number.
 
+## Telegram and the outbox
+
+**What a reporter is told** lives in one module, `services/reporter_messages.py`: the status
+sentences (also returned by `GET /status/{code}` as `sentence` and `merged_note`), the
+acknowledgement, the help and the replies. Plain text, never a dispatcher's reason or note, never
+the message's text. The acknowledgement and the first reply a chat gets end with "This is a demo,
+not an emergency service. In an emergency, call 112."
+
+**The webhook** (ADR 0033). A private chat's text goes to intake with external id
+`<chat>:<message>` and the chat id as sender, and gets an acknowledgement with the code. A
+redelivery sends nothing. `/start`, `/help`; `/status` lists the chat's newest 5 reports;
+`/status CODE` gives one (only the code and where it stands); a suffix `@samarthansathi_bot` is
+accepted; an unknown command gets the help. A refused text gets one reply. A photo, sticker or
+anything without text gets "send it as text". Edited messages, groups and channels are ignored.
+Over 10 messages a minute from one chat, nothing is stored and one "too many" reply goes out per
+window.
+
+**Status messages** (ADR 0032). A Telegram request's reporter gets one message per status change
+to `in_progress` ("Help is on the way."), `fulfilled`, `cancelled` or `duplicate`, whatever made
+the change (dispatch, a manual change, a quantity correction). Not for `new` or `closed`, and
+never for a web request.
+
+**The outbox.** Every message is a row of `outbound_messages`, written in the change's
+transaction and sent after the commit; unique keys (`ack:<request>`,
+`status:<request>:<status>`, `reply:telegram:<chat>:<message>`) make each one exist once.
+Timeouts and 5xx retry (10 s, 1 min, 5 min, 30 min; failed after 5 attempts), a 429 waits
+`retry_after`, a 403 or another 400 fails at once. Pending rows older than 24 hours fail at
+startup.
+
 ## Auth
 
 ADR 0027. Sign in with `POST /auth/login`. The body's `access_token` (a JWT, HS256, 15 minutes,
@@ -211,6 +242,19 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 - At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
   right now: refresh the page in a minute"}`.
 - Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 8B
+
+| Route | Before | After |
+|---|---|---|
+| `CrisisRequestResponse`, `CrisisRequestQueueItem` | — | adds `channel` |
+| `GET /status/{code}` | `code`, `status`, `status_changed_at`, `merged` | adds `sentence` and `merged_note`; the dashboard no longer keeps its own copy |
+| — | — | new: `GET /requests/{id}/messages` (dispatcher) |
+| — | — | new: `POST /channels/telegram/webhook` (public, secret header, 10 a minute per chat); 404 until the bot is configured |
+| dispatch, status, quantity | — | a Telegram request's status change also writes an outbound message (no response change) |
+| live events | — | `request_changed` also when a message to that request's reporter is sent or fails |
+| settings | — | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (both or neither), `TELEGRAM_API_BASE`, `PUBLIC_API_URL` |
+| schema | — | migration 0009: table `outbound_messages` (enums `message_kind_enum`, `message_state_enum`); the nightly reset empties it |
 
 ### Contract changes in Phase 8A
 
@@ -370,7 +414,17 @@ Every route that returns `CrisisRequestResponse` includes it.
 too.
 
 **`StatusLookupResponse`**: `code` (as stored, `XXXX-XXXX`), `status` (never `duplicate`),
-`status_changed_at`, `merged` (true for a duplicate: `status` is its original's).
+`status_changed_at`, `merged` (true for a duplicate: `status` is its original's), `sentence` (the
+status in one plain sentence, the same words the bot sends), `merged_note` (a sentence for a
+merged report, else null).
+
+**`OutboundMessageItem`**: `id`, `kind` (`acknowledgement`, `in_progress`, `fulfilled`,
+`cancelled`, `duplicate`, `reply`), `channel`, `state` (`pending`, `sent`, `failed`),
+`created_at`, `sent_at`, `attempts`, `last_error` (a plain reason, e.g. "The reporter has blocked
+the bot."). No recipient, no text.
+
+`CrisisRequestResponse` and `CrisisRequestQueueItem` carry `channel` (`web`, `telegram`,
+`whatsapp`): where the request came in.
 
 **`RequestMatchesResponse`**: the quantities and `matches` (`ResourceMatchResponse[]`).
 
@@ -445,7 +499,8 @@ defaults to the matches response's `remaining_quantity`; queue cards show the st
 `fulfilled` keeps its card until the dispatcher feedback is done, then refreshes the queue. The
 report form sends a `client_message_id` per message it sends (a retry reuses it; a changed text
 or changed corrections get a new one) and shows the stored request's `reference_code`; the public
-`/status` page calls `GET /status/{code}`, and the dashboard's "Find by code" box calls
+`/status` page calls `GET /status/{code}` and shows its `sentence`, the request page lists
+`GET /requests/{id}/messages` under "Messages to the reporter", and the dashboard's "Find by code" box calls
 `GET /requests/by-code/{code}`.
 
 Request and response types come from the OpenAPI schema: `npm run gen:api` (or `make gen-api`)
