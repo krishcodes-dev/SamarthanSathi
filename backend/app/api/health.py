@@ -9,12 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.policies import public
 from app.core.database import get_db
 from app.services import extraction
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(public)])
 
 
 @router.get("/health/live", include_in_schema=False)

@@ -7,11 +7,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.policies import require_admin, require_dispatcher
 from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.database import get_db
 from app.core.rate_limit import admin_limit
 from app.models.crisis import Provider
 from app.schemas.crisis import ProviderResponse, ProviderWrite
+from app.services.auth import Principal
 from app.services.lifecycle import audit_event
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
@@ -36,6 +38,7 @@ async def save_or_409(db: AsyncSession, name: str) -> None:
 @router.get("", response_model=list[ProviderResponse], summary="List providers")
 async def list_providers(
     db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
     limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
 ) -> list[Provider]:
     query = select(Provider).order_by(func.lower(Provider.name), Provider.id).limit(limit)
@@ -49,10 +52,18 @@ async def list_providers(
     summary="Create a provider",
     dependencies=[Depends(admin_limit)],
 )
-async def create_provider(body: ProviderWrite, db: AsyncSession = Depends(get_db)) -> Provider:
+async def create_provider(
+    body: ProviderWrite,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
+) -> Provider:
     provider = Provider(id=uuid.uuid4(), name=body.name)
     db.add(provider)
-    db.add(audit_event("provider_created", provider.id, {}, {"name": body.name}, "provider"))
+    db.add(
+        audit_event(
+            "provider_created", provider.id, {}, {"name": body.name}, "provider", actor=caller.id
+        )
+    )
     await save_or_409(db, body.name)
     await db.refresh(provider)
     return provider
@@ -65,7 +76,10 @@ async def create_provider(body: ProviderWrite, db: AsyncSession = Depends(get_db
     dependencies=[Depends(admin_limit)],
 )
 async def rename_provider(
-    provider_id: uuid.UUID, body: ProviderWrite, db: AsyncSession = Depends(get_db)
+    provider_id: uuid.UUID,
+    body: ProviderWrite,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_admin),
 ) -> Provider:
     # Locked, so the audit's "before" is the name this rename replaced. NO KEY UPDATE: resources
     # being created or moved to this provider (foreign-key checks) don't wait for it.
@@ -83,7 +97,12 @@ async def rename_provider(
     provider.name = body.name
     db.add(
         audit_event(
-            "provider_renamed", provider_id, {"name": before}, {"name": body.name}, "provider"
+            "provider_renamed",
+            provider_id,
+            {"name": before},
+            {"name": body.name},
+            "provider",
+            actor=caller.id,
         )
     )
     await save_or_409(db, body.name)

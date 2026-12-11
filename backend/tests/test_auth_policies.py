@@ -1,0 +1,143 @@
+"""
+Every route declares who may call it (gameplan 7.1, ADR 0027). The walk over app.routes fails on a
+route with no policy, so a new route can't ship open by accident; the tables below are the contract
+docs/api.md describes. Only FastAPI's own pages (/docs, /redoc, /openapi.json) are left out: they
+are Starlette routes, public by design.
+"""
+
+import re
+import uuid
+
+import pytest
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
+
+from app.api.policies import POLICIES, public, require_admin, require_dispatcher
+from app.main import app
+from app.models.user import Role
+from tests.conftest import auth_header
+from tests.factories import create_request
+
+API = "/api/v1"
+# Each route as served: its full path, with the dependencies of the routers it sits in. (FastAPI
+# keeps included routers nested, so app.routes alone lists only the top level.)
+ROUTES = [r for r in iter_route_contexts(app.routes) if isinstance(r.original_route, APIRoute)]
+
+PUBLIC = {
+    "GET /",
+    "GET /health",
+    "GET /health/live",
+    f"POST {API}/requests/preview",
+    f"POST {API}/requests/submit",
+    f"POST {API}/feedback/user",
+    f"POST {API}/auth/login",
+    f"POST {API}/auth/refresh",
+    f"POST {API}/auth/logout",
+}
+ADMIN = {
+    f"POST {API}/providers",
+    f"PATCH {API}/providers/{{provider_id}}",
+    f"POST {API}/resources",
+    f"PATCH {API}/resources/{{resource_id}}",
+    f"POST {API}/resources/{{resource_id}}/stock",
+    f"POST {API}/resources/{{resource_id}}/archive",
+    f"POST {API}/resources/{{resource_id}}/restore",
+}
+
+
+def policies(dependant: Dependant) -> list:
+    """Every policy anywhere in a route's dependency tree."""
+    found = []
+    for dependency in dependant.dependencies:
+        if dependency.call in POLICIES:
+            found.append(dependency.call)
+        found += policies(dependency)
+    return found
+
+
+def name(route: RouteContext) -> str:
+    (method,) = route.methods  # one method per route here
+    return f"{method} {route.path}"
+
+
+def by_policy(policy) -> set[str]:
+    return {name(r) for r in ROUTES if policy in policies(r.dependant)}
+
+
+def test_every_route_declares_exactly_one_policy():
+    counts = {name(r): len(set(policies(r.dependant))) for r in ROUTES}
+    assert {route: n for route, n in counts.items() if n != 1} == {}
+
+
+def test_the_public_and_admin_routes_are_exactly_these():
+    assert by_policy(public) == PUBLIC
+    assert by_policy(require_admin) == ADMIN
+    # Everything else is the dispatcher's: the queue, a request and its actions, the reads.
+    assert by_policy(require_dispatcher) == {name(r) for r in ROUTES} - PUBLIC - ADMIN
+
+
+def concrete(route: RouteContext) -> str:
+    return re.sub(r"\{[^}]+\}", str(uuid.uuid4()), route.path)
+
+
+SIGNED_IN = [r for r in ROUTES if name(r) not in PUBLIC]
+
+
+@pytest.mark.parametrize("route", SIGNED_IN, ids=name)
+async def test_no_token_is_401(anon_client, route):
+    (method,) = route.methods
+    response = await anon_client.request(method, concrete(route))
+    assert response.status_code == 401, response.json()
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("route", [r for r in ROUTES if name(r) in ADMIN], ids=name)
+async def test_a_dispatcher_on_an_admin_route_is_403(anon_client, route):
+    (method,) = route.methods
+    response = await anon_client.request(
+        method, concrete(route), headers=auth_header(Role.DISPATCHER)
+    )
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This needs the admin role"}
+
+
+@pytest.mark.parametrize("role", list(Role))
+@pytest.mark.parametrize("route", SIGNED_IN, ids=name)
+async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role):
+    """The request reaches the route (and fails there on the made-up ids). /auth/me's own 401,
+    for a user the database doesn't have, is the route's answer, not the policy's."""
+    if name(route) in ADMIN and role is not Role.ADMIN:
+        pytest.skip("covered by the 403 test")
+    (method,) = route.methods
+    response = await anon_client.request(method, concrete(route), headers=auth_header(role))
+    if name(route) == f"GET {API}/auth/me":
+        assert response.json() == {"detail": "This account no longer exists or is disabled"}
+    else:
+        assert response.status_code not in (401, 403)
+
+
+# ----- allowed_actions depends on the caller -----
+
+
+async def test_a_public_submit_offers_no_actions(anon_client, client):
+    text = {"raw_text": "Medical emergency at Bandra Station, need ambulance immediately."}
+    reporter = await anon_client.post(f"{API}/requests/submit", json=text)
+    assert reporter.status_code == 201 and reporter.json()["allowed_actions"] == []
+    # The same submit from a signed-in dispatcher (the dashboard's New report) lists theirs.
+    dispatcher = await client.post(f"{API}/requests/submit", json=text)
+    assert dispatcher.json()["allowed_actions"] == ["correct_quantity", "cancel", "duplicate"]
+
+
+@pytest.mark.parametrize("role", list(Role))
+async def test_both_roles_get_the_request_actions(anon_client, db_session, role):
+    request_id = (await create_request(db_session)).id
+    shown = await anon_client.get(f"{API}/requests/{request_id}", headers=auth_header(role))
+    assert shown.json()["allowed_actions"] == ["correct_quantity", "cancel", "duplicate"]
+
+
+async def test_a_bad_token_on_a_public_route_is_ignored(anon_client):
+    text = {"raw_text": "Medical emergency at Bandra Station, need ambulance immediately."}
+    response = await anon_client.post(
+        f"{API}/requests/submit", json=text, headers={"Authorization": "Bearer expired-or-junk"}
+    )
+    assert response.status_code == 201 and response.json()["allowed_actions"] == []

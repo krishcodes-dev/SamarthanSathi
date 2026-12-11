@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -16,6 +16,7 @@ import {
     queueItem,
     REQUEST_ID,
     RESOURCE_ID,
+    signInAs,
 } from '../test/data';
 import Dashboard from './Dashboard';
 
@@ -349,10 +350,16 @@ test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
     },
 );
 
-test('the header has an Admin entry', async () => {
+test('the header has an Admin entry for an admin only', async () => {
     fakeApi(() => ({ status: 200, data: [] }));
+    signInAs('admin');
     renderDashboard();
     expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin');
+    cleanup();
+    signInAs('dispatcher');
+    renderDashboard();
+    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sign out/ })).toBeInTheDocument();
 });
 
 test('coming back to the tab refetches the queue but keeps a card whose feedback form is open', async () => {

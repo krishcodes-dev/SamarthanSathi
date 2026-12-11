@@ -1,12 +1,14 @@
 """
 Reset the public demo database (gameplan 5.3): migrate, empty every table the app writes, and seed
-the 33 demo resources again. Run nightly by .github/workflows/demo-reset.yml.
+the 33 demo resources and the two demo accounts again. Run nightly by
+.github/workflows/demo-reset.yml.
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
-It deletes every request, dispatch, audit event, feedback row, correction, resource and provider
-in the database DATABASE_URL names, so it refuses to start unless DEMO_RESET_CONFIRM=yes, and it
-logs the host and database it is about to reset (never the password) before touching anything.
+It deletes every request, dispatch, audit event, feedback row, correction, resource, provider,
+user and refresh token in the database DATABASE_URL names, so it refuses to start unless
+DEMO_RESET_CONFIRM=yes, and it logs the host and database it is about to reset (never the
+password) before touching anything.
 """
 
 import asyncio
@@ -23,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
-from seed_resources import RESOURCES, seed_statements
+from seed_resources import DEMO_ACCOUNTS, RESOURCES, seed_statements
 
 logger = logging.getLogger("reset_demo")
 # Its own level: alembic.ini sets the root logger to WARN during the migration step.
@@ -32,8 +34,11 @@ logger.setLevel(logging.INFO)
 CONFIRM_VAR = "DEMO_RESET_CONFIRM"
 BACKEND_DIR = Path(__file__).resolve().parent
 # Every table the app writes. Resources are emptied too, so the demo ends with exactly the seeded
-# 33 at their seeded stock. alembic_version is kept.
+# 33 at their seeded stock; users too, so only the demo accounts remain, and emptying
+# refresh_tokens ends every session. alembic_version is kept.
 TABLES = (
+    "refresh_tokens",
+    "users",
     "audit_events",
     "dispatch_logs",
     "feedback_user",
@@ -81,9 +86,10 @@ def main() -> int:
     command.upgrade(config, "head")
     asyncio.run(reset_database())
     logger.info(
-        "Done: requests, dispatches, audit events, feedback and corrections deleted; "
-        "%d resources seeded",
+        "Done: requests, dispatches, audit events, feedback, corrections and sessions deleted; "
+        "%d resources and %d demo accounts seeded",
         len(RESOURCES),
+        len(DEMO_ACCOUNTS),
     )
     return 0
 

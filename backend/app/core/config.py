@@ -13,6 +13,12 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
+# HS256 wants a key at least as long as its 256-bit hash (RFC 7518 §3.2): 32 bytes.
+MIN_JWT_SECRET_BYTES = 32
+# Signs tokens outside production, so local runs and the docker job need no setup. Published here,
+# so production refuses it (and anything shorter than MIN_JWT_SECRET_BYTES).
+DEV_JWT_SECRET = "dev-only-jwt-secret-never-used-in-production"  # pragma: allowlist secret
+
 # backend/.env, resolved from this file so it doesn't depend on the working directory.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
@@ -52,6 +58,19 @@ class Settings(BaseSettings):
     # socket peer (local runs, tests). 3 on Render, measured: [client-sent…, client, Cloudflare
     # edge, Render load balancer]; anything left of the client can be forged (ADR 0023).
     TRUSTED_PROXY_HOPS: int = 0
+
+    # Signs the access tokens (ADR 0027). Required in production: without it the app doesn't start,
+    # so Render keeps serving the previous version. Elsewhere DEV_JWT_SECRET stands in.
+    JWT_SECRET: str | None = None
+
+    # The refresh cookie's Secure flag. Chrome, Firefox and Playwright accept a Secure cookie from
+    # http://localhost; if a local browser drops it (Safari), set false in backend/.env. Production
+    # refuses false.
+    REFRESH_COOKIE_SECURE: bool = True
+
+    @property
+    def jwt_secret(self) -> str:
+        return self.JWT_SECRET or DEV_JWT_SECRET
 
     @field_validator("DATABASE_URL")
     @classmethod
@@ -99,7 +118,25 @@ def to_psycopg2_url(url: str) -> str:
     )
 
 
+def check_production_auth(settings: Settings) -> None:
+    """Refuse to run production without a real signing key or with an insecure cookie. A plain
+    RuntimeError, not a pydantic one: pydantic's message would echo the settings' values (the
+    database URL, a too-short secret) into the log."""
+    if settings.ENV != "production":
+        return
+    secret = settings.JWT_SECRET
+    if not secret or len(secret.encode()) < MIN_JWT_SECRET_BYTES:
+        raise RuntimeError(
+            f"JWT_SECRET must be set to at least {MIN_JWT_SECRET_BYTES} bytes in production "
+            "(docs/deploy.md)"
+        )
+    if secret == DEV_JWT_SECRET or not settings.REFRESH_COOKIE_SECURE:
+        raise RuntimeError("Production needs its own JWT_SECRET and a Secure refresh cookie")
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Build settings once and reuse them. Tests can call `get_settings.cache_clear()`."""
-    return Settings()
+    settings = Settings()
+    check_production_auth(settings)
+    return settings

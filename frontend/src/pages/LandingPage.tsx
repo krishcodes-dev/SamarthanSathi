@@ -1,6 +1,9 @@
-import { Link } from 'react-router-dom';
-import { ArrowRight, Lock, MapPin, ShieldCheck, Zap } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Clock, Lock, MapPin, ShieldCheck, Zap } from 'lucide-react';
+import { SESSION_NOTICE } from '../auth/demoAccounts';
+import DemoAccounts from '../components/DemoAccounts';
 import PipelineVisualizer from '../components/PipelineVisualizer';
+import useSession from '../store/useSession';
 import usePageTitle from '../utils/usePageTitle';
 
 const FEATURES = [
@@ -20,6 +23,8 @@ const FEATURES = [
 
 export default function LandingPage() {
     usePageTitle('Crisis request triage for Mumbai');
+    const navigate = useNavigate();
+    const signedIn = useSession((s) => s.user !== null);
     return (
         <div className="bg-white">
             <header className="border-b border-gray-100">
@@ -30,8 +35,8 @@ export default function LandingPage() {
                         </span>
                         SamarthanSathi
                     </span>
-                    <Link to="/dashboard" className="btn-secondary">
-                        Dashboard
+                    <Link to={signedIn ? '/dashboard' : '/login'} className="btn-secondary">
+                        {signedIn ? 'Dashboard' : 'Sign in'}
                     </Link>
                 </nav>
             </header>
@@ -55,6 +60,25 @@ export default function LandingPage() {
                         <Link to="/dashboard" className="btn-secondary px-6 text-base">
                             Open the dispatcher dashboard
                         </Link>
+                    </div>
+                </section>
+
+                <section aria-labelledby="demo-title" className="pb-16">
+                    <div className="mx-auto max-w-2xl px-4 text-center">
+                        <h2 id="demo-title" className="mb-2 text-2xl font-semibold">
+                            Try it with a demo account
+                        </h2>
+                        <p className="mb-6 text-gray-600">
+                            A dispatcher works the queue; an admin also manages providers and
+                            resources. Pick one to fill in the sign-in form.
+                        </p>
+                        <DemoAccounts
+                            onPick={(account) => navigate('/login', { state: { demo: account } })}
+                        />
+                        <p className="mt-4 flex items-start justify-center gap-2 text-sm text-gray-600">
+                            <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                            {SESSION_NOTICE}
+                        </p>
                     </div>
                 </section>
 

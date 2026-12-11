@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { AppRoutes } from './App';
 import { DEMO_NOTICE } from './components/DemoBanner';
 import { fakeApi } from './test/fakeApi';
+import { session } from './test/data';
 
 function renderAt(path: string) {
     render(
@@ -37,10 +38,15 @@ test.each([
     ['/admin/resources', 'Admin · Resources · SamarthanSathi'],
     ['/admin/providers', 'Admin · Providers · SamarthanSathi'],
     ['/requests/11111111-1111-1111-1111-111111111111', 'Request · SamarthanSathi'], // until it loads
-])('%s has its own page title', (path, title) => {
-    fakeApi(() => ({ status: 200, data: [] }));
+])('%s has its own page title', async (path, title) => {
+    // Signed in as the admin, who may open every page; everything else answers an empty list.
+    fakeApi((s) =>
+        s.url.endsWith('/auth/refresh')
+            ? { status: 200, data: session('admin') }
+            : { status: 200, data: [] },
+    );
     renderAt(path);
-    expect(document.title).toBe(title);
+    await waitFor(() => expect(document.title).toBe(title));
 });
 
 test('the report page has the labelled report form', () => {

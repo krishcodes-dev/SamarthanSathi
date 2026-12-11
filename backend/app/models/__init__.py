@@ -11,6 +11,7 @@ from app.models.crisis import (
     ResourceType,
 )
 from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
+from app.models.user import RefreshToken, Role, User
 
 __all__ = [
     "AuditEvent",
@@ -24,4 +25,7 @@ __all__ = [
     "UserFeedback",
     "ReporterCorrection",
     "DispatcherFeedback",
+    "User",
+    "Role",
+    "RefreshToken",
 ]

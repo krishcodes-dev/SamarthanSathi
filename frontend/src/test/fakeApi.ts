@@ -1,7 +1,16 @@
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { apiClient } from '../api/client';
 
-export type Sent = { method: string; url: string; params?: unknown; body: unknown };
+export type Sent = {
+    method: string;
+    url: string;
+    params?: unknown;
+    body: unknown;
+    /** The Authorization header, if any */
+    auth?: string;
+    /** Whether cookies go along (only the auth routes send them) */
+    withCredentials?: boolean;
+};
 type Reply = { status: number; data: unknown };
 
 /** Route every request through `reply` instead of the network; returns what was sent. */
@@ -19,6 +28,8 @@ export function fakeApi(
                 : `${config.baseURL ?? ''}${config.url ?? ''}`,
             params: config.params,
             body: config.data ? JSON.parse(config.data) : undefined,
+            auth: config.headers?.Authorization as string | undefined,
+            withCredentials: config.withCredentials,
         };
         sent.push(request);
         const { status, data } = await reply(request);

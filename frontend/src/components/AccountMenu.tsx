@@ -1,0 +1,26 @@
+import { useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import useSession from '../store/useSession';
+
+/** Who is signed in, and the way out. Nothing when signed out. */
+export default function AccountMenu() {
+    const { user, signOut } = useSession();
+    const navigate = useNavigate();
+    if (!user) return null;
+    return (
+        <div className="flex items-center gap-2">
+            <span className="hidden text-xs text-gray-600 sm:inline">
+                {user.email} · {user.role}
+            </span>
+            <button
+                onClick={async () => {
+                    await signOut();
+                    navigate('/login', { replace: true });
+                }}
+                className="btn-ghost px-3"
+            >
+                <LogOut size={16} aria-hidden="true" /> Sign out
+            </button>
+        </div>
+    );
+}

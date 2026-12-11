@@ -6,15 +6,17 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api import api_router
 from app.api.health import router as health_router
+from app.api.policies import public
 from app.core.config import get_settings
 from app.core.database import get_engine
+from app.services.auth import shutdown_hash_pool
 from app.services.extraction import nlp
 from app.utils.logger import configure_logging
 
@@ -43,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
     logger.info("Shutting down")
+    shutdown_hash_pool()
     await get_engine().dispose()
 
 
@@ -80,7 +83,7 @@ app.include_router(health_router, tags=["Health"])
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
-@app.get("/")
+@app.get("/", dependencies=[Depends(public)])
 async def root() -> dict[str, str]:
     """Root endpoint."""
     return {"message": f"Welcome to {settings.APP_NAME} API", "docs": "/docs", "health": "/health"}

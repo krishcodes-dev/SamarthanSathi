@@ -31,3 +31,7 @@ services:
       # the client is the 3rd entry from the right (measured, ADR 0023).
       - key: TRUSTED_PROXY_HOPS
         value: "3"
+      # Signs the access tokens (ADR 0027). Pasted in the Render dashboard before the deploy that
+      # needs it (docs/deploy.md); without it the app refuses to start in production.
+      - key: JWT_SECRET
+        sync: false

@@ -6,6 +6,8 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import useStore from '../store/useStore';
+import useSession from '../store/useSession';
+import AccountMenu from '../components/AccountMenu';
 import {
     ArrowLeft,
     Info,
@@ -23,6 +25,7 @@ import { Link } from 'react-router-dom';
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
     const online = backendStatus === 'online';
+    const isAdmin = useSession((s) => s.user?.role === 'admin');
 
     const connect = async () => {
         if (await connectBackend()) fetchQueue();
@@ -85,9 +88,11 @@ export default function Dashboard() {
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Link to="/admin" className="btn-ghost">
-                            <Settings size={16} aria-hidden="true" /> Admin
-                        </Link>
+                        {isAdmin && (
+                            <Link to="/admin" className="btn-ghost">
+                                <Settings size={16} aria-hidden="true" /> Admin
+                            </Link>
+                        )}
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
@@ -103,6 +108,7 @@ export default function Dashboard() {
                             />
                             Refresh
                         </button>
+                        <AccountMenu />
                     </div>
                 </div>
             </header>

@@ -11,6 +11,8 @@ from sqlalchemy import func, select
 from app.core.rate_limit import QUANTITY_PER_MINUTE, STATUS_PER_MINUTE
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus
+from app.models.user import Role
+from tests.conftest import TEST_USER_IDS
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
@@ -461,7 +463,9 @@ async def test_events_are_newest_first_and_bounded(client, db_session):
         "before": {"requested_quantity": 4},
         "after": {"requested_quantity": 1, "reason": "only one needed"},
     }
-    assert events[0]["actor"] is None and events[0]["occurred_at"]
+    # Every event names the signed-in dispatcher, the automatic moves included.
+    assert {e["actor"] for e in events} == {str(TEST_USER_IDS[Role.DISPATCHER])}
+    assert events[0]["occurred_at"]
 
     newest = (await client.get(f"{API}/requests/{request_id}/events", params={"limit": 2})).json()
     assert newest == events[:2]

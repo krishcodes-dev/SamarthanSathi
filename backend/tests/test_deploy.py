@@ -1,20 +1,41 @@
-"""Deployment (Phase 5A): hosted database URLs, rate limits on writes, and the nightly demo reset.
+"""Deployment (Phase 5A): hosted database URLs, rate limits on writes, the nightly demo reset, and
+the production auth settings and demo accounts (Phase 7A).
 
 Every URL here is made up: no real host, user or password.
 """
 
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from starlette.requests import Request
 
 from app.core import rate_limit
-from app.core.config import Settings, to_asyncpg_url, to_psycopg2_url
+from app.core.config import (
+    DEV_JWT_SECRET,
+    MIN_JWT_SECRET_BYTES,
+    Settings,
+    check_production_auth,
+    get_settings,
+    to_asyncpg_url,
+    to_psycopg2_url,
+)
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
+from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, Provider, Resource
-from app.models.feedback import UserFeedback
+from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
+from app.models.user import RefreshToken, Role, User
 from reset_demo import TABLES, confirmed, describe_target, reset
-from seed_resources import RESOURCES, provider_seed_id, seed_id, seed_statements
+from seed_resources import (
+    DEMO_ACCOUNTS,
+    RESOURCES,
+    provider_seed_id,
+    seed_id,
+    seed_statements,
+    user_seed_id,
+)
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
@@ -196,6 +217,58 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
 
 
+async def test_the_reset_empties_a_row_in_every_table(db_session):
+    """A live night's worth of rows, one in every table, including the ones a foreign key protects
+    (ON DELETE RESTRICT from dispatch_logs to resources, Phase 6B): one TRUNCATE takes them all."""
+    extra = await create_resource(db_session, provider_name="made up shelter")
+    request = await create_request(db_session)
+    user = User(id=uuid.uuid4(), email="night@example.org", password_hash="x", role=Role.ADMIN)
+    db_session.add(user)
+    await db_session.flush()
+    token = RefreshToken(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        family_id=uuid.uuid4(),
+        token_hash=b"0" * 32,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    db_session.add_all(
+        [
+            token,
+            DispatchLog(request_id=request.id, resource_id=extra.id, dispatched_quantity=1),
+            AuditEvent(
+                actor=str(user.id),
+                action="dispatched",
+                entity_type="request",
+                entity_id=request.id,
+                changes={},
+            ),
+            UserFeedback(request_id=request.id, is_correct=True),
+            DispatcherFeedback(request_id=request.id, extraction_rating=4),
+            ReporterCorrection(
+                request_id=request.id,
+                corrected={},
+                original_extraction={},
+                original_urgency={},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    async def counts() -> dict[str, int]:
+        rows = {}
+        for table in TABLES:
+            rows[table] = await db_session.scalar(text(f"SELECT count(*) FROM {table}"))
+        return rows
+
+    assert all(n > 0 for n in (await counts()).values()), await counts()
+
+    await reset(db_session)  # inside the test's transaction, rolled back afterwards
+
+    seeded = {"resources": 33, "providers": 33, "users": len(DEMO_ACCOUNTS)}
+    assert await counts() == {table: seeded.get(table, 0) for table in TABLES}
+
+
 async def test_the_seed_is_idempotent_with_deterministic_ids(db_session):
     async def seed() -> None:
         for statement in seed_statements():
@@ -224,3 +297,84 @@ async def test_the_seed_is_idempotent_with_deterministic_ids(db_session):
         .where(Provider.id.in_([r.provider_id for r in rows]))
     )
     assert total == 33
+
+
+# ----- auth in production (ADR 0027) -----
+
+GOOD_SECRET = "a" * MIN_JWT_SECRET_BYTES  # pragma: allowlist secret
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},
+        {"JWT_SECRET": "too-short"},  # pragma: allowlist secret (made up)
+        {"JWT_SECRET": DEV_JWT_SECRET},
+        {"JWT_SECRET": GOOD_SECRET, "REFRESH_COOKIE_SECURE": False},
+    ],
+    ids=["missing", "short", "the-published-dev-secret", "insecure-cookie"],
+)
+def test_production_refuses_to_start_without_a_real_jwt_secret(overrides):
+    settings = Settings(
+        DATABASE_URL=NEON_STYLE, ENV="production", **{"JWT_SECRET": None, **overrides}
+    )
+    with pytest.raises(RuntimeError, match="JWT_SECRET|Secure") as refused:
+        check_production_auth(settings)
+    # The message names the setting, never a value: no URL, no secret in the log.
+    assert "s3cr" not in str(refused.value) and "too-short" not in str(refused.value)
+
+
+def test_production_starts_with_a_jwt_secret():
+    settings = Settings(DATABASE_URL=NEON_STYLE, ENV="production", JWT_SECRET=GOOD_SECRET)
+    check_production_auth(settings)
+    assert settings.jwt_secret == GOOD_SECRET
+
+
+def test_get_settings_runs_the_production_check(monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("JWT_SECRET")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="JWT_SECRET must be set"):
+            get_settings()
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert get_settings().ENV == "development"
+
+
+def test_outside_production_the_dev_secret_stands_in():
+    assert Settings(DATABASE_URL=NEON_STYLE, JWT_SECRET=None).jwt_secret == DEV_JWT_SECRET
+
+
+# ----- demo accounts (gameplan 7.2) -----
+
+
+async def test_the_reset_keeps_the_demo_accounts_and_ends_every_session(db_session, anon_client):
+    await reset(db_session)
+    # Sign in as each demo account, as the landing page offers.
+    for account in DEMO_ACCOUNTS:
+        response = await anon_client.post(
+            f"{API}/auth/login",
+            json={"email": account["email"], "password": account["password"]},
+        )
+        assert response.json()["user"] == {
+            "id": str(user_seed_id(account["email"])),
+            "email": account["email"],
+            "role": account["role"].value,
+        }
+    db_session.add(User(email="someone@example.org", password_hash="x", role=Role.ADMIN))
+    await db_session.flush()
+    assert await db_session.scalar(select(func.count()).select_from(RefreshToken)) == 2
+
+    await reset(db_session)
+
+    users = (await db_session.scalars(select(User).order_by(User.email))).all()
+    assert [(u.id, u.role) for u in users] == [
+        (user_seed_id(a["email"]), a["role"]) for a in DEMO_ACCOUNTS
+    ]
+    assert await db_session.scalar(select(func.count()).select_from(RefreshToken)) == 0
+
+
+def test_the_demo_accounts_are_one_admin_and_one_dispatcher():
+    assert sorted(a["role"] for a in DEMO_ACCOUNTS) == [Role.ADMIN, Role.DISPATCHER]

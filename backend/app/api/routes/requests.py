@@ -11,6 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.policies import public, require_dispatcher
 from app.api.routes.resources import DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT
 from app.core.database import get_db
 from app.core.rate_limit import dispatch_limit, quantity_limit, status_limit, submit_limit
@@ -36,6 +37,7 @@ from app.schemas.crisis import (
     ResourceMatchResponse,
     StatusChange,
 )
+from app.services.auth import Principal
 from app.services.lifecycle import (
     DISPATCHABLE,
     Cause,
@@ -68,7 +70,9 @@ MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per 
     dependencies=[Depends(submit_limit)],
 )
 async def submit_crisis_request(
-    request_data: CrisisRequestCreate, db: AsyncSession = Depends(get_db)
+    request_data: CrisisRequestCreate,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal | None = Depends(public),
 ) -> CrisisRequestResponse:
     """
     Submit a new crisis request for processing.
@@ -133,7 +137,8 @@ async def submit_crisis_request(
         message_length=len(raw_text),
     )
 
-    return CrisisRequestResponse.model_validate(crisis_request)
+    # A reporter gets no actions; a dispatcher reporting from the dashboard gets theirs.
+    return CrisisRequestResponse.for_caller(crisis_request, caller.role if caller else None)
 
 
 async def get_request_or_404(db: AsyncSession, request_id: uuid.UUID) -> CrisisRequest:
@@ -199,6 +204,7 @@ def quantities(crisis_request: CrisisRequest) -> dict[str, int | None]:
 )
 async def get_crisis_queue(
     db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
     status_filter: RequestStatus | None = None,
     limit: int = Query(DEFAULT_QUEUE_LIMIT, ge=1, le=MAX_QUEUE_LIMIT),
 ) -> list[CrisisRequestQueueItem]:
@@ -243,14 +249,16 @@ async def get_crisis_queue(
     description="Retrieve a specific crisis request with all analysis",
 )
 async def get_crisis_request(
-    request_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    request_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_dispatcher),
 ) -> CrisisRequestResponse:
     """
     Retrieve a specific crisis request by ID.
 
     **Returns:** Complete crisis request with extraction and urgency data
     """
-    return CrisisRequestResponse.model_validate(await get_request_or_404(db, request_id))
+    return CrisisRequestResponse.for_caller(await get_request_or_404(db, request_id), caller.role)
 
 
 @router.get(
@@ -260,7 +268,9 @@ async def get_crisis_request(
     description="Every dispatch to this request, oldest first",
 )
 async def get_dispatch_history(
-    request_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    request_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
 ) -> list[DispatchLogItem]:
     await get_request_or_404(db, request_id)
     rows = await db.execute(
@@ -292,6 +302,7 @@ async def get_dispatch_history(
 async def get_request_events(
     request_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
     limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
 ) -> list[AuditEvent]:
     await get_request_or_404(db, request_id)
@@ -315,6 +326,7 @@ async def get_request_events(
 async def get_resource_matches(
     request_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
     top_n: int = Query(DEFAULT_TOP_N, ge=1, le=MAX_TOP_N),
 ) -> RequestMatchesResponse:
     """
@@ -381,6 +393,7 @@ async def dispatch_resource(
     request_id: uuid.UUID,
     resource_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_dispatcher),
     quantity: int | None = Query(None, gt=0),
     notes: str | None = None,
 ) -> DispatchResponse:
@@ -453,10 +466,10 @@ async def dispatch_resource(
         "quantity": quantity,
     }
     db.add(dispatch_log)
-    dispatched = audit_event("dispatched", request_id, before, after)
+    dispatched = audit_event("dispatched", request_id, before, after, actor=caller.id)
     db.add(dispatched)
     await db.flush()  # gives the event its id, which the automatic status events name as cause
-    db.add_all(advance_after_dispatch(crisis_request, dispatched.id))
+    db.add_all(advance_after_dispatch(crisis_request, dispatched.id, caller.id))
     await db.commit()
     await db.refresh(dispatch_log)
 
@@ -497,7 +510,10 @@ async def dispatch_resource(
     dependencies=[Depends(status_limit)],
 )
 async def change_request_status(
-    request_id: uuid.UUID, change: StatusChange, db: AsyncSession = Depends(get_db)
+    request_id: uuid.UUID,
+    change: StatusChange,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_dispatcher),
 ) -> CrisisRequestResponse:
     # Marking a duplicate reads a second request, which must not change meanwhile: lock both,
     # lower id first, so two of these on the same pair can't each hold one and wait for the
@@ -520,6 +536,7 @@ async def change_request_status(
             manual=True,
             reason=change.reason,
             duplicate_of=change.duplicate_of,
+            actor=caller.id,
         )
     except TransitionRefused as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
@@ -552,7 +569,7 @@ async def change_request_status(
     db.add(event)
     await db.commit()
     await db.refresh(crisis_request)
-    return CrisisRequestResponse.model_validate(crisis_request)
+    return CrisisRequestResponse.for_caller(crisis_request, caller.role)
 
 
 @router.post(
@@ -566,7 +583,10 @@ async def change_request_status(
     dependencies=[Depends(quantity_limit)],
 )
 async def correct_quantity(
-    request_id: uuid.UUID, body: QuantityCorrection, db: AsyncSession = Depends(get_db)
+    request_id: uuid.UUID,
+    body: QuantityCorrection,
+    db: AsyncSession = Depends(get_db),
+    caller: Principal = Depends(require_dispatcher),
 ) -> CrisisRequestResponse:
     # The same lock as a dispatch (ADR 0024): fulfilled_quantity can't move under this check.
     crisis_request = await lock_request_or_404(db, request_id)
@@ -576,10 +596,10 @@ async def correct_quantity(
     after: dict = {"requested_quantity": body.requested_quantity}
     if body.reason:
         after["reason"] = body.reason
-    corrected = audit_event("quantity_corrected", request_id, before, after)
+    corrected = audit_event("quantity_corrected", request_id, before, after, actor=caller.id)
     db.add(corrected)
     await db.flush()  # gives the event its id, which an automatic fulfil names as cause
-    db.add_all(fulfil_if_met(crisis_request, Cause.QUANTITY_CORRECTION, corrected.id))
+    db.add_all(fulfil_if_met(crisis_request, Cause.QUANTITY_CORRECTION, corrected.id, caller.id))
     await db.commit()
     await db.refresh(crisis_request)
-    return CrisisRequestResponse.model_validate(crisis_request)
+    return CrisisRequestResponse.for_caller(crisis_request, caller.role)
