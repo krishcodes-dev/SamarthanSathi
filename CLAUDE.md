@@ -25,17 +25,20 @@ dispatches with a `SELECT … FOR UPDATE` row lock. A React dashboard drives it.
 ```
 backend/
   app/main.py              FastAPI app, lifespan (spaCy and DB checks), CORS, routers
-  app/api/routes/          auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py; /health is in app/api/health.py
+  app/api/routes/          auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py, stream.py (SSE); /health is in app/api/health.py
   app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
-  app/core/                config.py (get_settings, reads backend/.env), database.py (get_engine, get_db)
+  app/core/                config.py (get_settings, reads backend/.env; database URLs and verified TLS), database.py (get_engine,
+                           get_db), rate_limit.py, security_headers.py, cors.py
   app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py, user.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
                            hybrid_extraction, intent, location, geocoding, urgency, matching, validator,
-                           lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes)
+                           lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes), live (the SSE broker;
+                           events published after commit)
   app/utils/               geo.py (haversine), logger.py
   alembic/versions/        migrations (0001_baseline … 0006); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
+  scripts/                 also smoke.sh, login_waves.sh (memory gate), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts
   reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
   Dockerfile               the production image (Render); scripts/smoke.sh tests a running API

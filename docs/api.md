@@ -9,7 +9,16 @@ Accurate to the current code. Later phases update this file when the contract ch
   **admin**: an admin only. No token, or an expired or invalid one: `401 {"detail": …}` with
   `WWW-Authenticate: Bearer`. The wrong role: `403 {"detail": "This needs the admin role"}`.
   See "Auth" below.
-- Content type: JSON. FastAPI's interactive docs are at `/docs` and `/redoc`.
+- Content type: JSON, except `GET /api/v1/stream` (`text/event-stream`, see "Live updates").
+  FastAPI's interactive docs are at `/docs` and `/redoc`.
+- Headers on every response (gameplan 7.4), errors and the 500 included:
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Strict-Transport-Security: max-age=31536000`, `X-Frame-Options: DENY`,
+  `Cross-Origin-Resource-Policy: same-site`.
+- CORS: only the origins in `CORS_ORIGINS` (production: `https://samarthansathi.krishcodes.dev`),
+  with credentials, methods `GET`, `POST`, `PATCH` and request headers `Authorization`,
+  `Content-Type`. Any other origin, a Vercel preview included, gets no CORS headers, and its
+  preflight gets `400`.
 - Errors (ADR 0014): every error the app raises is `{"detail": "<message>"}` with a string message.
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
@@ -17,7 +26,7 @@ Accurate to the current code. Later phases update this file when the contract ch
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
   together (create, rename, edit, archive, restore), and 10 for the two feedback routes together.
-  Login: 10 per IP, and 10 failed logins per email (ignoring case; the two demo accounts are exempt); refresh: 30 per IP. Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  Login: 10 per IP, and 10 failed logins per email (ignoring case; the two demo accounts are exempt); refresh: 30 per IP; logout: 10 per IP. `GET /health`: 30 per IP (it queries the database); `/health/live` and `/` are not limited (no database). Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
@@ -27,11 +36,12 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | Method | Path | Policy | Handler | Request | Response | Status codes | Notes |
 |---|---|---|---|---|---|---|---|
 | GET | `/` | public | `main.py → root` | — | `{message, docs, health}` | 200 | — |
-| GET | `/health` | public | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
+| GET | `/health` | public | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 429, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
 | GET | `/health/live` | public | `api/health.py → liveness` | — | `{status: "alive"}` | 200 | Render's health check (ADR 0022 amendment): no database call, so its probe every few seconds doesn't keep Neon awake. Not in the OpenAPI schema, not rate-limited |
 | POST | `/api/v1/auth/login` | public | `api/routes/auth.py → login` | `LoginRequest` | `TokenResponse`; sets the refresh cookie | 200, 401, 403, 422, 429 | 401 "Wrong email or password" for both a wrong password and an unknown email (one argon2 verify either way). 403 for a disabled account (only with the right password) |
 | POST | `/api/v1/auth/refresh` | public (cookie + Origin) | `api/routes/auth.py → refresh` | the refresh cookie | `TokenResponse`; sets a new refresh cookie | 200, 401, 403, 429 | Rotates the token. 401 (and clears the cookie) for no cookie, an unknown, expired or revoked token, a disabled user, or a token that was rotated more than 30 s ago (`REFRESH_REUSE_GRACE`), which also revokes its whole family. Within those 30 s a rotated token gets a new pair in the same family (two tabs sending one cookie). 403 when `Origin` isn't in `CORS_ORIGINS` |
 | POST | `/api/v1/auth/logout` | public (cookie + Origin) | `api/routes/auth.py → logout` | the refresh cookie | — | 204, 403 | Revokes the cookie's family and clears the cookie; 204 even with no cookie. 403 when `Origin` isn't in `CORS_ORIGINS` |
+| GET | `/api/v1/stream` | dispatcher | `api/routes/stream.py → stream` | — | `text/event-stream` | 200, 401, 403, 503 | Live updates; see "Live updates". 503 when `MAX_STREAMS` (100) are open |
 | GET | `/api/v1/auth/me` | dispatcher | `api/routes/auth.py → me` | — | `UserInfo` | 200, 401 | 401 also when the user no longer exists or is disabled |
 | POST | `/api/v1/requests/preview` | public | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
 | POST | `/api/v1/requests/submit` | public | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
@@ -117,6 +127,56 @@ nightly demo reset empties the refresh tokens, so every session ends then.
 
 Demo accounts (seeded, published on the landing page on purpose): `dispatcher@samarthansathi.demo`
 / `demo-dispatcher-2026` and `admin@samarthansathi.demo` / `demo-admin-2026`. <!-- pragma: allowlist secret -->
+
+## Live updates
+
+ADR 0028. `GET /api/v1/stream` with `Authorization: Bearer <access token>` (dispatcher policy).
+The token goes in the header, never the URL: the server's access log records URLs. So browsers
+read it with `fetch` and a stream reader, not `EventSource` (which can't send headers).
+
+Response: `200`, `Content-Type: text/event-stream`, `Cache-Control: no-cache`,
+`X-Accel-Buffering: no`. The body:
+
+```
+: connected
+
+data: {"kind": "request_created", "id": "6f1c…"}
+
+: heartbeat
+
+data: {"kind": "resource_changed", "id": "a2b9…"}
+```
+
+- **Events** say what changed, never what it says: `kind` and `id` only, no message text and no
+  contact details. Refetch through the ordinary routes.
+
+  | kind | sent after | id |
+  |---|---|---|
+  | `request_created` | a submit | the request |
+  | `request_changed` | a dispatch, a status change, a quantity correction | the request |
+  | `resource_changed` | a dispatch (its stock), a resource create, edit, stock change, archive or restore | the resource |
+
+- An event is sent only after its transaction commits; a write that fails sends nothing.
+- `: heartbeat` comment lines after 25 s of silence keep proxies from closing the connection.
+- **The stream ends when the access token expires** (at most 15 minutes). Refresh
+  (`POST /auth/refresh`) and reconnect; a 401 on reconnecting means the same.
+- **Reconnects:** the dashboard reconnects after a drop with backoff (1 s, doubling, at most 30 s,
+  each wait between half and all of that at random), closes the stream while its tab is hidden,
+  and refetches once when the tab is visible again. Events missed while disconnected are not
+  replayed: refetch on reconnect.
+- At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
+  right now: refresh the page in a minute"}`.
+- Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 7B
+
+| Route | Before | After |
+|---|---|---|
+| — | — | new: `GET /api/v1/stream` |
+| `GET /health` | not limited | 30 per IP per minute (429) |
+| `POST /auth/logout` | not limited | 10 per IP per minute (429) |
+| every response | — | the security headers above |
+| CORS | any method and header from an allowed origin; `Access-Control-Allow-Credentials` sent to any origin | `GET`, `POST`, `PATCH` with `Authorization`, `Content-Type`; nothing for other origins |
 
 ### Contract changes in Phase 7A
 
