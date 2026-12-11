@@ -65,5 +65,6 @@ The API logs one JSON line per event on stdout (Render keeps them). It never log
 text, a phone number, a sender (a chat id), the bot's token or a password. `request_processed`
 has only the request id, the channel, the need type, the urgency level and the message's length;
 tests check that a submitted number and the bot's token never reach the logs. Two things do appear: uvicorn's access log records each request's
-path and the address it received the request from, so a reference code looked up
+path and the address it received the request from (with Meta's verify token blanked to
+`<redacted>` in the WhatsApp verification's query), so a reference code looked up
 (`/status/{code}`, `/requests/by-code/{code}`) is in it; a code reveals only a status.

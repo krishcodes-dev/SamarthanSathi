@@ -80,7 +80,10 @@ reach Telegram's (ADR 0032).
 **Privacy.** The sender (a BSUID or a phone number) is stored only as `inbound_messages.sender` and
 `outbound_messages.recipient`, never returned by an API response and never logged; no name or
 username is kept. No token, app secret or verify token appears in a log, an error, a stored reason
-or a response.
+or a response. Meta sends the verify token in the verification URL's query, and uvicorn's access
+log records each path with its query: a filter on that logger (`RedactSecrets` in
+`utils/logger.py`) writes `hub.verify_token=<redacted>` instead. The local click-through found it;
+the unit tests run without uvicorn's access log, so one now logs as uvicorn does.
 
 ## Consequences
 

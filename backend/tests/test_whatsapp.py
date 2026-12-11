@@ -635,3 +635,22 @@ async def test_the_same_id_with_another_text_is_ignored(
     assert await count(db_session, CrisisRequest) == 1
     assert await count(db_session, OutboundMessage) == 1
     assert "arrived again with another text" in caplog.text
+
+
+def test_the_access_log_never_carries_the_verify_token(capsys):
+    """Meta's verification puts the verify token in the URL; uvicorn's access log records the URL
+    (found in the local click-through). The filter blanks it, and only it."""
+    from app.utils.logger import configure_logging
+
+    configure_logging()
+    path = (
+        f"/api/v1/channels/whatsapp/webhook?hub.mode=subscribe"
+        f"&hub.verify_token={TEST_WA_VERIFY_TOKEN}&hub.challenge=42"
+    )
+    access = logging.getLogger("uvicorn.access")
+    # As uvicorn logs it: '%s - "%s %s HTTP/%s" %d' with these arguments.
+    access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:5000", "GET", path, "1.1", 200)
+    access.info(f"GET {path}")  # an already-formatted message too
+    printed = capsys.readouterr().out
+    assert TEST_WA_VERIFY_TOKEN not in printed
+    assert printed.count("hub.verify_token=<redacted>&hub.challenge=42") == 2
