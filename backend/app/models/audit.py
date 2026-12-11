@@ -39,4 +39,7 @@ class AuditEvent(Base):
     __table_args__ = (
         # One entity's history, in order: what a request's detail page reads.
         Index("ix_audit_events_entity", "entity_type", "entity_id", "id"),
+        # The audit log filtered to one kind of subject, newest first (GET /audit?entity_type=).
+        # Unfiltered, it reads the primary key backwards.
+        Index("ix_audit_events_type_id", "entity_type", "id"),
     )

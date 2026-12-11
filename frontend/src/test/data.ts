@@ -5,6 +5,7 @@ import {
     type QueueItem,
     type RequestMatches,
     type RequestStatus,
+    type Resource,
     type ResourceMatch,
     type Role,
     type Session,
@@ -130,4 +131,23 @@ export function session(role: Role, token = `token-${role}`): Session {
 export function signInAs(role: Role) {
     setAccessToken(`token-${role}`);
     useSession.setState({ status: 'signedIn', user: USERS[role] });
+}
+
+/** A resource as GET /resources/{id} answers. */
+export function resource(overrides: Partial<Resource> = {}): Resource {
+    return {
+        id: RESOURCE_ID,
+        provider_id: 'p-1',
+        provider_name: 'Sion Hospital',
+        resource_type: 'medical',
+        quantity_available: 4,
+        location_name: 'Sion',
+        latitude: 19.0357,
+        longitude: 72.8611,
+        availability: 'available',
+        archived_at: null,
+        created_at: '2026-12-11T10:00:00Z',
+        last_updated: '2026-12-11T10:00:00Z',
+        ...overrides,
+    };
 }

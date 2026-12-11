@@ -28,4 +28,9 @@ EXPOSE 8000
 # Migrations run at startup: Render's free plan has no pre-deploy step (ADR 0022). Safe only
 # because there is exactly one instance. One uvicorn worker: the rate limits count in-process and
 # a second worker would load a second spaCy model (512 MB limit).
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1"]
+# --timeout-graceful-shutdown 5: on SIGTERM uvicorn otherwise waits for every open live stream to
+# end. In a deploy Render moves traffic to the new instance, keeps the old one for 60 s, then sends
+# SIGTERM and kills it after 30 s; by then only streams are left on the old instance, and 5 s is
+# ample for any other request to finish. The streams end, and their dashboards reconnect to the
+# new instance and refetch (ADR 0028 amendment). CI's docker job measures the stop.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1 --timeout-graceful-shutdown 5"]

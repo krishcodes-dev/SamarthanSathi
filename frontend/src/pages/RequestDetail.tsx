@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MapPin, Phone } from 'lucide-react';
 import api, { type AuditEvent, type CrisisRequest, type DispatchLogItem } from '../api/client';
 import PageHeader from '../components/PageHeader';
+import Section from '../components/Section';
+import Timeline from '../components/Timeline';
 import RelativeTime from '../components/RelativeTime';
 import RequestActions from '../components/RequestActions';
 import ReasoningPanel from '../components/ReasoningPanel';
@@ -27,18 +29,6 @@ async function fetchRequest(id: string): Promise<Loaded> {
     return { request, dispatches, events };
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-    const titleId = useId();
-    return (
-        <section className="card p-4 sm:p-5" aria-labelledby={titleId}>
-            <h2 id={titleId} className="mb-3 text-base font-semibold text-gray-900">
-                {title}
-            </h2>
-            {children}
-        </section>
-    );
-}
-
 export default function RequestDetail() {
     const { id = '' } = useParams();
     const [data, setData] = useState<Loaded | null>(null);
@@ -58,7 +48,8 @@ export default function RequestDetail() {
         [id],
     );
     useRefetchOnReturn(load);
-    // Someone else changed this request: show it.
+    // Someone else changed this request: show it. A stream opening reloads too: anything sent
+    // while no stream was open was missed.
     useLiveEvents(
         useCallback(
             (event) => {
@@ -66,6 +57,7 @@ export default function RequestDetail() {
             },
             [id, load],
         ),
+        load,
     );
 
     useEffect(() => {
@@ -198,7 +190,13 @@ export default function RequestDetail() {
                                             {d.quantity_dispatched} unit
                                             {d.quantity_dispatched === 1 ? '' : 's'}
                                         </strong>{' '}
-                                        from {d.resource_provider}
+                                        from{' '}
+                                        <Link
+                                            to={`/resources/${d.resource_id}`}
+                                            className="text-blue-700 underline"
+                                        >
+                                            {d.resource_provider}
+                                        </Link>
                                     </span>
                                     <RelativeTime
                                         iso={d.dispatched_at}
@@ -211,39 +209,7 @@ export default function RequestDetail() {
                 </Section>
 
                 <Section title="Timeline">
-                    {timeline.length === 0 ? (
-                        <p className="text-sm text-gray-600">
-                            No changes yet: reported and waiting.
-                        </p>
-                    ) : (
-                        <ol className="space-y-2">
-                            {timeline.map((entry) => (
-                                <li
-                                    key={entry.id}
-                                    className="flex flex-wrap items-baseline justify-between gap-2 border-l-2 border-gray-300 pl-3 text-sm"
-                                >
-                                    <span className="break-words">
-                                        {entry.text}
-                                        {entry.linkTo && (
-                                            <>
-                                                {' '}
-                                                <Link
-                                                    to={`/requests/${entry.linkTo}`}
-                                                    className="text-blue-700 underline"
-                                                >
-                                                    (#{shortId(entry.linkTo)})
-                                                </Link>
-                                            </>
-                                        )}
-                                    </span>
-                                    <RelativeTime
-                                        iso={entry.at}
-                                        className="text-xs text-gray-600"
-                                    />
-                                </li>
-                            ))}
-                        </ol>
-                    )}
+                    <Timeline entries={timeline} empty="No changes yet: reported and waiting." />
                 </Section>
             </main>
         </>

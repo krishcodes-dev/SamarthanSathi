@@ -14,6 +14,7 @@ export default function DemoAccounts({
             {DEMO_ACCOUNTS.map((a) => (
                 <li key={a.role} className="card p-4 text-left text-sm">
                     <p className="font-semibold text-gray-900">{a.label}</p>
+                    <p className="mt-1 text-gray-700">{a.can}</p>
                     <p className="mt-1 break-all text-gray-700">{a.email}</p>
                     <p className="text-gray-700">
                         Password: <code>{a.password}</code>

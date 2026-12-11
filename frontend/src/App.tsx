@@ -5,8 +5,10 @@ import Dashboard from './pages/Dashboard';
 import NotFound from './pages/NotFound';
 import ReportPage from './pages/ReportPage';
 import RequestDetail from './pages/RequestDetail';
-import AdminResources from './pages/admin/AdminResources';
+import Resources from './pages/Resources';
+import ResourceDetail from './pages/ResourceDetail';
 import AdminProviders from './pages/admin/AdminProviders';
+import AdminAudit from './pages/admin/AdminAudit';
 import DemoBanner from './components/DemoBanner';
 import LoginPage from './pages/LoginPage';
 import RequireAuth from './components/RequireAuth';
@@ -43,20 +45,38 @@ export function AppRoutes() {
                         </RequireAuth>
                     }
                 />
-                <Route path="/admin" element={<Navigate to="/admin/resources" replace />} />
                 <Route
-                    path="/admin/resources"
+                    path="/resources"
                     element={
-                        <RequireAuth role="admin">
-                            <AdminResources />
+                        <RequireAuth>
+                            <Resources />
                         </RequireAuth>
                     }
                 />
+                <Route
+                    path="/resources/:id"
+                    element={
+                        <RequireAuth>
+                            <ResourceDetail />
+                        </RequireAuth>
+                    }
+                />
+                {/* Links from before Phase 7C: the resources screen moved out of /admin. */}
+                <Route path="/admin" element={<Navigate to="/resources" replace />} />
+                <Route path="/admin/resources" element={<Navigate to="/resources" replace />} />
                 <Route
                     path="/admin/providers"
                     element={
                         <RequireAuth role="admin">
                             <AdminProviders />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/admin/audit"
+                    element={
+                        <RequireAuth role="admin">
+                            <AdminAudit />
                         </RequireAuth>
                     }
                 />

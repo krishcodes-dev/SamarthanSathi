@@ -17,6 +17,9 @@ export type SubmitCorrections = Schemas['SubmitCorrections'];
 export type ResourceType = Schemas['ResourceType'];
 export type DispatchLogItem = Schemas['DispatchLogItem'];
 export type AuditEvent = Schemas['AuditEventItem'];
+export type AuditLogItem = Schemas['AuditLogItem'];
+export type AuditEntityType = AuditLogItem['entity_type'];
+export type ResourceDispatch = Schemas['ResourceDispatchItem'];
 export type StatusChange = Schemas['StatusChange'];
 export type Provider = Schemas['ProviderResponse'];
 export type Resource = Schemas['ResourceResponse'];
@@ -235,6 +238,25 @@ const api = {
         return apiClient.post<Resource, Resource>(`/resources/${resourceId}/stock`, {
             change,
             reason,
+        });
+    },
+    getResource: async (resourceId: string) => {
+        return apiClient.get<Resource, Resource>(`/resources/${resourceId}`);
+    },
+    // Newest first, with the request each went to
+    getResourceDispatches: async (resourceId: string) => {
+        return apiClient.get<ResourceDispatch[], ResourceDispatch[]>(
+            `/resources/${resourceId}/dispatches`,
+        );
+    },
+    // Newest first
+    getResourceEvents: async (resourceId: string) => {
+        return apiClient.get<AuditEvent[], AuditEvent[]>(`/resources/${resourceId}/events`);
+    },
+    // Admins only. Newest first; beforeId pages back from the smallest id of the last page.
+    listAudit: async (limit: number, entityType?: AuditEntityType, beforeId?: number) => {
+        return apiClient.get<AuditLogItem[], AuditLogItem[]>('/audit', {
+            params: { limit, entity_type: entityType, before_id: beforeId },
         });
     },
     archiveResource: async (resourceId: string) => {

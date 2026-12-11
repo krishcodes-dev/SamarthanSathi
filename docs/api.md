@@ -48,7 +48,7 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/requests/queue` | dispatcher | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
 | GET | `/api/v1/requests/{request_id}` | dispatcher | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
 | GET | `/api/v1/requests/{request_id}/dispatches` | dispatcher | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
-| GET | `/api/v1/requests/{request_id}/events` | dispatcher | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id. For the detail page's timeline |
+| GET | `/api/v1/requests/{request_id}/events` | dispatcher | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id, each with `actor_email`. For the detail page's timeline |
 | GET | `/api/v1/requests/{request_id}/matches` | dispatcher | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
 | POST | `/api/v1/requests/{request_id}/dispatch/{resource_id}` | dispatcher | `api/routes/requests.py → dispatch_resource` | path UUIDs; query `quantity` (> 0, default: the remaining need, or 1 when the requested quantity is unknown), `notes` (str) | `DispatchResponse` | 201, 404, 409, 422, 429 | Locks the request, then the resource (ADR 0024). 404: unknown request or resource. 409: the request isn't NEW or IN_PROGRESS, the resource is archived (an archive that commits first wins), or it has less stock than `quantity`. `quantity` may exceed the remaining need. Adds to `fulfilled_quantity`, moves the status automatically (table below), writes audit events, logs `resource_dispatched`. `request_status` in the response is the status after this dispatch. |
 | POST | `/api/v1/requests/{request_id}/status` | dispatcher | `api/routes/requests.py → change_request_status` | path UUID; body `StatusChange` | `CrisisRequestResponse` | 200, 404, 409, 422, 429 | The manual transitions in the table below. Locks the request, and for `duplicate` also the target, both in id order (ADR 0024); writes a `status_changed` audit event |
@@ -58,6 +58,9 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | PATCH | `/api/v1/providers/{provider_id}` | admin | `api/routes/providers.py → rename_provider` | path UUID; `ProviderWrite` | `ProviderResponse` | 200, 404, 409, 422, 429 | Rename. Locks the provider. Audit `provider_renamed`. No delete route |
 | GET | `/api/v1/resources` | dispatcher | `api/routes/resources.py → list_resources` | query `resource_type` (optional), `include_archived` (default false), `limit` (1–500, default 100) | `ResourceResponse[]` | 200, 422 | By type, then location name ignoring case, then id. Archived ones only when asked. Bounded, not paged |
 | GET | `/api/v1/resources/{resource_id}` | dispatcher | `api/routes/resources.py → get_resource` | path UUID | `ResourceResponse` | 200, 404, 422 | Archived ones too |
+| GET | `/api/v1/resources/{resource_id}/dispatches` | dispatcher | `api/routes/resources.py → get_resource_dispatches` | path UUID; query `limit` (1–500, default 100) | `ResourceDispatchItem[]` | 200, 404, 422 | Every dispatch from the resource, newest first (`dispatched_at`, then id), with the request it went to as an id and a label (need and place). Archived resources too |
+| GET | `/api/v1/resources/{resource_id}/events` | dispatcher | `api/routes/resources.py → get_resource_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The resource's own audit events (`resource_created`, `resource_updated`, `stock_changed`, `resource_archived`, `resource_restored`), newest first by id, with `actor_email`. Its dispatches are the requests' events: see `/dispatches`. Archived resources too |
+| GET | `/api/v1/audit` | admin | `api/routes/audit.py → list_audit_events` | query `entity_type` (`request`, `resource` or `provider`; optional), `before_id` (int ≥ 1; optional), `limit` (1–500, default 100) | `AuditLogItem[]` | 200, 401, 403, 422 | Every audit event, newest first by id. Keyset paging: pass the smallest id of a page as `before_id` for the next, older one. One query with joins for the actor's email and the labels; the primary key serves the unfiltered log, `ix_audit_events_type_id` (entity_type, id) the filtered one. Never a request's message text or contact details |
 | POST | `/api/v1/resources` | admin | `api/routes/resources.py → create_resource` | `ResourceCreate` | `ResourceResponse` | 201, 422, 429 | 422: unknown provider, quantity below 0, coordinates outside `MUMBAI_SERVICE_REGION`, or any extra field (availability is derived). Audit `resource_created` |
 | PATCH | `/api/v1/resources/{resource_id}` | admin | `api/routes/resources.py → update_resource` | path UUID; `ResourceUpdate` | `ResourceResponse` | 200, 404, 422, 429 | Provider, location name, coordinates (both or neither, inside the region). The type is fixed and stock moves only through `/stock`: sending either is 422. Locks the resource. Audit `resource_updated` (only the fields that changed) |
 | POST | `/api/v1/resources/{resource_id}/stock` | admin | `api/routes/resources.py → change_stock` | path UUID; `StockChange` | `ResourceResponse` | 200, 404, 409, 422, 429 | A signed change with a reason, never an absolute value (ADR 0026). Locks the resource `FOR UPDATE`, as dispatch does. 409 when the result would be below 0. Audit `stock_changed` |
@@ -101,9 +104,10 @@ Phase 6C's fixups have no cause; `quantity_corrected`: before/after `requested_q
 Providers and resources have their own (`entity_type` `provider` or `resource`): `provider_created`,
 `provider_renamed`, `resource_created`, `resource_updated`, `stock_changed` (with `change` and
 `reason`), `resource_archived`, `resource_restored`. `GET /requests/{id}/events` reads a
-request's; no route reads the provider and resource events yet. `actor` is the id of the
-signed-in user whose call wrote the event (an automatic status change names the user whose
-dispatch or correction caused it).
+request's, `GET /resources/{id}/events` a resource's, and `GET /audit` (admins) all of them.
+`actor` is the id of the signed-in user whose call wrote the event (an automatic status change
+names the user whose dispatch or correction caused it); `actor_email` is that user's email, from a
+join in the same query, or null for a public caller or a user that no longer exists.
 
 ## Auth
 
@@ -167,6 +171,15 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 - At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
   right now: refresh the page in a minute"}`.
 - Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 7C
+
+| Route | Before | After |
+|---|---|---|
+| — | — | new: `GET /resources/{id}/dispatches`, `GET /resources/{id}/events` (dispatcher) |
+| — | — | new: `GET /audit` (admin) |
+| `GET /requests/{id}/events` | `AuditEventItem` without the email | adds `actor_email` |
+| schema | — | migration 0007: index `ix_audit_events_type_id` (entity_type, id) |
 
 ### Contract changes in Phase 7B
 
@@ -318,7 +331,17 @@ strings).
 trimmed, 1–500 chars). Any other field is 422.
 
 **`AuditEventItem`**: `id` (int; the write order), `occurred_at`, `actor` (the user id from the
-caller's token; null for a public caller), `action`, `changes` (`{before, after}`, as listed under "Request lifecycle").
+caller's token; null for a public caller), `actor_email` (null for a public caller or a user that
+no longer exists), `action`, `changes` (`{before, after}`, as listed under "Request lifecycle").
+
+**`AuditLogItem`**: an `AuditEventItem` plus `entity_type` (`request`, `resource` or `provider`),
+`entity_id`, `entity_label` and `resource_label`. `entity_label` names the subject: a request by
+its need and place (`Water · Dadar`; `Unknown need · place not identified` when the extraction
+found neither), a resource by its provider and place, a provider by its name. `resource_label`:
+for a `dispatched` event, the resource it came from (provider and place); otherwise null.
+
+**`ResourceDispatchItem`**: `dispatch_id`, `request_id`, `request_label` (need and place, as
+above), `quantity_dispatched`, `dispatched_at`, `notes`.
 
 **`ProviderWrite`** (request body): `name` (trimmed, 1–255 chars). **`ProviderResponse`**: `id`,
 `name`, `created_at`.
@@ -353,10 +376,11 @@ and the request's quantities after it.
 
 ## Frontend usage
 
-`frontend/src/api/client.ts` calls preview, submit (with `corrections` when the reporter fixed the
-preview), queue, matches, dispatch, `POST /feedback/user` (on a confirmed preview),
-`POST /feedback/dispatcher` and `/health` (at the server root, derived from `VITE_API_BASE_URL`).
-It doesn't call `GET /requests/{id}`, `/dispatches` or `/status` yet (Phase 6C). The Units field
+`frontend/src/api/client.ts` calls every route above except `GET /auth/me` (the session comes
+from login and refresh), through the one axios client; the stream goes through `openStream`
+(fetch), and `/health` is called at the server root, derived from `VITE_API_BASE_URL`. Screens
+follow the policies (Phase 7C): a dispatcher is never offered a control or link that would answer
+403. The Units field
 defaults to the matches response's `remaining_quantity`; queue cards show the status label and
 "n of m sent" when `requested_quantity` is known. A dispatch whose `request_status` is
 `fulfilled` keeps its card until the dispatcher feedback is done, then refreshes the queue.

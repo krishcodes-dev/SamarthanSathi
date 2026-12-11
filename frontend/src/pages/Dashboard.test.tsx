@@ -350,15 +350,22 @@ test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
     },
 );
 
-test('the header has an Admin entry for an admin only', async () => {
+test('the header offers Providers and the Audit log to an admin only', async () => {
     fakeApi(() => ({ status: 200, data: [] }));
     signInAs('admin');
     renderDashboard();
-    expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: 'Resources' })).toHaveAttribute('href', '/resources');
+    expect(screen.getByRole('link', { name: 'Providers' })).toHaveAttribute(
+        'href',
+        '/admin/providers',
+    );
+    expect(screen.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/admin/audit');
     cleanup();
     signInAs('dispatcher');
     renderDashboard();
-    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Resources' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Providers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sign out/ })).toBeInTheDocument();
 });
 

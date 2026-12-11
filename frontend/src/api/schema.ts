@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every audit event, newest first (admins)
+         * @description Keyset paging: pass the smallest id you got as before_id for the next, older page. entity_type keeps one kind of subject.
+         */
+        get: operations["list_audit_events_api_v1_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -429,6 +449,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resources/{resource_id}/dispatches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A resource's dispatch history
+         * @description Every dispatch from this resource, newest first, with the request it went to
+         */
+        get: operations["get_resource_dispatches_api_v1_resources__resource_id__dispatches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{resource_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A resource's audit events
+         * @description Created, edited, stock changes, archived and restored, newest first. Its dispatches are the request's events: see /resources/{id}/dispatches.
+         */
+        get: operations["get_resource_events_api_v1_resources__resource_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resources/{resource_id}/restore": {
         parameters: {
             query?: never;
@@ -520,7 +580,7 @@ export interface components {
         AuditEventItem: {
             /**
              * Action
-             * @description dispatched, status_changed or quantity_corrected
+             * @description A request's dispatched, status_changed or quantity_corrected; a resource's resource_created, resource_updated, stock_changed, resource_archived or resource_restored; a provider's provider_created or provider_renamed
              */
             action: string;
             /**
@@ -528,6 +588,11 @@ export interface components {
              * @description The id of the user who did it; null for a public caller
              */
             actor?: string | null;
+            /**
+             * Actor Email
+             * @description The actor's email; null for a public caller or a user that is gone
+             */
+            actor_email?: string | null;
             /**
              * Changes
              * @description {before: {...}, after: {...}}
@@ -542,6 +607,61 @@ export interface components {
              * Format: date-time
              */
             occurred_at: string;
+        };
+        /**
+         * AuditLogItem
+         * @description One entry in the admins' audit log: the event and a readable name for what it changed.
+         */
+        AuditLogItem: {
+            /**
+             * Action
+             * @description A request's dispatched, status_changed or quantity_corrected; a resource's resource_created, resource_updated, stock_changed, resource_archived or resource_restored; a provider's provider_created or provider_renamed
+             */
+            action: string;
+            /**
+             * Actor
+             * @description The id of the user who did it; null for a public caller
+             */
+            actor?: string | null;
+            /**
+             * Actor Email
+             * @description The actor's email; null for a public caller or a user that is gone
+             */
+            actor_email?: string | null;
+            /**
+             * Changes
+             * @description {before: {...}, after: {...}}
+             */
+            changes: {
+                [key: string]: unknown;
+            };
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /**
+             * Entity Label
+             * @description A request: its need and place. A resource: its provider and place. A provider: its name. Never a request's message text or contact details.
+             */
+            entity_label: string;
+            /**
+             * Entity Type
+             * @enum {string}
+             */
+            entity_type: "request" | "resource" | "provider";
+            /** Id */
+            id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Resource Label
+             * @description A dispatch: the resource it came from (its provider and place)
+             */
+            resource_label?: string | null;
         };
         /**
          * Availability
@@ -976,6 +1096,36 @@ export interface components {
             resource_type: components["schemas"]["ResourceType"];
         };
         /**
+         * ResourceDispatchItem
+         * @description One dispatch in a resource's history: where its units went.
+         */
+        ResourceDispatchItem: {
+            /**
+             * Dispatch Id
+             * Format: uuid
+             */
+            dispatch_id: string;
+            /**
+             * Dispatched At
+             * Format: date-time
+             */
+            dispatched_at: string;
+            /** Notes */
+            notes?: string | null;
+            /** Quantity Dispatched */
+            quantity_dispatched: number;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Request Label
+             * @description The request's need and place
+             */
+            request_label: string;
+        };
+        /**
          * ResourceMatchResponse
          * @description Schema for resource match result.
          */
@@ -1256,6 +1406,40 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    list_audit_events_api_v1_audit_get: {
+        parameters: {
+            query?: {
+                entity_type?: ("request" | "resource" | "provider") | null;
+                /** @description Only events with a smaller id */
+                before_id?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2037,6 +2221,72 @@ export interface operations {
             };
         };
     };
+    get_resource_dispatches_api_v1_resources__resource_id__dispatches_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceDispatchItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_resource_events_api_v1_resources__resource_id__events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                resource_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     restore_resource_api_v1_resources__resource_id__restore_post: {
         parameters: {
             query?: never;
@@ -2161,7 +2411,9 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const pathsApiV1AuditGetParametersQueryEntity_typeAnyOf0Values: ReadonlyArray<FlattenedDeepRequired<paths>["/api/v1/audit"]["get"]["parameters"]["query"]["entity_type"]> = ["request", "resource", "provider"];
 export const actionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Action"]> = ["correct_quantity", "mark_fulfilled", "close", "cancel", "duplicate"];
+export const auditLogItemEntity_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AuditLogItem"]["entity_type"]> = ["request", "resource", "provider"];
 export const availabilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Availability"]> = ["available", "out_of_stock", "archived"];
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["new", "in_progress", "fulfilled", "closed", "cancelled", "duplicate"];
 export const resourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ResourceType"]> = ["medical", "food", "water", "shelter", "rescue", "transport", "blankets", "other"];

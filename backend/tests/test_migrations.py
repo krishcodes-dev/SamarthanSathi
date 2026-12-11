@@ -281,3 +281,24 @@ def test_matching_uses_the_matchable_index():
             assert "Index Cond: ((resource_type = 'medical'::resource_type_enum) AND " in plan
     finally:
         engine.dispose()
+
+
+def test_0007_adds_and_drops_the_audit_type_index(alembic_config):
+    engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
+
+    def indexes() -> set[str]:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT indexname FROM pg_indexes WHERE tablename = 'audit_events'")
+            )
+            return set(rows.scalars())
+
+    try:
+        assert "ix_audit_events_type_id" in indexes()
+        command.downgrade(alembic_config, "0006")
+        assert "ix_audit_events_type_id" not in indexes()
+        assert "ix_audit_events_entity" in indexes()
+        command.upgrade(alembic_config, "0007")
+        assert "ix_audit_events_type_id" in indexes()
+    finally:
+        engine.dispose()

@@ -34,9 +34,12 @@ test.each([
     ['/report', 'Report a need · SamarthanSathi'],
     ['/dashboard', 'Dispatcher dashboard · SamarthanSathi'],
     ['/no-such-page', 'Page not found · SamarthanSathi'],
-    ['/admin', 'Admin · Resources · SamarthanSathi'], // redirects to the resources tab
-    ['/admin/resources', 'Admin · Resources · SamarthanSathi'],
-    ['/admin/providers', 'Admin · Providers · SamarthanSathi'],
+    ['/resources', 'Resources · SamarthanSathi'],
+    ['/resources/22222222-2222-2222-2222-222222222222', 'Resource · SamarthanSathi'], // until it loads
+    ['/admin', 'Resources · SamarthanSathi'], // an old link: redirects to /resources
+    ['/admin/resources', 'Resources · SamarthanSathi'], // an old link too
+    ['/admin/providers', 'Providers · SamarthanSathi'],
+    ['/admin/audit', 'Audit log · SamarthanSathi'],
     ['/requests/11111111-1111-1111-1111-111111111111', 'Request · SamarthanSathi'], // until it loads
 ])('%s has its own page title', async (path, title) => {
     // Signed in as the admin, who may open every page; everything else answers an empty list.

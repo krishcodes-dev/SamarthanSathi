@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import type { Provider, Resource } from '../../api/client';
+import type { Role } from '../../api/client';
 import { fakeApi, type Sent } from '../../test/fakeApi';
+import { signInAs } from '../../test/data';
 import AdminProviders from './AdminProviders';
-import AdminResources from './AdminResources';
-import { ADMIN_NOTE } from './AdminLayout';
+import Resources from '../Resources';
+import { ADMIN_NOTE } from '../../components/ScreenLayout';
 
 const SION: Provider = { id: 'p-1', name: 'Sion Hospital', created_at: '2026-12-11T10:00:00Z' };
 const resource = (overrides: Partial<Resource> = {}): Resource => ({
@@ -39,11 +41,10 @@ function serveAdmin(
     });
 }
 
-function renderPage(page: 'resources' | 'providers') {
+function renderPage(page: 'resources' | 'providers', role: Role = 'admin') {
+    signInAs(role);
     render(
-        <MemoryRouter>
-            {page === 'resources' ? <AdminResources /> : <AdminProviders />}
-        </MemoryRouter>,
+        <MemoryRouter>{page === 'resources' ? <Resources /> : <AdminProviders />}</MemoryRouter>,
     );
 }
 
@@ -188,4 +189,31 @@ test('provider names are trimmed, and a clash shows the API message', async () =
             name: 'Sion ER',
         }),
     );
+});
+
+// ----- by role: the server decides, the screen matches it -----
+
+test('as a dispatcher the resource list has no write control and no admin note', async () => {
+    serveAdmin([resource(), resource({ id: 'r-2', availability: 'archived' })]);
+    renderPage('resources', 'dispatcher');
+    expect(await screen.findAllByText('5 units')).toHaveLength(2);
+    for (const name of ['Add a resource', 'Change stock', 'Edit', 'Archive', 'Restore']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(ADMIN_NOTE)).not.toBeInTheDocument();
+});
+
+test('as an admin every row has its controls, and each row links to its page', async () => {
+    const sent = serveAdmin([resource(), resource({ id: 'r-2', availability: 'archived' })]);
+    renderPage('resources');
+    await screen.findAllByText('5 units');
+    expect(screen.getByRole('button', { name: 'Add a resource' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Change stock' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Sion Hospital' })[1]).toHaveAttribute(
+        'href',
+        '/resources/r-2',
+    );
+    // The providers fill the admin's forms; a dispatcher's page never asks for them.
+    expect(sent.some((s) => path(s) === 'GET /providers')).toBe(true);
 });
