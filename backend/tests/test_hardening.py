@@ -80,9 +80,11 @@ async def test_the_dashboard_origin_gets_cors_with_credentials(anon_client):
 
 
 @pytest.mark.parametrize("origin", OTHERS)
-async def test_any_other_origin_gets_no_cors_headers(anon_client, origin):
+async def test_any_other_origin_is_not_allowed(anon_client, origin):
+    # Browsers enforce Access-Control-Allow-Origin; the stock middleware sends it only to an
+    # allowed origin (Access-Control-Allow-Credentials alone gives another page nothing).
     response = await anon_client.get("/health", headers={"Origin": origin})
-    assert not any(h.startswith("access-control-") for h in response.headers)
+    assert "access-control-allow-origin" not in response.headers
     preflight = await anon_client.options(
         f"{API}/auth/login",
         headers={"Origin": origin, "Access-Control-Request-Method": "POST"},

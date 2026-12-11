@@ -28,7 +28,7 @@ backend/
   app/api/routes/          auth.py, requests.py, preview.py, feedback.py, providers.py, resources.py, stream.py (SSE); /health is in app/api/health.py
   app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
   app/core/                config.py (get_settings, reads backend/.env; database URLs and verified TLS), database.py (get_engine,
-                           get_db), rate_limit.py, security_headers.py, cors.py
+                           get_db), rate_limit.py, security_headers.py
   app/models/              SQLAlchemy models: crisis.py (requests, providers, resources, dispatch logs), feedback.py, audit.py, user.py
   app/schemas/crisis.py    Pydantic request/response models
   app/services/            pure logic: pipeline (validate → extract → score), extraction,

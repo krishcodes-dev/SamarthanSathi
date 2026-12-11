@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -14,7 +15,6 @@ from app.api import api_router
 from app.api.health import router as health_router
 from app.api.policies import public
 from app.core.config import get_settings
-from app.core.cors import OriginOnlyCORSMiddleware
 from app.core.database import get_engine
 from app.core.security_headers import SECURITY_HEADERS, SecurityHeadersMiddleware
 from app.services.auth import shutdown_hash_pool
@@ -71,7 +71,7 @@ app = FastAPI(
 # Only the dashboard's origin (CORS_ORIGINS; production sets the deployed one), with cookies for the
 # refresh route, and only the methods and headers the dashboard sends.
 app.add_middleware(
-    OriginOnlyCORSMiddleware,
+    CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=CORS_METHODS,

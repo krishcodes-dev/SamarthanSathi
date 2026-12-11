@@ -17,8 +17,8 @@ Accurate to the current code. Later phases update this file when the contract ch
   `Cross-Origin-Resource-Policy: same-site`.
 - CORS: only the origins in `CORS_ORIGINS` (production: `https://samarthansathi.krishcodes.dev`),
   with credentials, methods `GET`, `POST`, `PATCH` and request headers `Authorization`,
-  `Content-Type`. Any other origin, a Vercel preview included, gets no CORS headers, and its
-  preflight gets `400`.
+  `Content-Type`. Any other origin, a Vercel preview included, never gets
+  `Access-Control-Allow-Origin` (so browsers refuse it), and its preflight gets `400`.
 - Errors (ADR 0014): every error the app raises is `{"detail": "<message>"}` with a string message.
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
@@ -176,7 +176,7 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 | `GET /health` | not limited | 30 per IP per minute (429) |
 | `POST /auth/logout` | not limited | 10 per IP per minute (429) |
 | every response | — | the security headers above |
-| CORS | any method and header from an allowed origin; `Access-Control-Allow-Credentials` sent to any origin | `GET`, `POST`, `PATCH` with `Authorization`, `Content-Type`; nothing for other origins |
+| CORS | any method and header from an allowed origin; `Access-Control-Allow-Origin` only to an allowed origin | `GET`, `POST`, `PATCH` with `Authorization`, `Content-Type`; no `Access-Control-Allow-Origin` for other origins, and their preflights are refused |
 
 ### Contract changes in Phase 7A
 
