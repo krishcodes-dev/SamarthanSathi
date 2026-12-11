@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.15 · 2026-12-11 (after the Phase 7A review)
+> Version 1.16 · 2026-12-11 (after the Phase 7A fixups)
 
 ---
 
@@ -435,6 +435,10 @@ flowchart LR
 | 2026-12-11 | argon2id at 19 MiB, 2 passes and 1 lane, at most 2 hashes at once; CI measures the peak with more logins than that in flight | The worst case has to fit Render's 512 MB |
 | 2026-12-11 | Login limits: per IP; per email, failed attempts only, and the published demo accounts are exempt | A script can't lock recruiters out of the shared demo accounts, whose passwords are public anyway |
 | 2026-12-11 | The production image refuses to start without a JWT_SECRET of at least 32 bytes, and its error never echoes settings | A missing secret keeps the old version serving instead of signing tokens with a weak key |
+| 2026-12-11 | Phase 7A fixups reviewed and approved; #16 merged (main `88644cb`). The live site signs in, and a dispatcher at /admin gets "Not allowed" | Gameplan v1.16 |
+| 2026-12-11 | argon2 runs on its own pool of 2 threads. CI fires three waves of 6 logins and fails on more than 5 MiB of growth or a peak of 420 MiB (measured 387, 387, 386; peak 390) | On the shared threadpool every thread that had hashed kept a 19 MiB block (425 → 444 MiB across the waves), which would grow for days on a live server |
+| 2026-12-11 | The nightly reset runs on two off-peak schedules, 02:47 and 04:13 IST | GitHub runs schedules best-effort: one run started 12 h late and one never started; the reset is idempotent |
+| 2026-12-11 | After a deploy that adds seeded rows (demo accounts, providers), run the reset by hand before using them | The container runs migrations at start, not the seed |
 
 ---
 
