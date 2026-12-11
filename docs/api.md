@@ -25,8 +25,12 @@ Accurate to the current code. Later phases update this file when the contract ch
   A 2xx always means the action happened.
 - Phone numbers (ADR 0031): every response that returns a stored request (`CrisisRequestResponse`,
   `CrisisRequestQueueItem`) masks them in `raw_text` and `extraction.contact`: each digit but the
-  last 2 becomes `•` (`+91 98765 43210` → `+•• ••••• •••10`). Preview isn't masked: it stores
-  nothing and echoes the caller's own text. There is no route that reveals a number.
+  last 2 becomes `•` (`+91 98765 43210` → `+•• ••••• •••10`). Text staff type is masked the
+  same way wherever it's returned: `status_reason`, dispatch `notes` (`DispatchResponse`,
+  `DispatchLogItem`, `ResourceDispatchItem`), and the `reason` and `notes` values inside an audit
+  event's `changes` (the ids beside them are untouched). Names of resources and providers are
+  returned as typed. Preview isn't masked: it stores nothing and echoes the caller's own text.
+  There is no route that reveals a number.
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
   together (create, rename, edit, archive, restore), and 10 for the two feedback routes together.
@@ -217,6 +221,7 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 | `CrisisRequestResponse`, `CrisisRequestQueueItem` | — | adds `reference_code` (`XXXX-XXXX`) |
 | — | — | new: `GET /status/{code}` (public, 30 a minute per IP) |
 | — | — | new: `GET /requests/by-code/{code}` (dispatcher) |
+| `status_reason`; dispatch `notes`; `reason` and `notes` in audit `changes` (request and resource timelines, the audit log) | as typed | masked the same way; stored as typed |
 | `POST /requests/preview` | — | unchanged: not masked |
 | logs | `request_processed`: request id, need, urgency, length | adds `channel` |
 | schema | — | migration 0008: `crisis_requests.channel` and `.reference_code` (backfilled: `web`, a fresh code); table `inbound_messages`, unique on (channel, external_id); the nightly reset empties it |

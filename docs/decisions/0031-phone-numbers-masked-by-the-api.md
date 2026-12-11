@@ -22,6 +22,13 @@ The `MaskedRequest` base of `CrisisRequestResponse` and `CrisisRequestQueueItem`
 quantity correction. Nothing else changes: storage, the pipeline, the eval and the database keep
 the real number.
 
+**Text staff type is masked too**, by the same function, once per schema: a request's
+`status_reason` (in `MaskedRequest`), dispatch notes (the `MaskedNotes` base of the three dispatch
+schemas), and the `reason` and `notes` values inside an audit event's `changes` (`AuditEventItem`,
+through `mask_changes`, which returns a copy). Only those two keys in changes: the ids beside them
+must stay intact, and a UUID's first segment can be 8 digits. Names of resources and providers are
+returned as typed.
+
 **What counts as a phone number.** Whatever `phonenumbers` finds with region IN at leniency
 POSSIBLE (not the default VALID, so a made-up or unassigned prefix is still caught), plus any
 other run of 8 or more digits, with single spaces, dashes or dots allowed inside. Masking a long
@@ -40,8 +47,8 @@ through their own channel (the bot replies in 8B and 8C) or checks on their repo
   numbers to everyone who has the demo password.
 - The last 2 digits are enough for a dispatcher to tell two numbers apart or confirm one a caller
   reads out, and too few to call anyone.
-- A number typed by a dispatcher into a status or quantity-correction reason is not masked: it
-  comes back as typed, to dispatchers only. Gameplan 8.6 continues in 8B.
+- A number typed into a provider's or resource's name or place is returned as typed. Those are
+  public facts about a resource, not a person's contact.
 - The masking regex can hide a long non-phone number in a message. Accepted.
 
 **What a real deployment would add:** an audited reveal for named staff accounts. A route such as

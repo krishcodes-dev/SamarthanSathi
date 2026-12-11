@@ -26,7 +26,9 @@ No account is needed to report a need or to check on one, and the web form store
 ## Phone numbers are masked by the API
 
 ADR 0031. Every response that returns a stored request shows each phone number with all but its
-last 2 digits replaced by `•`, in the message and in the extracted contact. It happens in the
+last 2 digits replaced by `•`, in the message and in the extracted contact. Text staff type is
+masked the same way: a status reason, dispatch notes, and the reasons in the timelines and the
+audit log. Names of resources and providers are shown as typed. It happens in the
 API's response schemas, so the dashboard, DevTools and a direct API call all get the same masked
 value. Storage keeps the real number. There is no reveal in the demo: its passwords are public.
 
