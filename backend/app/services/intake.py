@@ -156,7 +156,7 @@ async def intake(db: AsyncSession, message: InboundText) -> tuple[CrisisRequest,
             channel=message.channel,
             recipient=message.sender,
             kind=MessageKind.ACKNOWLEDGEMENT,
-            text=acknowledgement(request.reference_code),
+            text=acknowledgement(request.reference_code, message.channel),
             request_id=request.id,
         )
     announce(db, EventKind.REQUEST_CREATED, request.id)

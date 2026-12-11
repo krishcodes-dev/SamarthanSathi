@@ -5,6 +5,7 @@ stdout). Audit events carry their fields in `extra={"fields": {...}}`.
 
 import json
 import logging
+import re
 import sys
 from datetime import UTC, datetime
 
@@ -32,6 +33,26 @@ class JsonFormatter(logging.Formatter):
 
 SILENCED_LOGGERS = ("httpx", "httpcore")
 
+# Meta's webhook verification sends the verify token in the query string (ADR 0034), and uvicorn's
+# access log records each request's path with its query. Its value is blanked before the line is
+# written.
+SECRET_QUERY = re.compile(r"(hub\.verify_token=)[^&\s\"]*")
+REDACTED = "<redacted>"
+
+
+class RedactSecrets(logging.Filter):
+    """Blank the secrets a URL can carry in a log record's arguments (uvicorn's access log)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                SECRET_QUERY.sub(rf"\g<1>{REDACTED}", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        if isinstance(record.msg, str):
+            record.msg = SECRET_QUERY.sub(rf"\g<1>{REDACTED}", record.msg)
+        return True
+
 
 def configure_logging(level: int = logging.INFO) -> None:
     """Send every log record (the app's and uvicorn's) to stdout as JSON. Safe to call twice."""
@@ -43,6 +64,9 @@ def configure_logging(level: int = logging.INFO) -> None:
     for name in UVICORN_LOGGERS:
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = True
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, RedactSecrets) for f in access.filters):
+        access.addFilter(RedactSecrets())
     # httpx logs every request's URL at INFO, and a Telegram Bot API URL carries the bot's token
     # (ADR 0033). Only warnings and errors, which name no URL.
     for name in SILENCED_LOGGERS:

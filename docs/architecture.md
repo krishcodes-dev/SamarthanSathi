@@ -20,6 +20,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Pipeline | `services/pipeline.py → analyze_message`, `analyze_submission` | Validate, extract (location resolved once), score; submit then applies the reporter's corrections (`apply_corrections`: same resolver for a corrected place, urgency scored again; ADR 0017). Preview and intake run it in a worker thread (`run_in_threadpool`), so spaCy and Nominatim never block the event loop |
 | Intake | `services/intake.py → intake`, table `inbound_messages` | ADR 0030. One entry point for every channel: an `InboundText` (channel `web`, `telegram` or `whatsapp`; the channel's message id; the sender, null for the web; the text; the web form's corrections). A message already taken returns its request without running the pipeline (a different text: `MessageConflict`, 409). Otherwise the read's transaction ends, the pipeline runs, and one transaction inserts the request (with a fresh code, `unused_code`) and claims the message with `INSERT … ON CONFLICT DO NOTHING` on the unique (channel, external_id): if another delivery of it committed first, this one rolls back and returns that one's request. Submit is the web adapter (201 created, 200 already taken), the Telegram webhook the second (8B); for a channel that can be answered the acknowledgement is written in the claiming transaction; 8C adds WhatsApp |
 | Telegram | `api/routes/telegram.py`, `services/telegram.py` | ADR 0033. The webhook (secret header, constant-time check; 404 until configured) parses the update (private chats only), applies the per-chat limit, and hands a text to intake (`<chat>:<message>`, the chat id as sender) or answers a command; every answer is an outbox row. `TelegramTransport` posts `sendMessage` with httpx and maps Telegram's answers to sent, retry (timeouts, 5xx, 429 with `retry_after`) or refused (403, 400). At startup, in the background: `setWebhook`, then the outbox sweep (`startup_jobs` in `main.py`) |
+| WhatsApp | `api/routes/whatsapp.py`, `services/whatsapp.py`, `services/conversation.py` | ADR 0034. Meta's verification (GET, verify token in constant time) and updates (POST, `X-Hub-Signature-256` over the raw body before parsing); both 404 until all four settings are set. Every message of every entry and change is handled inline: a text to intake (the message id; Meta's business-scoped user id, else the phone number, as sender), `help`/`start`/`status` as words, anything else one reply or nothing (reactions, status updates about our messages). `WhatsAppTransport` posts to the Graph API (v27.0, the token in the Authorization header) and maps Meta's error codes to sent, retry or refused. `conversation.py` holds what both chat channels share: a reply with the first-time notice, the per-sender limit, the status answers |
 | Outbox | `services/outbox.py`, `services/reporter_messages.py`, table `outbound_messages` | ADR 0032. `enqueue` writes a message in the change's transaction, unique on its key. An `after_flush` listener turns each new `status_changed` audit event of a Telegram request into a status message (`in_progress`, `fulfilled`, `cancelled`, `duplicate`). After the commit the in-process `sender` claims each row (a conditional update with a 2-minute lease), sends it as a task, and records sent, a retry timer, or failed; a rollback drops them. Startup expires rows pending over 24 hours and sends the rest. Every text a reporter reads is in `reporter_messages.py` |
 | Reference codes | `services/reference_codes.py` | 8 characters of Crockford base32 from `secrets`, stored and shown as `XXXX-XXXX`; `normalize` reads any case, with or without the dash, I and L as 1, O as 0. Unique and format-checked in the database |
 | Status lookup | `api/routes/status.py → look_up_status` | `GET /status/{code}`, public, 30 a minute per IP: the code, the status, when it last changed (the newest `status_changed` audit event, else the arrival) and `merged`. A duplicate shows its original's status, never its code. One generic 404 |
@@ -38,7 +39,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Security headers and CORS | `core/security_headers.py`, `frontend/vercel.json` | A pure ASGI middleware puts nosniff, no-referrer, HSTS (one year), frame DENY and `Cross-Origin-Resource-Policy: same-site` on every API response (the 500 handler adds them too). CORS: Starlette's stock middleware, only `CORS_ORIGINS`, methods GET/POST/PATCH, headers Authorization/Content-Type; another origin never gets `Access-Control-Allow-Origin`, so browsers refuse it. The dashboard's Vercel headers: a strict CSP (`default-src 'self'`, `connect-src` the API's origin, `frame-ancestors 'none'`, `object-src 'none'`), nosniff, no-referrer, frame DENY |
 | Database | `core/database.py`, `models/`, `alembic/versions/` | PostgreSQL only, via async SQLAlchemy 2.0 and asyncpg. Engine and sessions are created lazily (`get_engine`, `get_sessionmaker`). The schema comes from Alembic migrations, never from the app. TLS (ADR 0029): a URL asking for TLS (`require` and up, as Neon's does) is verified in full by both drivers against the system CA bundle: asyncpg with a verifying SSL context (`asyncpg_engine_args`), libpq/Alembic with `sslmode=verify-full`, `sslrootcert` and `channel_binding=require`; a failure stops the container at its migration step |
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env`. `DATABASE_URL` may be any PostgreSQL URL (e.g. Neon's, with `sslmode`); it is stored in asyncpg form (`to_asyncpg_url`) and Alembic uses `to_psycopg2_url` (ADR 0022) |
-| Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, status 30, quantity 30, stock 30, provider and resource forms 20, feedback 10), `/health` 30, logout 10 and the status lookup 30 (every public route but `/` and `/health/live`; a test walks the routes), counted in process; the Telegram webhook is limited per chat instead (10 a minute), since every update comes from Telegram's addresses; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
+| Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, status 30, quantity 30, stock 30, provider and resource forms 20, feedback 10), `/health` 30, logout 10 and the status lookup 30 (every public route but `/` and `/health/live`; a test walks the routes), counted in process; the Telegram and WhatsApp webhooks are limited per sender instead (10 a minute each), since every update comes from Telegram's or Meta's addresses, and Meta's verification GET 10 a minute per IP; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
 | Seed | `seed_resources.py → seed_resources`, `seed_statements` | Upserts 33 demo providers and 33 demo resources with deterministic ids (`provider_seed_id`, `seed_id`: uuid5 of the provider name), restoring stock and un-archiving |
 | Demo reset | `reset_demo.py`, `.github/workflows/demo-reset.yml` | Nightly (02:47 IST, backup 04:13 IST) and by hand: migrate, `TRUNCATE` every app table, seed, in one transaction. Refuses without `DEMO_RESET_CONFIRM=yes`; logs host and database only |
 | Demo banner | `frontend/src/components/DemoBanner.tsx` | "Public demo · data resets every night … · Not an emergency service. In an emergency, call 112." above every page |
@@ -100,13 +101,16 @@ flowchart LR
   UI -->|POST /feedback/dispatcher| FD[("feedback_dispatcher")]
 ```
 
-#### From Telegram to the reporter's phone
+#### From Telegram and WhatsApp to the reporter's phone
 
 ```mermaid
 flowchart LR
-  TG["Telegram"] -->|"POST /channels/telegram/webhook<br/>secret header"| WH["webhook<br/>parse, per-chat limit"]
-  WH -->|text| IN["intake<br/>(chat:message) unique"]
-  WH -->|command| CMD["/start, /help, /status"]
+  TG["Telegram"] -->|"POST /channels/telegram/webhook<br/>secret header"| WH["Telegram webhook<br/>parse, per-chat limit"]
+  WA["WhatsApp (Meta)"] -->|"POST /channels/whatsapp/webhook<br/>X-Hub-Signature-256 on the raw body"| WW["WhatsApp webhook<br/>every entry, change, message;<br/>per-sender limit"]
+  WH -->|text| IN["intake<br/>(channel, message id) unique"]
+  WW -->|text| IN
+  WH -->|command| CMD["/start, /help, /status<br/>help, start, status (WhatsApp)"]
+  WW -->|word| CMD
   IN --> DB[("crisis_requests<br/>inbound_messages")]
   IN -->|"same transaction"| OB[("outbound_messages<br/>ack:request")]
   CMD --> OB
@@ -114,11 +118,15 @@ flowchart LR
   AUD -->|"after_flush listener"| OB2[("outbound_messages<br/>status:request:status")]
   OB & OB2 -->|"after commit"| SND["sender (in process)<br/>claim, send, retry timers"]
   SND -->|"sendMessage (httpx)"| TG
+  SND -->|"/v27.0/{phone id}/messages<br/>Bearer token (httpx)"| WA
   SND -->|"sent / failed"| OB
-  WH -->|"200 at once"| TG
+  WH -->|"200 once stored"| TG
+  WW -->|"200 once stored"| WA
 ```
 
-The webhook answers 200 as soon as its transaction commits; the send runs as a task afterwards.
+Both webhooks answer 200 once every message is stored and its reply is an outbox row; the send
+runs as a task afterwards. Anything but a 200 makes Telegram or Meta deliver again, and intake
+makes that a redelivery.
 
 ```mermaid
 sequenceDiagram
@@ -276,7 +284,8 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | Live updates are in-process: with more than one API instance each would reach only its own streams; `LISTEN/NOTIFY` is the path then (ADR 0028) | accepted (one instance, ADR 0022) |
 | During a deploy, dashboards whose stream is on the old instance miss the new instance's events for up to about 65 s: Render keeps the old instance 60 s after moving traffic, then sends SIGTERM, and uvicorn ends the streams after `--timeout-graceful-shutdown 5` (Dockerfile); the dashboards then reconnect and refetch. Each cancelled stream logs an ERROR traceback (ADR 0028 amendment) | accepted |
 | A visible dashboard keeps its stream open, so it keeps the free API (and Neon) awake as long as it is visible; a hidden tab closes it | accepted |
-| WhatsApp comes in 8C; until then only web and Telegram reporters exist, and only Telegram reporters get messages | 8C |
+| WhatsApp runs on Meta's test number: only the 5 phones on its list can use it, so there is no public WhatsApp link. A status message more than 24 hours after the reporter's last message fails at once (outside WhatsApp's reply window); the nightly reset keeps demo requests younger than that | accepted (ADR 0034) |
+| "Sent" for a WhatsApp message means Meta accepted it; delivery and read receipts arrive as status updates and are ignored | accepted (ADR 0034) |
 | The outbox's retry timers are in process: a restart or a sleeping instance holds a pending message until the next startup sweep, and one pending over 24 hours is dropped (failed) then (ADR 0032) | accepted (one instance) |
 | A web reporter gets no message when their request changes; they check `/status/{code}` | accepted |
 | The per-chat limit is counted in process, like the IP limits, and resets on restart | accepted (one instance) |

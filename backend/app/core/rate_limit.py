@@ -53,6 +53,12 @@ STATUS_LOOKUP_PER_MINUTE = 30
 # from Telegram's servers. A reporter sends a message or two and maybe /status; ten a minute
 # stops a script in one chat from filling the queue or running the pipeline in a loop.
 TELEGRAM_PER_CHAT_PER_MINUTE = 10
+# Messages from one WhatsApp user (ADR 0034), for Telegram's reason: every update comes from
+# Meta's servers, so it is counted per sender, not per IP.
+WHATSAPP_PER_SENDER_PER_MINUTE = 10
+# Meta's webhook verification (GET): Meta calls it once when the callback URL is saved. Ten covers
+# retries while setting it up, and stops anyone guessing the verify token in a loop.
+WHATSAPP_VERIFY_PER_MINUTE = 10
 # A person signs out once; ten covers several tabs, and stops a script revoking in a loop.
 LOGOUT_PER_MINUTE = 10
 # A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
@@ -173,6 +179,9 @@ logout_limit = RateLimit(LOGOUT_PER_MINUTE)
 lookup_limit = RateLimit(STATUS_LOOKUP_PER_MINUTE)
 # Keyed by Telegram chat id, inside the webhook (tally); not a route dependency.
 telegram_chat_limit = RateLimit(TELEGRAM_PER_CHAT_PER_MINUTE)
+# Keyed by the WhatsApp sender, inside the webhook (tally); not a route dependency.
+whatsapp_sender_limit = RateLimit(WHATSAPP_PER_SENDER_PER_MINUTE)
+whatsapp_verify_limit = RateLimit(WHATSAPP_VERIFY_PER_MINUTE)
 
 ALL_LIMITS = (
     preview_limit,
@@ -190,4 +199,6 @@ ALL_LIMITS = (
     logout_limit,
     lookup_limit,
     telegram_chat_limit,
+    whatsapp_sender_limit,
+    whatsapp_verify_limit,
 )

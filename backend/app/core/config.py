@@ -26,6 +26,14 @@ DEV_JWT_SECRET = "dev-only-jwt-secret-never-used-in-production"  # pragma: allow
 # so it can't be guessed: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` gives 43.
 TELEGRAM_SECRET_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
+# The WhatsApp channel's settings: all four or none (check_whatsapp).
+WHATSAPP_SETTINGS = (
+    "WHATSAPP_ACCESS_TOKEN",
+    "WHATSAPP_APP_SECRET",
+    "WHATSAPP_VERIFY_TOKEN",
+    "WHATSAPP_PHONE_NUMBER_ID",
+)
+
 # backend/.env, resolved from this file so it doesn't depend on the working directory.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
@@ -85,9 +93,24 @@ class Settings(BaseSettings):
     # Where Telegram reaches this API; the webhook is registered at its path. None: not registered.
     PUBLIC_API_URL: str | None = None
 
+    # WhatsApp Cloud API (ADR 0034): the system user's access token, the Meta app's secret (it
+    # signs every webhook POST), the verify token Meta's webhook setup sends back, and the test
+    # number's phone number id. All four or none: without them both webhook routes answer 404 and
+    # nothing is sent. Only ever in Render's environment, never in a file.
+    WHATSAPP_ACCESS_TOKEN: str | None = None
+    WHATSAPP_APP_SECRET: str | None = None
+    WHATSAPP_VERIFY_TOKEN: str | None = None
+    WHATSAPP_PHONE_NUMBER_ID: str | None = None
+    # Meta's Graph API. Tests and the local click-through point it at a fake.
+    WHATSAPP_API_BASE: str = "https://graph.facebook.com"
+
     @property
     def telegram_enabled(self) -> bool:
         return bool(self.TELEGRAM_BOT_TOKEN and self.TELEGRAM_WEBHOOK_SECRET)
+
+    @property
+    def whatsapp_enabled(self) -> bool:
+        return all(getattr(self, name) for name in WHATSAPP_SETTINGS)
 
     @property
     def jwt_secret(self) -> str:
@@ -217,10 +240,22 @@ def check_telegram(settings: Settings) -> None:
         )
 
 
+def check_whatsapp(settings: Settings) -> None:
+    """All four WhatsApp values or none. In production some without the others refuses to start;
+    elsewhere the channel just stays off. The message names the missing settings, never a value."""
+    missing = [name for name in WHATSAPP_SETTINGS if not getattr(settings, name)]
+    if missing and len(missing) < len(WHATSAPP_SETTINGS) and settings.ENV == "production":
+        raise RuntimeError(
+            f"Set all four WhatsApp settings or none; missing: {', '.join(missing)} "
+            "(docs/deploy.md)"
+        )
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Build settings once and reuse them. Tests can call `get_settings.cache_clear()`."""
     settings = Settings()
     check_production_auth(settings)
     check_telegram(settings)
+    check_whatsapp(settings)
     return settings

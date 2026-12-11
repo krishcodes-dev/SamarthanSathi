@@ -41,6 +41,17 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # WhatsApp Cloud API on the test number (ADR 0034): the system user's token, the Meta app's
+      # secret, the webhook verify token and the phone number id, pasted in the Render dashboard
+      # in one save. All four or none; without them the channel is off.
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
       # Where Telegram reaches this API: the webhook is registered at startup under this address.
       - key: PUBLIC_API_URL
         value: https://api.samarthansathi.krishcodes.dev

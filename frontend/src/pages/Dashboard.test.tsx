@@ -454,12 +454,14 @@ test('each card says which channel the request came in on', async () => {
             : [
                   queueItem({}, { id: 'a', reference_code: 'AAAA-AAAA', channel: 'telegram' }),
                   queueItem({}, { id: 'b', reference_code: 'BBBB-BBBB', channel: 'web' }),
+                  queueItem({}, { id: 'c', reference_code: 'CCCC-CCCC', channel: 'whatsapp' }),
               ],
     }));
     renderDashboard();
-    const [telegram, web] = await screen.findAllByRole('article');
+    const [telegram, web, whatsapp] = await screen.findAllByRole('article');
     expect(within(telegram).getByTitle('Reported on Telegram')).toHaveTextContent('Telegram');
     expect(within(web).getByTitle('Reported on Web')).toHaveTextContent('Web');
+    expect(within(whatsapp).getByTitle('Reported on WhatsApp')).toHaveTextContent('WhatsApp');
 });
 
 function renderWithRequestPage() {

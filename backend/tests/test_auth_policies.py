@@ -38,6 +38,8 @@ PUBLIC = {
     f"POST {API}/auth/logout",
     f"GET {API}/status/{{code}}",
     f"POST {API}/channels/telegram/webhook",  # Telegram only: the secret header (ADR 0033)
+    f"GET {API}/channels/whatsapp/webhook",  # Meta only: the verify token (ADR 0034)
+    f"POST {API}/channels/whatsapp/webhook",  # Meta only: the signature (ADR 0034)
 }
 ADMIN = {
     f"POST {API}/providers",
@@ -158,9 +160,12 @@ async def test_a_bad_token_on_a_public_route_is_ignored(anon_client):
 
 # No database and no CPU-heavy work: a limit would protect nothing. /health/live is Render's probe.
 UNLIMITED_PUBLIC = {"GET /", "GET /health/live"}
-# Limited per sender inside the route instead (telegram_chat_limit, ADR 0033): every update comes
-# from Telegram's servers, so a per-IP limit would throttle every reporter together.
-PER_SENDER_LIMIT = {f"POST {API}/channels/telegram/webhook"}
+# Limited per sender inside the route instead (ADRs 0033, 0034): every update comes from
+# Telegram's or Meta's servers, so a per-IP limit would throttle every reporter together.
+PER_SENDER_LIMIT = {
+    f"POST {API}/channels/telegram/webhook",
+    f"POST {API}/channels/whatsapp/webhook",
+}
 
 
 def limits(dependant: Dependant) -> list:
@@ -178,11 +183,16 @@ def test_every_public_route_has_a_rate_limit_except_the_static_ones():
     assert unlimited == UNLIMITED_PUBLIC | PER_SENDER_LIMIT
 
 
-def test_the_per_sender_routes_use_the_per_chat_limit():
-    """The webhook counts each chat with telegram_chat_limit (tested in test_telegram.py)."""
+def test_the_per_sender_routes_use_their_per_sender_limit():
+    """Each webhook counts each sender with its own limit (tested in test_telegram.py and
+    test_whatsapp.py); Meta's verification GET is limited per IP like any public route."""
     import inspect
 
-    from app.services import telegram
+    from app.core.rate_limit import whatsapp_verify_limit
+    from app.services import telegram, whatsapp
 
     assert PER_SENDER_LIMIT <= PUBLIC
-    assert "telegram_chat_limit.tally" in inspect.getsource(telegram.handle_update)
+    assert "over_limit(db, telegram_chat_limit" in inspect.getsource(telegram.handle_update)
+    assert "over_limit(db, whatsapp_sender_limit" in inspect.getsource(whatsapp.handle_message)
+    (verify,) = [r for r in ROUTES if name(r) == f"GET {API}/channels/whatsapp/webhook"]
+    assert limits(verify.dependant) == [whatsapp_verify_limit]

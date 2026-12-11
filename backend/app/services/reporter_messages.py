@@ -6,7 +6,7 @@ Plain text only (the bots send no parse_mode). Never a dispatcher's reason or no
 message the reporter sent: a reporter learns where their report stands, not what staff wrote.
 """
 
-from app.models.crisis import MessageKind, RequestStatus
+from app.models.crisis import Channel, MessageKind, RequestStatus
 
 S = RequestStatus
 
@@ -48,12 +48,16 @@ NOT_FOUND = "No report has this code. Check it and try again."
 
 EXAMPLE = "Need drinking water for 20 people at Dadar Station"
 
+# How a reporter asks where their reports stand, on each chat channel: Telegram has commands,
+# WhatsApp has none, so there the bot reads the whole message as a word (services/whatsapp.py).
+STATUS_COMMAND: dict[Channel, str] = {Channel.TELEGRAM: "/status", Channel.WHATSAPP: "status"}
 
-def acknowledgement(code: str) -> str:
+
+def acknowledgement(code: str, channel: Channel = Channel.TELEGRAM) -> str:
     return (
         f"Report received. Your reference code is {code}.\n"
         f"{NEXT_STEP} You'll get a message here when its status changes.\n"
-        "To check on it, send /status.\n\n"
+        f"To check on it, send {STATUS_COMMAND[channel]}.\n\n"
         f"{DEMO_NOTICE}"
     )
 
@@ -62,12 +66,13 @@ def status_update(code: str, status: RequestStatus) -> str:
     return f"Report {code}: {STATUS_SENTENCE[status]}"
 
 
-def help_text() -> str:
+def help_text(channel: Channel = Channel.TELEGRAM) -> str:
+    status = STATUS_COMMAND[channel]
     return (
         "SamarthanSathi passes a message about a need in Mumbai to the dispatchers who send help.\n"
         "To report, send one message saying what is needed and where, for example:\n"
         f'"{EXAMPLE}"\n'
-        "Send /status to see your reports, or /status CODE for one of them.\n\n"
+        f"Send {status} to see your reports, or {status} CODE for one of them.\n\n"
         f"{DEMO_NOTICE}"
     )
 
@@ -94,12 +99,12 @@ def too_many() -> str:
     return "Too many messages from this chat. Please wait a minute and try again."
 
 
-def no_reports() -> str:
-    return "You haven't sent a report from this chat yet. " + help_text()
+def no_reports(channel: Channel = Channel.TELEGRAM) -> str:
+    return "You haven't sent a report from this chat yet. " + help_text(channel)
 
 
 def status_line(code: str, status: RequestStatus, merged: bool) -> str:
-    """One report in a /status answer: its code and where it stands."""
+    """One report in a status answer: its code and where it stands."""
     if merged:
         return f"{code}: {STATUS_SENTENCE[S.DUPLICATE]} {STATUS_SENTENCE[status]}"
     return f"{code}: {STATUS_SENTENCE[status]}"
