@@ -5,6 +5,7 @@ storage, the pipeline or the eval: they all need the real number.
 """
 
 import re
+from typing import Any
 
 import phonenumbers
 from phonenumbers import Leniency
@@ -40,3 +41,25 @@ def mask_phones(text: str | None) -> str | None:
         digits = [i for i in range(start, end) if text[i].isdigit()]
         masked.update(digits[:-VISIBLE_DIGITS])
     return "".join(MASK if i in masked else c for i, c in enumerate(text))
+
+
+# The keys in an audit event's changes that hold text a person typed: a status change's or a stock
+# change's reason, a dispatch's notes. Only these: the ids beside them (a UUID segment can be 8
+# digits) and every other value are returned as stored.
+TYPED_TEXT_KEYS = ("reason", "notes")
+
+
+def mask_changes(changes: dict[str, Any]) -> dict[str, Any]:
+    """A copy of an audit event's {before: {...}, after: {...}} with the typed text masked. A
+    copy, never in place: the dict may be the stored event's own."""
+    return {
+        side: (
+            {
+                k: mask_phones(v) if k in TYPED_TEXT_KEYS and isinstance(v, str) else v
+                for k, v in values.items()
+            }
+            if isinstance(values, dict)
+            else values
+        )
+        for side, values in changes.items()
+    }

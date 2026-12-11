@@ -635,7 +635,7 @@ export interface components {
             actor_email?: string | null;
             /**
              * Changes
-             * @description {before: {...}, after: {...}}
+             * @description {before: {...}, after: {...}}; phone numbers masked in reason and notes
              */
             changes: {
                 [key: string]: unknown;
@@ -670,7 +670,7 @@ export interface components {
             actor_email?: string | null;
             /**
              * Changes
-             * @description {before: {...}, after: {...}}
+             * @description {before: {...}, after: {...}}; phone numbers masked in reason and notes
              */
             changes: {
                 [key: string]: unknown;
@@ -856,7 +856,7 @@ export interface components {
             status: components["schemas"]["RequestStatus"];
             /**
              * Status Reason
-             * @description Why a dispatcher set this status
+             * @description Why a dispatcher set this status, phone numbers masked
              */
             status_reason?: string | null;
             /**
@@ -881,7 +881,10 @@ export interface components {
              * Format: date-time
              */
             dispatched_at: string;
-            /** Notes */
+            /**
+             * Notes
+             * @description The dispatcher's notes, phone numbers masked
+             */
             notes?: string | null;
             /** Quantity Dispatched */
             quantity_dispatched: number;
@@ -915,7 +918,10 @@ export interface components {
             fulfilled_quantity: number;
             /** Message */
             message: string;
-            /** Notes */
+            /**
+             * Notes
+             * @description The dispatcher's notes, phone numbers masked
+             */
             notes?: string | null;
             /** Quantity Dispatched */
             quantity_dispatched: number;
@@ -1172,7 +1178,10 @@ export interface components {
              * Format: date-time
              */
             dispatched_at: string;
-            /** Notes */
+            /**
+             * Notes
+             * @description The dispatcher's notes, phone numbers masked
+             */
             notes?: string | null;
             /** Quantity Dispatched */
             quantity_dispatched: number;
