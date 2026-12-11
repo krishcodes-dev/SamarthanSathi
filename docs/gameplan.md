@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.22 · 2026-12-12 (after the Phase 8B review)
+> Version 1.23 · 2026-12-12 (after the Phase 8B fixups)
 
 ---
 
@@ -232,7 +232,7 @@ Run as sessions: **8A** the intake service, reference codes, the public SOS page
 | 8.1 | A channel-agnostic intake service. An inbound message (channel, external id, sender, text) is idempotent on (channel, external id), runs through the same pipeline, and creates a request with a short reference code. |
 | 8.2 | A public citizen SOS page (no login): describe the need, confirm, get a reference code. A status lookup by reference code shows the status only, no personal data. |
 | 8.3 | Telegram bot (webhook with a secret-token check): a report returns a reference code, and the reporter gets status updates on dispatch and fulfilment. |
-| 8.4 | WhatsApp Cloud API on the test number: webhook verification, an `X-Hub-Signature-256` check, an immediate 200 with processing in the background (because of cold starts), idempotency on the message id, replies within the 24-hour window, and status updates. |
+| 8.4 | WhatsApp Cloud API on the test number: webhook verification, an `X-Hub-Signature-256` check, a 200 only once the message is stored (Meta retries anything else, so a cold start delays a message but never loses it), idempotency on the message id, replies within the 24-hour window, and status updates. |
 | 8.5 | A notifier interface (`send(channel, to, text)`), so dispatches and status changes notify the reporter on whichever channel they used. |
 | 8.6 | Abuse and privacy: per-sender rate limits, phone numbers masked by the API in every response (the demo's passwords are public, so masking only on screen protects nothing), and a note on data retention. |
 | 8.7 | Demo: a screen recording of the WhatsApp and Telegram flows for the README, since recruiters can't use the test number. |
@@ -492,6 +492,12 @@ flowchart LR
 | 2026-12-12 | One 8B commit (`fcd711a`) doesn't match its generated API types; the next one does | The branch was pushed, so its history stays |
 | 2026-12-12 | The one `test_live` failure is fixed at its cause, not retried | The per-commit check now keeps failing test names |
 | 2026-12-12 | Telegram goes live after the merge: Krish adds the token and the webhook secret in one save, then checks it with his phone | The Phase 8 exit needs a real delivery |
+| 2026-12-12 | Phase 8B fixups reviewed and approved; #21 merged (main `ff928e4`) | The `test_live` failure was reproduced and fixed at its cause, with four other tests that leaned on the runner's speed |
+| 2026-12-12 | Telegram is live. On Krish's phone the replies were instant, and a dispatch from the dashboard reached the bot | The Telegram half of the Phase 8 exit. The server was awake; a cold one adds about a minute |
+| 2026-12-12 | WhatsApp updates are handled inline, like Telegram's: the webhook answers 200 only once the message is stored | An immediate 200 with the work in the background (8.4's first plan) could acknowledge a message that a crash then loses. Meta retries anything but a 200 for up to 7 days, and intake is idempotent. If speed ever matters, store the raw update first (an inbox) and process it after |
+| 2026-12-12 | WhatsApp gets its own Meta app and business portfolio, with a system user's token. The token, the app secret and the verify token live only in Render's environment | Nothing is shared with another project; the dashboard's temporary token expires within a day |
+| 2026-12-12 | A WhatsApp reply outside the 24-hour window, or to a number not on the test number's list, fails at once with a plain reason | Neither fixes itself on a retry. The nightly reset keeps every demo request younger than 24 hours |
+| 2026-12-12 | No public WhatsApp link; the demo recording (8.7) shows it instead | The test number reaches only the 5 phones on its list |
 
 ---
 
