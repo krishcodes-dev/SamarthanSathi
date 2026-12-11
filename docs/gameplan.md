@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.17 · 2026-12-11 (after the Phase 7B review)
+> Version 1.18 · 2026-12-11 (after the Phase 7C review)
 
 ---
 
@@ -46,7 +46,7 @@ Turn the February hackathon prototype into a complete, deployed crisis-response 
 | ID | Question | Recommendation | Decide by |
 |---|---|---|---|
 | O1 | Convert the frontend to TypeScript, with API types generated from FastAPI's OpenAPI schema? | **Decided: yes.** Done in Phase 3B (ADR 0016). | Done |
-| O2 | How should live updates fan out: in-process pub/sub, or Postgres `LISTEN/NOTIFY`? | Decide in a Phase 7 ADR. `LISTEN/NOTIFY` needs a direct (non-pooled) Neon connection. | Phase 7 |
+| O2 | How should live updates fan out: in-process pub/sub, or Postgres `LISTEN/NOTIFY`? | **Decided: in-process pub/sub** (ADR 0028). `LISTEN/NOTIFY`, which needs a direct (non-pooled) Neon connection, if there is ever more than one instance. | Done |
 | O3 | The 8 old commits are authored as `ethancodes-6969 <college email>`; from Phase 0 on, commits are `Krish Sanghavi <personal gmail>` (repo-local config). | Add **both** emails to the krishcodes-dev GitHub account. Add a `.mailmap` in Phase 1 so `git log` and `git shortlog` show one name. No history rewrite. | Before pushing Phase 0 |
 | O4 | What happens to the 33 hand-made Mumbai resources? | Keep them as demo data in an idempotent seed command, and add providers in Phase 6. | Phase 1 |
 
@@ -448,6 +448,15 @@ flowchart LR
 | 2026-12-11 | CORS uses Starlette's stock middleware: the dashboard's origin only, with credentials, GET/POST/PATCH, and the Authorization and Content-Type headers | Browsers act on Access-Control-Allow-Origin, which other origins never get; a subclass added code without adding protection |
 | 2026-12-11 | Every public route has a rate limit except `/health/live` and `/`, enforced by a test that walks them; `/health` allows 30 a minute per IP | `/health` queries the database |
 | 2026-12-11 | The dashboard shows whether live updates are connected; built in 7C | People should know when updates pause |
+| 2026-12-11 | Phase 7B fixups reviewed and approved; #18 merged (main `ff6b02a`) | 100 open streams measured at 3–5 MiB, so `MAX_STREAMS` stays 100. On the live site events arrive one at a time, 1–17 ms after a write, with no proxy buffering |
+| 2026-12-11 | Phase 7C reviewed and approved, with fixups before merge | Gameplan v1.18 |
+| 2026-12-11 | Phase 7 exit met: a test sends every non-public route without a token and gets 401, and two signed-in browsers saw a new request live through Render and Cloudflare | Met once #19 is merged |
+| 2026-12-11 | A page refetches every time its stream opens, the first open included | Events aren't replayed. Without it, anything that happened during the reconnect at token expiry (every 15 minutes, 1–3 s) never showed; missed in the 7B review |
+| 2026-12-11 | Screens follow the role. Both roles: the dashboard and resources, including a resource's page with its dispatches and timeline. Admins also: providers and the audit log. Write controls aren't rendered for a dispatcher; old `/admin` links redirect | The server stays the authority (ADR 0027); the screens stop offering what it would refuse |
+| 2026-12-11 | The audit log (`GET /audit`, admins) pages back by id (`before_id`) and names each subject with joins in the same query: a request by its need and extracted place, a resource by provider and place. Never a message's text or contact details. Every audit event the API returns has `actor_email` | Keyset paging has no gaps or repeats while events are added; the place makes a request recognisable |
+| 2026-12-11 | The live status says "Reconnecting" only after 10 s without a stream | Longer than the routine reconnect at token expiry, so that one never flashes |
+| 2026-12-11 | One stream per page stays | An app-wide stream would only remove a blank status of a few hundred ms between pages |
+| 2026-12-11 | uvicorn ends open streams 5 s after SIGTERM (`--timeout-graceful-shutdown`) | In a deploy, Render keeps the old instance for 60 s after moving traffic to the new one, then allows up to 30 s after SIGTERM. Streams on the old instance miss the new one's events until they reconnect and refetch; the flag cuts the 30 s to 5 |
 
 ---
 
