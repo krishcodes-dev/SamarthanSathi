@@ -18,16 +18,21 @@ export function retryDelay(attempt: number, random: () => number = Math.random):
 }
 
 /**
- * Calls `onEvent` for each live update while the page is open (ADR 0028). The stream is open only
+ * Calls `onEvent` for each live update while the page is open (ADR 0028), and `onOpen` each time a
+ * stream opens, the first included: events sent while no stream was open (between the page's
+ * first fetch and its first stream, or during a reconnect) are lost, so the page refetches then.
+ * The stream is open only
  * while the tab is visible: a hidden tab closes it, so a forgotten tab doesn't keep the free server
  * awake; the page's own refetch on return (useRefetchOnReturn) catches up when it's visible again.
  * When the stream ends (the access token expired, or the connection dropped) it reconnects after
  * `retryDelay`; a 401 refreshes the session first (the shared refresh), and stops if that fails.
  */
-export default function useLiveEvents(onEvent: (event: LiveEvent) => void) {
+export default function useLiveEvents(onEvent: (event: LiveEvent) => void, onOpen?: () => void) {
     const handler = useRef(onEvent);
+    const opened = useRef(onOpen);
     useEffect(() => {
         handler.current = onEvent;
+        opened.current = onOpen;
     });
     const signedIn = useSession((s) => s.status === 'signedIn');
 
@@ -54,6 +59,7 @@ export default function useLiveEvents(onEvent: (event: LiveEvent) => void) {
             try {
                 const body = await api.openStream(mine.signal);
                 attempt = 0; // a stream opened: the next drop starts the backoff again
+                opened.current?.();
                 const reader = body.getReader();
                 const decoder = new TextDecoder();
                 const parser = createSseParser();

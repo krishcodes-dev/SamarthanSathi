@@ -56,7 +56,8 @@ export default function Dashboard() {
     );
 
     // Another dispatcher changed something: refetch the same way, so held cards stay. Resource
-    // events don't change the queue.
+    // events don't change the queue. A stream opening refetches too (through the same throttle):
+    // anything sent while no stream was open was missed.
     const liveRefetch = useMemo(
         () =>
             throttle(() => {
@@ -72,6 +73,7 @@ export default function Dashboard() {
             },
             [liveRefetch],
         ),
+        liveRefetch,
     );
 
     // Escape closes the report form.

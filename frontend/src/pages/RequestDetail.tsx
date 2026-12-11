@@ -58,7 +58,8 @@ export default function RequestDetail() {
         [id],
     );
     useRefetchOnReturn(load);
-    // Someone else changed this request: show it.
+    // Someone else changed this request: show it. A stream opening reloads too: anything sent
+    // while no stream was open was missed.
     useLiveEvents(
         useCallback(
             (event) => {
@@ -66,6 +67,7 @@ export default function RequestDetail() {
             },
             [id, load],
         ),
+        load,
     );
 
     useEffect(() => {
