@@ -1,0 +1,235 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, expect, test, vi } from 'vitest';
+import { AppRoutes } from './App';
+import type { LiveEvent } from './api/sse';
+import { LIVE_QUEUE_REFETCH_MS } from './pages/Dashboard';
+import useStore from './store/useStore';
+import { fakeApi, type Sent } from './test/fakeApi';
+import { fakeStream } from './test/fakeStream';
+import { REQUEST_ID, crisisRequest, session, signInAs } from './test/data';
+import throttle from './utils/throttle';
+import useLiveEvents, {
+    LIVE_RETRY_BASE_MS,
+    LIVE_RETRY_JITTER,
+    LIVE_RETRY_MAX_MS,
+    retryDelay,
+} from './utils/useLiveEvents';
+
+let visibility: DocumentVisibilityState = 'visible';
+Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+function setVisible(visible: boolean) {
+    visibility = visible ? 'visible' : 'hidden';
+    act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+}
+
+afterEach(() => {
+    visibility = 'visible';
+    vi.useRealTimers();
+});
+
+const event = (kind: LiveEvent['kind'], id: string) => `data: ${JSON.stringify({ kind, id })}\n\n`;
+
+function Listener({ onEvent }: { onEvent: (e: LiveEvent) => void }) {
+    useLiveEvents(onEvent);
+    return null;
+}
+
+// ----- backoff -----
+
+test('the backoff doubles from the base up to the cap, with jitter of at most half', () => {
+    expect(retryDelay(0, () => 0)).toBe(LIVE_RETRY_BASE_MS);
+    expect(retryDelay(3, () => 0)).toBe(LIVE_RETRY_BASE_MS * 8);
+    expect(retryDelay(30, () => 0)).toBe(LIVE_RETRY_MAX_MS);
+    expect(retryDelay(30, () => 1)).toBe(LIVE_RETRY_MAX_MS * (1 - LIVE_RETRY_JITTER));
+    expect(LIVE_RETRY_JITTER).toBe(0.5);
+});
+
+// ----- the connection -----
+
+test('it opens the stream with the token in the header, never the URL, and passes events on', async () => {
+    const streams = fakeStream();
+    signInAs('dispatcher');
+    const seen: LiveEvent[] = [];
+    render(<Listener onEvent={(e) => seen.push(e)} />);
+    await waitFor(() => expect(streams).toHaveLength(1));
+    expect(streams[0].auth).toBe('Bearer token-dispatcher');
+    expect(streams[0].url).toMatch(/\/stream$/);
+    expect(streams[0].url).not.toContain('token');
+
+    act(() => streams[0].send(': connected\n\n' + event('request_created', 'r1')));
+    await waitFor(() => expect(seen).toEqual([{ kind: 'request_created', id: 'r1' }]));
+});
+
+test('signed out, it opens nothing', async () => {
+    const streams = fakeStream();
+    render(<Listener onEvent={() => {}} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(streams).toHaveLength(0);
+});
+
+test('a hidden tab closes the stream; visible again, it opens a new one', async () => {
+    const streams = fakeStream();
+    signInAs('dispatcher');
+    render(<Listener onEvent={() => {}} />);
+    await waitFor(() => expect(streams).toHaveLength(1));
+
+    setVisible(false);
+    expect(streams[0].aborted()).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(streams).toHaveLength(1); // nothing reopens while hidden
+
+    setVisible(true);
+    await waitFor(() => expect(streams).toHaveLength(2));
+    expect(streams[1].aborted()).toBe(false);
+});
+
+test('unmounting closes the stream', async () => {
+    const streams = fakeStream();
+    signInAs('dispatcher');
+    const { unmount } = render(<Listener onEvent={() => {}} />);
+    await waitFor(() => expect(streams).toHaveLength(1));
+    unmount();
+    expect(streams[0].aborted()).toBe(true);
+});
+
+test('after drops it reconnects with growing waits, and a good stream resets them', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(Math, 'random').mockReturnValue(0); // no jitter: the full wait
+    // Refused twice (the server waking), then open.
+    const streams = fakeStream((n) => (n < 2 ? 503 : 200));
+    signInAs('dispatcher');
+    render(<Listener onEvent={() => {}} />);
+    await waitFor(() => expect(streams).toHaveLength(1));
+
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_BASE_MS - 50));
+    expect(streams).toHaveLength(1); // still waiting out the first backoff
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(streams).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(2 * LIVE_RETRY_BASE_MS - 150));
+    expect(streams).toHaveLength(2); // the second wait is twice as long
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(streams).toHaveLength(3); // open now
+
+    act(() => streams[2].end()); // the server ends it (the token expired)
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_BASE_MS + 50));
+    expect(streams).toHaveLength(4); // back to the base wait
+});
+
+test('a 401 refreshes the session once and reconnects with the new token', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let refreshes = 0;
+    fakeApi((s: Sent) => {
+        if (s.url.endsWith('/auth/refresh')) {
+            refreshes += 1;
+            return { status: 200, data: session('dispatcher', 'token-new') };
+        }
+        return { status: 200, data: [] };
+    });
+    const streams = fakeStream((n) => (n === 0 ? 401 : 200));
+    signInAs('dispatcher');
+    render(<Listener onEvent={() => {}} />);
+    await waitFor(() => expect(refreshes).toBe(1));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_MAX_MS));
+    expect(streams).toHaveLength(2);
+    expect(streams[1].auth).toBe('Bearer token-new');
+});
+
+test('when the refresh fails too, it stops: no reconnects for a signed-out page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fakeApi(() => ({ status: 401, data: { detail: 'Not signed in' } }));
+    const streams = fakeStream(() => 401);
+    signInAs('dispatcher');
+    render(<Listener onEvent={() => {}} />);
+    await waitFor(() => expect(streams).toHaveLength(1));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_MAX_MS * 2));
+    expect(streams).toHaveLength(1);
+});
+
+// ----- the throttled refetch -----
+
+test('throttle runs at once, then at most once per wait, with one run for a burst', () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const call = throttle(fn, 1000);
+    call();
+    expect(fn).toHaveBeenCalledTimes(1);
+    call();
+    call();
+    call();
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(fn).toHaveBeenCalledTimes(2); // the burst, once
+    vi.advanceTimersByTime(5000);
+    expect(fn).toHaveBeenCalledTimes(2);
+    call();
+    call.cancel();
+    call();
+    expect(fn).toHaveBeenCalledTimes(4);
+});
+
+test('the dashboard refetches the queue for request events, at most once every 2 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    useStore.setState({ requests: [], backendStatus: 'checking', held: [] });
+    const sent = fakeApi((s) => {
+        if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') }; // the restore on load
+        if (s.url.endsWith('/health')) return { status: 200, data: { status: 'healthy' } };
+        return { status: 200, data: [] };
+    });
+    const queueCalls = () => sent.filter((s) => s.url.includes('/requests/queue')).length;
+    const streams = fakeStream();
+    // Signed in by the app's own restore on load (the fake refresh above).
+    render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+            <AppRoutes />
+        </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { name: 'Dispatcher dashboard' });
+    await waitFor(() => expect(streams).toHaveLength(1));
+    await waitFor(() => expect(queueCalls()).toBeGreaterThan(0)); // the first load
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    const loaded = queueCalls();
+
+    act(() => streams[0].send(event('resource_changed', 'x'))); // doesn't change the queue
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(queueCalls()).toBe(loaded);
+
+    act(() => {
+        for (let i = 0; i < 5; i++) streams[0].send(event('request_changed', `r${i}`));
+    });
+    await waitFor(() => expect(queueCalls()).toBe(loaded + 1)); // at once
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_QUEUE_REFETCH_MS - 100));
+    expect(queueCalls()).toBe(loaded + 1);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(queueCalls()).toBe(loaded + 2); // the rest of the burst, once
+});
+
+test('the detail page refetches its request when an event names it, and only then', async () => {
+    const sent = fakeApi((s) => {
+        if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') };
+        if (s.url.endsWith(`/requests/${REQUEST_ID}`))
+            return { status: 200, data: crisisRequest() };
+        return { status: 200, data: [] };
+    });
+    const loads = () => sent.filter((s) => s.url.endsWith(`/requests/${REQUEST_ID}`)).length;
+    const streams = fakeStream();
+    render(
+        <MemoryRouter initialEntries={[`/requests/${REQUEST_ID}`]}>
+            <AppRoutes />
+        </MemoryRouter>,
+    );
+    await waitFor(() => expect(streams).toHaveLength(1));
+    await waitFor(() => expect(loads()).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    const loaded = loads();
+
+    act(() => streams[0].send(event('request_changed', 'another-request')));
+    act(() => streams[0].send(event('resource_changed', REQUEST_ID)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(loads()).toBe(loaded);
+
+    act(() => streams[0].send(event('request_changed', REQUEST_ID)));
+    await waitFor(() => expect(loads()).toBe(loaded + 1));
+});

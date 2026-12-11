@@ -12,6 +12,7 @@ import { describeEvents } from '../utils/events';
 import { statusStyle } from '../utils/status';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
+import useLiveEvents from '../utils/useLiveEvents';
 
 type Loaded = { request: CrisisRequest; dispatches: DispatchLogItem[]; events: AuditEvent[] };
 
@@ -57,6 +58,15 @@ export default function RequestDetail() {
         [id],
     );
     useRefetchOnReturn(load);
+    // Someone else changed this request: show it.
+    useLiveEvents(
+        useCallback(
+            (event) => {
+                if (event.kind === 'request_changed' && event.id === id) load();
+            },
+            [id, load],
+        ),
+    );
 
     useEffect(() => {
         fetchRequest(id).then(setData, (e: Error) => setError(e.message));

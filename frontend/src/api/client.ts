@@ -138,6 +138,19 @@ const api = {
         return apiClient.post('/auth/logout', null, { withCredentials: true });
     },
 
+    // ----- live updates (ADR 0028) -----
+    // fetch, not axios: the body is read as it arrives. The token goes in the header, never the
+    // URL (the server's access log records URLs). A refused stream throws ApiError with its status.
+    openStream: async (signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
+        const response = await fetch(`${apiClient.defaults.baseURL}/stream`, {
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+            signal,
+        });
+        if (!response.ok || !response.body)
+            throw new ApiError(`Live updates refused (${response.status})`, response.status);
+        return response.body;
+    },
+
     // Get request queue
     getQueue: async (limit = 50) => {
         return apiClient.get<QueueItem[], QueueItem[]>('/requests/queue', { params: { limit } });
