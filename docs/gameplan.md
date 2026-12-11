@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.23 · 2026-12-12 (after the Phase 8B fixups)
+> Version 1.24 · 2026-12-12 (after the Phase 8C review)
 
 ---
 
@@ -498,6 +498,13 @@ flowchart LR
 | 2026-12-12 | WhatsApp gets its own Meta app and business portfolio, with a system user's token. The token, the app secret and the verify token live only in Render's environment | Nothing is shared with another project; the dashboard's temporary token expires within a day |
 | 2026-12-12 | A WhatsApp reply outside the 24-hour window, or to a number not on the test number's list, fails at once with a plain reason | Neither fixes itself on a retry. The nightly reset keeps every demo request younger than 24 hours |
 | 2026-12-12 | No public WhatsApp link; the demo recording (8.7) shows it instead | The test number reaches only the 5 phones on its list |
+| 2026-12-12 | Phase 8C reviewed and approved with no fixups | Gameplan v1.24 |
+| 2026-12-12 | WhatsApp replies address the user's business-scoped user id (BSUID) through `recipient`, and the phone number only when a message has no BSUID | Meta's guidance, and the stored id isn't a phone number. If the test number refuses a BSUID, switch to the phone number in a small follow-up. No automatic fallback: it would mean storing both |
+| 2026-12-12 | The Graph API version is pinned at v27.0 | The current version in Meta's docs on 2026-12-12 |
+| 2026-12-12 | Meta's error text is never stored; a code we don't know reads "WhatsApp refused it (code N)" | Meta's text could echo a credential, and the reason shows on the request page |
+| 2026-12-12 | The access log blanks `hub.verify_token` | Meta sends the verify token in the verification request's URL |
+| 2026-12-12 | `status` answers with the status only | The demo has no dispatcher contact; the 112 notice covers emergencies |
+| 2026-12-12 | The matchable-index plan test no longer depends on a cost tie | On a fresh database the planner had no statistics and could pick either index |
 
 ---
 
