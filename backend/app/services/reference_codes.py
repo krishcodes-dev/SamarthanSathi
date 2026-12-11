@@ -3,7 +3,8 @@
 import secrets
 
 # Crockford base32: digits and letters without I, L, O and U, so a code read out over a phone or
-# copied by hand can't be misread (I/L look like 1, O like 0; U is left out so no word is spelled).
+# copied by hand can't be misread (I/L look like 1, O like 0); U is left out, as Crockford does,
+# to make accidental rude words less likely.
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # pragma: allowlist secret
 # 32^8 is about 1.1 * 10^12 codes. The public lookup allows 30 tries a minute per IP, so finding
 # any one of a thousand stored codes (more than a demo day holds; the reset deletes them nightly)
