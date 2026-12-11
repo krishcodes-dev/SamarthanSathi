@@ -28,6 +28,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.routes import stream as stream_route
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.database import get_db, get_engine, get_sessionmaker
@@ -173,6 +174,23 @@ def auth_header(
         user_id or TEST_USER_IDS[role], role, TEST_JWT_SECRET, issued_at or datetime.now(UTC)
     )
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def stream_clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
+    """The stream's clock, as a list of the times it will read, in order (the last one repeats).
+    Empty: real time. A stream test sets times around its token's expiry instead of waiting for
+    it: a JWT's exp is whole seconds, so a token made to expire "in 1 s" really expires 0-1 s
+    later and a slow runner could find it expired before the stream opens."""
+    times: list[datetime] = []
+
+    def now() -> datetime:
+        if not times:
+            return datetime.now(UTC)
+        return times.pop(0) if len(times) > 1 else times[0]
+
+    monkeypatch.setattr(stream_route, "utcnow", now)
+    return times
 
 
 @pytest.fixture

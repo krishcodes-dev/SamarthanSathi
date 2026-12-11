@@ -14,9 +14,9 @@ from app.api.routes.stream import STREAM_HEADERS
 from app.models.crisis import Resource
 from app.models.user import Role
 from app.services import live
-from app.services.auth import ACCESS_TOKEN_TTL
+from app.services.auth import decode_access_token
 from app.services.live import EventKind, LiveEvent, announce, broker, event_stream
-from tests.conftest import auth_header
+from tests.conftest import TEST_JWT_SECRET, auth_header
 from tests.factories import create_request, create_resource
 
 API = "/api/v1"
@@ -35,11 +35,6 @@ def drain(queue: asyncio.Queue[LiveEvent]) -> list[LiveEvent]:
     while not queue.empty():
         out.append(queue.get_nowait())
     return out
-
-
-def expiring_in(seconds: float) -> datetime:
-    """An issue time that makes a token expire `seconds` from now."""
-    return datetime.now(UTC) - ACCESS_TOKEN_TTL + timedelta(seconds=seconds)
 
 
 # ----- after the commit, never after a rollback -----
@@ -152,30 +147,37 @@ async def test_the_stream_needs_a_token(anon_client):
     assert (await anon_client.get(f"{API}/stream")).status_code == 401
 
 
-async def test_the_stream_ends_when_the_token_expires(anon_client):
-    headers = auth_header(Role.DISPATCHER, issued_at=expiring_in(seconds=1))
-    response = await asyncio.wait_for(anon_client.get(f"{API}/stream", headers=headers), 5)
+async def test_the_stream_ends_when_the_token_expires(anon_client, stream_clock):
+    """A token with its whole life ahead, so it can't expire before it's checked; the stream's
+    clock reads 50 ms before its expiry, then after it."""
+    headers = auth_header(Role.DISPATCHER)
+    token = headers["Authorization"].removeprefix("Bearer ")
+    expires_at = decode_access_token(token, TEST_JWT_SECRET).expires_at
+    stream_clock[:] = [expires_at - timedelta(milliseconds=50), expires_at + timedelta(seconds=1)]
+    response = await anon_client.get(f"{API}/stream", headers=headers)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     for header, value in STREAM_HEADERS.items():
         assert response.headers[header] == value
-    assert response.text.startswith(": connected\n\n")
+    assert response.text == ": connected\n\n"  # no heartbeat after the expiry
     assert broker.open_streams == 0  # it unsubscribed on the way out
 
 
 async def test_events_reach_the_stream_and_a_heartbeat_fills_the_silence():
+    """The clock is a script, not real time: before the expiry for the first 4 readings (the event,
+    then one idle wait and its heartbeat, then one more wait), after it from then on. However slow
+    the runner, the body is the same."""
     queue = broker.subscribe()
-    expires_at = datetime.now(UTC) + timedelta(seconds=0.3)
+    expires_at = datetime.now(UTC) + timedelta(minutes=10)
+    readings = [expires_at - timedelta(minutes=1)] * 4
+
+    def clock() -> datetime:
+        return readings.pop(0) if readings else expires_at + timedelta(seconds=1)
+
     event = LiveEvent(EventKind.RESOURCE_CHANGED, uuid.uuid4())
     queue.put_nowait(event)
-    body = [
-        chunk
-        async for chunk in event_stream(
-            queue, expires_at, lambda: datetime.now(UTC), heartbeat=0.05
-        )
-    ]
-    assert body[:2] == [": connected\n\n", event.to_sse()]
-    assert ": heartbeat\n\n" in body[2:]
+    body = [chunk async for chunk in event_stream(queue, expires_at, clock, heartbeat=0.05)]
+    assert body == [": connected\n\n", event.to_sse(), ": heartbeat\n\n"]
     assert broker.open_streams == 0
 
 

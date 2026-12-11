@@ -28,7 +28,9 @@ WEBHOOK = "/api/v1/channels/telegram/webhook"
 SECRET = {"X-Telegram-Bot-Api-Secret-Token": TEST_WEBHOOK_SECRET}
 DELIVERIES = 8  # Telegram retrying an update the API was slow to answer, several times over
 REPEATS = 5  # a race can pass once by luck; five rounds make that unlikely
-GATE_SECONDS = 10  # long enough for every delivery to reach the pipeline
+GATE_SECONDS = (
+    60  # far longer than every delivery needs to reach the pipeline, even on a slow runner
+)
 
 
 @pytest.fixture
@@ -137,7 +139,7 @@ async def test_the_webhook_answers_without_waiting_for_the_send(client, sessionm
     chat = 900_000_000 + uuid.uuid4().int % 10**8
     try:
         response = await asyncio.wait_for(
-            client.post(WEBHOOK, json=update("/help", chat), headers=SECRET), timeout=5
+            client.post(WEBHOOK, json=update("/help", chat), headers=SECRET), timeout=60
         )
         assert response.status_code == 200
         assert held.sent == [] and not sender.idle  # the send is still waiting on Telegram

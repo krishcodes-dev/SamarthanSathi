@@ -109,7 +109,7 @@ async def test_a_dispatcher_on_an_admin_route_is_403(anon_client, route):
 
 @pytest.mark.parametrize("role", list(Role))
 @pytest.mark.parametrize("route", SIGNED_IN, ids=name)
-async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role):
+async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role, stream_clock):
     """The request reaches the route (and fails there on the made-up ids). /auth/me's own 401,
     for a user the database doesn't have, is the route's answer, not the policy's."""
     if name(route) in ADMIN and role is not Role.ADMIN:
@@ -117,18 +117,14 @@ async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role)
     (method,) = route.methods
     headers = auth_header(role)
     if name(route) == f"GET {API}/stream":
-        # The stream ends when the token expires: one with a second left returns at once.
-        headers = auth_header(role, issued_at=expiring_in(seconds=1))
+        # The stream ends when its clock passes the token's expiry: put it there, so it returns
+        # at once (the token itself has its whole life ahead).
+        stream_clock[:] = [datetime.now(UTC) + ACCESS_TOKEN_TTL + timedelta(minutes=1)]
     response = await anon_client.request(method, concrete(route), headers=headers)
     if name(route) == f"GET {API}/auth/me":
         assert response.json() == {"detail": "This account no longer exists or is disabled"}
     else:
         assert response.status_code not in (401, 403)
-
-
-def expiring_in(seconds: float) -> datetime:
-    """An issue time that makes a token expire `seconds` from now."""
-    return datetime.now(UTC) - ACCESS_TOKEN_TTL + timedelta(seconds=seconds)
 
 
 # ----- allowed_actions depends on the caller -----
