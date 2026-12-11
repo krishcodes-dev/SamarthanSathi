@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from app.core.config import get_settings
+from app.core.config import asyncpg_engine_args, get_settings
 
 
 # SQLAlchemy 2.0 declarative base
@@ -31,8 +31,11 @@ class Base(DeclarativeBase):
 def get_engine() -> AsyncEngine:
     """Create the async engine once per process."""
     settings = get_settings()
+    # A URL asking for TLS gets verify-full (ADR 0029): the certificate and the host are checked.
+    url, connect_args = asyncpg_engine_args(settings.DATABASE_URL)
     return create_async_engine(
-        settings.DATABASE_URL,
+        url,
+        connect_args=connect_args,
         echo=settings.DEBUG,  # Log SQL queries in debug mode
         pool_pre_ping=True,  # Verify connections before using them
     )

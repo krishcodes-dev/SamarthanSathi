@@ -42,7 +42,9 @@ below. Never into a file, a commit, a chat or a screenshot.
    Phase 7 needs a direct connection.)
 3. Copy the connection string. It looks like
    `postgresql://neondb_owner:…@ep-something.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`.
-   Paste it exactly as it is in steps 2 and 3; the app converts it for its drivers itself.
+   Paste it exactly as it is in steps 2 and 3; the app converts it for its drivers itself, and
+   turns `sslmode=require` into full verification of Neon's certificate and host name (ADR 0029):
+   no need to edit it to `verify-full`.
 
 ## 2. GitHub: the nightly reset secret
 

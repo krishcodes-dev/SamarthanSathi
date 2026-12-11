@@ -4,18 +4,21 @@ the production auth settings and demo accounts (Phase 7A).
 Every URL here is made up: no real host, user or password.
 """
 
+import ssl
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, text, update
+from sqlalchemy.engine import make_url
 from starlette.requests import Request
 
-from app.core import rate_limit
+from app.core import config, rate_limit
 from app.core.config import (
     DEV_JWT_SECRET,
     MIN_JWT_SECRET_BYTES,
     Settings,
+    asyncpg_engine_args,
     check_production_auth,
     get_settings,
     to_asyncpg_url,
@@ -52,9 +55,64 @@ def test_a_neon_style_url_becomes_an_asyncpg_url_with_ssl():
     )
 
 
-def test_the_alembic_url_is_psycopg2_with_sslmode():
-    expected = f"postgresql+psycopg2://{CREDENTIALS}@{HOST}/demo?sslmode=require"
-    assert to_psycopg2_url(to_asyncpg_url(NEON_STYLE)) == expected
+def test_the_alembic_url_verifies_tls_in_full(monkeypatch):
+    monkeypatch.setattr(config, "ca_bundle", lambda: "/certs/ca.crt")
+    url = make_url(to_psycopg2_url(to_asyncpg_url(NEON_STYLE)))
+    assert url.drivername == "postgresql+psycopg2"
+    assert dict(url.query) == {
+        "sslmode": "verify-full",  # Neon's URL said require, which checks nothing
+        "sslrootcert": "/certs/ca.crt",
+        "channel_binding": "require",
+    }
+
+
+def test_channel_binding_only_where_libpq_has_it(monkeypatch):
+    monkeypatch.setattr(config, "ca_bundle", lambda: "/certs/ca.crt")
+    monkeypatch.setattr(config, "_libpq_version", lambda: 100000)  # libpq 10
+    url = make_url(to_psycopg2_url(to_asyncpg_url(NEON_STYLE)))
+    assert "channel_binding" not in url.query and url.query["sslmode"] == "verify-full"
+
+
+@pytest.mark.parametrize("mode", ["disable", "allow", "prefer"])
+def test_urls_that_dont_ask_for_tls_are_left_alone(mode):
+    """The local and CI databases have no TLS: verification applies only when the URL asks."""
+    url = f"postgresql+asyncpg://u@localhost/x?ssl={mode}"
+    assert asyncpg_engine_args(url) == (url, {})
+    assert make_url(to_psycopg2_url(url)).query == {"sslmode": mode}
+
+
+def test_a_local_url_without_ssl_gets_no_tls():
+    url = "postgresql+asyncpg://u@localhost/x"
+    assert asyncpg_engine_args(url) == (url, {})
+    assert to_psycopg2_url(url) == "postgresql+psycopg2://u@localhost/x"
+
+
+@pytest.mark.parametrize("mode", ["require", "verify-ca", "verify-full"])
+def test_the_app_engine_verifies_tls_in_full(mode):
+    url, connect_args = asyncpg_engine_args(f"postgresql+asyncpg://u@{HOST}/demo?ssl={mode}")
+    assert url == f"postgresql+asyncpg://u@{HOST}/demo"  # the context replaces the parameter
+    context = connect_args["ssl"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert context.cert_store_stats()["x509_ca"] > 0  # the CA bundle is loaded
+
+
+def test_the_ca_bundle_prefers_ssl_cert_file(tmp_path, monkeypatch):
+    bundle = tmp_path / "ca.pem"
+    bundle.write_text("certs")
+    monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
+    assert config.ca_bundle() == str(bundle)
+
+
+def test_no_ca_bundle_at_all_stops_the_start(tmp_path, monkeypatch):
+    """Better no database than an unverified one: the migration fails, the old version serves."""
+    missing = str(tmp_path / "none.pem")
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.setattr(config, "SYSTEM_CA_BUNDLE", missing)
+    paths = ssl.get_default_verify_paths()._replace(cafile=missing)
+    monkeypatch.setattr(config.ssl, "get_default_verify_paths", lambda: paths)
+    with pytest.raises(RuntimeError, match="ca-certificates"):
+        config.ca_bundle()
 
 
 @pytest.mark.parametrize(

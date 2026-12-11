@@ -42,6 +42,14 @@ jobs:
           alembic downgrade base
           alembic upgrade head
       - run: pytest --cov=app --cov-report=term-missing
+      - name: Verified TLS to the database, on the runner (the nightly reset runs here)
+        env:
+          # A throwaway self-signed server (scripts/tls_postgres.sh); require, as Neon's URL says.
+          url: postgresql://postgres:tlstest@localhost:5441/postgres?sslmode=require&channel_binding=require # pragma: allowlist secret
+        run: |
+          scripts/tls_postgres.sh 5441 "$RUNNER_TEMP/pgtls"
+          python -m scripts.check_db_tls "$url"
+          SSL_CERT_FILE="$RUNNER_TEMP/pgtls/server.crt" python -m scripts.check_db_tls "$url" --expect-trusted
 
   frontend:
     runs-on: ubuntu-latest
@@ -126,6 +134,19 @@ jobs:
           fi
           echo "$out" | tail -3
           echo "$out" | grep -q "JWT_SECRET must be set"
+      - name: Verified TLS to the database, in the image
+        env:
+          # A throwaway self-signed server (scripts/tls_postgres.sh); require, as Neon's URL says.
+          url: postgresql://postgres:tlstest@localhost:5441/postgres?sslmode=require&channel_binding=require # pragma: allowlist secret
+        run: |
+          # The image's own Python, OpenSSL, CA store and drivers; the check script is mounted in
+          # (scripts/ isn't part of the image).
+          backend/scripts/tls_postgres.sh 5441 "$RUNNER_TEMP/pgtls"
+          run="docker run --rm --network host -v $PWD/backend/scripts:/app/scripts:ro"
+          $run "$IMAGE" python -m scripts.check_db_tls "$url"
+          $run -v "$RUNNER_TEMP/pgtls:/certs:ro" -e SSL_CERT_FILE=/certs/server.crt "$IMAGE" \
+            python -m scripts.check_db_tls "$url" --expect-trusted
+          docker rm -f pgtls
       - name: Start it (migrations run at startup)
         run: |
           # Production mode, as on Render, with a throwaway signing key for this job.
