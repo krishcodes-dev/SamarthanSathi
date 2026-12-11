@@ -7,6 +7,7 @@ are Starlette routes, public by design.
 
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.dependencies.models import Dependant
@@ -15,6 +16,7 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from app.api.policies import POLICIES, public, require_admin, require_dispatcher
 from app.main import app
 from app.models.user import Role
+from app.services.auth import ACCESS_TOKEN_TTL
 from tests.conftest import auth_header
 from tests.factories import create_request
 
@@ -109,11 +111,20 @@ async def test_every_role_with_the_policy_gets_past_it(anon_client, route, role)
     if name(route) in ADMIN and role is not Role.ADMIN:
         pytest.skip("covered by the 403 test")
     (method,) = route.methods
-    response = await anon_client.request(method, concrete(route), headers=auth_header(role))
+    headers = auth_header(role)
+    if name(route) == f"GET {API}/stream":
+        # The stream ends when the token expires: one with a second left returns at once.
+        headers = auth_header(role, issued_at=expiring_in(seconds=1))
+    response = await anon_client.request(method, concrete(route), headers=headers)
     if name(route) == f"GET {API}/auth/me":
         assert response.json() == {"detail": "This account no longer exists or is disabled"}
     else:
         assert response.status_code not in (401, 403)
+
+
+def expiring_in(seconds: float) -> datetime:
+    """An issue time that makes a token expire `seconds` from now."""
+    return datetime.now(UTC) - ACCESS_TOKEN_TTL + timedelta(seconds=seconds)
 
 
 # ----- allowed_actions depends on the caller -----

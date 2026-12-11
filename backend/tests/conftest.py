@@ -149,9 +149,12 @@ TEST_USER_IDS = {
 }
 
 
-def auth_header(role: Role, user_id: uuid.UUID | None = None) -> dict[str, str]:
+def auth_header(
+    role: Role, user_id: uuid.UUID | None = None, issued_at: datetime | None = None
+) -> dict[str, str]:
+    """A bearer token for `role`. `issued_at` in the past makes one that expires sooner."""
     token = create_access_token(
-        user_id or TEST_USER_IDS[role], role, TEST_JWT_SECRET, datetime.now(UTC)
+        user_id or TEST_USER_IDS[role], role, TEST_JWT_SECRET, issued_at or datetime.now(UTC)
     )
     return {"Authorization": f"Bearer {token}"}
 
