@@ -21,6 +21,7 @@ from pydantic import (
 from app.models.crisis import Availability, RequestStatus, ResourceType
 from app.models.user import Role
 from app.services.lifecycle import Action, allowed_actions
+from app.services.masking import mask_phones
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
@@ -204,15 +205,31 @@ class RequestQuantities(BaseModel):
     )
 
 
+class MaskedRequest(BaseModel):
+    """A stored request leaving the API: phone numbers masked in the message and the contact
+    (gameplan 8.6, ADR 0031). The one place masking happens; preview, which stores nothing and
+    echoes the caller's own text, doesn't use it."""
+
+    @model_validator(mode="after")
+    def mask_phone_numbers(self) -> Self:
+        self.raw_text = mask_phones(self.raw_text)
+        if self.extraction is not None and self.extraction.contact:
+            # A copy: pydantic reuses an EntityExtraction it is given, and that one isn't ours.
+            self.extraction = self.extraction.model_copy(
+                update={"contact": mask_phones(self.extraction.contact)}
+            )
+        return self
+
+
 REFERENCE_CODE_DESCRIPTION = "The reporter's reference code, XXXX-XXXX (ADR 0030)"
 
 
-class CrisisRequestResponse(RequestQuantities):
-    """Schema for crisis request API response."""
+class CrisisRequestResponse(RequestQuantities, MaskedRequest):
+    """Schema for crisis request API response. Phone numbers are masked."""
 
     id: UUID
     reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
-    raw_text: str
+    raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     updated_at: datetime
     status: RequestStatus
@@ -242,12 +259,13 @@ class CrisisRequestResponse(RequestQuantities):
         )
 
 
-class CrisisRequestQueueItem(RequestQuantities):
-    """One queue row. Every field but the two explanation payloads is a real column (ADR 0003)."""
+class CrisisRequestQueueItem(RequestQuantities, MaskedRequest):
+    """One queue row. Every field but the two explanation payloads is a real column (ADR 0003).
+    Phone numbers are masked."""
 
     id: UUID
     reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
-    raw_text: str
+    raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     status: RequestStatus
     urgency_score: int = Field(..., description="Urgency score 0-100")

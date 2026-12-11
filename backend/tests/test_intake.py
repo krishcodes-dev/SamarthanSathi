@@ -1,5 +1,6 @@
 """
-Intake (gameplan 8.1, ADR 0030): idempotent submits, reference codes, the dispatcher's find by code.
+Intake (gameplan 8.1, ADR 0030): idempotent submits, reference codes, the dispatcher's find by code,
+and phone numbers masked in every response that returns a stored request (8.6, ADR 0031).
 
 The concurrent deliveries are in test_concurrency.py: they need committed rows.
 """
@@ -15,6 +16,7 @@ from app.models.crisis import (
     Channel,
     CrisisRequest,
     InboundMessage,
+    RequestStatus,
 )
 from app.services import intake as intake_module
 from app.services import reference_codes
@@ -24,6 +26,10 @@ from tests.factories import create_request
 
 API = "/api/v1"
 TEXT = "Medical emergency at Bandra Station, need ambulance immediately."
+PHONE_TEXT = "Medical emergency at Bandra Station, need ambulance, call +91 98765 43210"
+MASKED_PHONE_TEXT = "Medical emergency at Bandra Station, need ambulance, call +•• ••••• •••10"
+CONTACT = "+919876543210"
+MASKED_CONTACT = "+••••••••••10"
 
 
 async def count(db_session, model) -> int:
@@ -219,3 +225,69 @@ async def test_find_by_code_is_404_for_no_such_code(client, db_session, typed):
     response = await client.get(f"{API}/requests/by-code/{typed}")
     assert response.status_code == 404
     assert response.json() == {"detail": f"No request has the code {typed!r}"}
+
+
+# ----- phone numbers masked in every response with a stored request -----
+
+
+async def stored_with_phone(db_session) -> CrisisRequest:
+    return await create_request(
+        db_session,
+        raw_text=PHONE_TEXT,
+        extraction={"need_type": "medical", "contact": CONTACT, "location": "Bandra Station"},
+        quantity=3,
+    )
+
+
+def assert_masked(item: dict) -> None:
+    assert item["raw_text"] == MASKED_PHONE_TEXT
+    assert item["extraction"]["contact"] == MASKED_CONTACT
+
+
+async def test_submit_masks_its_response_and_stores_the_real_number(client, db_session):
+    body = submit_body(PHONE_TEXT, message_id=uuid.uuid4())
+    for expected in (201, 200):
+        response = await client.post(f"{API}/requests/submit", json=body)
+        assert response.status_code == expected
+        assert_masked(response.json())
+        assert "98765" not in response.text
+    stored = await db_session.scalar(select(CrisisRequest))
+    assert stored.raw_text == PHONE_TEXT and stored.extraction["contact"] == CONTACT
+
+
+async def test_preview_is_not_masked(anon_client):
+    response = await anon_client.post(f"{API}/requests/preview", json={"raw_text": PHONE_TEXT})
+    assert response.json()["raw_text"] == PHONE_TEXT
+    assert response.json()["extraction"]["contact"] == CONTACT
+
+
+async def test_the_reads_mask_phone_numbers(client, db_session):
+    request = await stored_with_phone(db_session)
+    assert_masked((await client.get(f"{API}/requests/{request.id}")).json())
+    assert_masked((await client.get(f"{API}/requests/by-code/{request.reference_code}")).json())
+    (item,) = (await client.get(f"{API}/requests/queue")).json()
+    assert_masked(item)
+
+
+async def test_the_changes_mask_phone_numbers(client, db_session):
+    request = await stored_with_phone(db_session)
+    quantity = await client.post(
+        f"{API}/requests/{request.id}/quantity", json={"requested_quantity": 4}
+    )
+    assert quantity.status_code == 200
+    assert_masked(quantity.json())
+    cancelled = await client.post(
+        f"{API}/requests/{request.id}/status", json={"status": "cancelled", "reason": "test"}
+    )
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == RequestStatus.CANCELLED
+    assert_masked(cancelled.json())
+
+
+async def test_no_route_returns_a_stored_number(client, db_session):
+    """A walk over every GET that takes a request id: none returns the digits."""
+    request = await stored_with_phone(db_session)
+    paths = ["", "/dispatches", "/events", "/matches"]
+    for path in paths:
+        response = await client.get(f"{API}/requests/{request.id}{path}")
+        assert response.status_code == 200, path
+        assert "98765" not in response.text and "43210" not in response.text, path

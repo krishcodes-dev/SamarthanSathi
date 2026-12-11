@@ -1,0 +1,42 @@
+"""Phone numbers masked in API responses (gameplan 8.6, ADR 0031).
+
+Applied only where a stored request leaves the API (schemas/crisis.py, MaskedRequest). Never in
+storage, the pipeline or the eval: they all need the real number.
+"""
+
+import re
+
+import phonenumbers
+from phonenumbers import Leniency
+
+MASK = "•"
+# Digits left visible at the end of each number: enough for a dispatcher to tell two numbers apart
+# or match one a caller reads out, too few to call anyone.
+VISIBLE_DIGITS = 2
+# The region phonenumbers assumes for numbers without a country code: the service is in Mumbai.
+REGION = "IN"
+# Any other run of 8 or more digits, with single spaces, dashes or dots inside: phone numbers
+# phonenumbers doesn't recognise. 8 is the shortest Indian landline without its STD code. Masking
+# a long number that isn't a phone is acceptable; missing a phone number isn't.
+LONG_DIGIT_RUN = re.compile(r"\d(?:[ .-]?\d){7,}")
+
+
+def _number_spans(text: str) -> list[tuple[int, int]]:
+    # POSSIBLE, not the default VALID: a number with a made-up or unassigned prefix is still masked.
+    found = [
+        (m.start, m.end)
+        for m in phonenumbers.PhoneNumberMatcher(text, REGION, leniency=Leniency.POSSIBLE)
+    ]
+    return found + [m.span() for m in LONG_DIGIT_RUN.finditer(text)]
+
+
+def mask_phones(text: str | None) -> str | None:
+    """Every digit of each phone number becomes MASK except its last VISIBLE_DIGITS; the rest of
+    the text, separators and the + included, is unchanged."""
+    if not text:
+        return text
+    masked: set[int] = set()
+    for start, end in _number_spans(text):
+        digits = [i for i in range(start, end) if text[i].isdigit()]
+        masked.update(digits[:-VISIBLE_DIGITS])
+    return "".join(MASK if i in masked else c for i, c in enumerate(text))

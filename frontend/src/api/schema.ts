@@ -267,7 +267,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a new crisis request
-         * @description The web channel's intake (ADR 0030). 201 when this call created the request; 200 with the same body when its client_message_id was already taken; 409 when that id came with another text.
+         * @description The web channel's intake (ADR 0030). 201 when this call created the request; 200 with the same body when its client_message_id was already taken; 409 when that id came with another text. Phone numbers in the response are masked (ADR 0031).
          */
         post: operations["submit_crisis_request_api_v1_requests_submit_post"];
         delete?: never;
@@ -743,6 +743,7 @@ export interface components {
         /**
          * CrisisRequestQueueItem
          * @description One queue row. Every field but the two explanation payloads is a real column (ADR 0003).
+         *     Phone numbers are masked.
          */
         CrisisRequestQueueItem: {
             /**
@@ -767,7 +768,10 @@ export interface components {
              * @description Type of need
              */
             need_type?: string | null;
-            /** Raw Text */
+            /**
+             * Raw Text
+             * @description The message, phone numbers masked
+             */
             raw_text: string;
             /**
              * Reference Code
@@ -800,7 +804,7 @@ export interface components {
         };
         /**
          * CrisisRequestResponse
-         * @description Schema for crisis request API response.
+         * @description Schema for crisis request API response. Phone numbers are masked.
          */
         CrisisRequestResponse: {
             /**
@@ -829,7 +833,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Raw Text */
+            /**
+             * Raw Text
+             * @description The message, phone numbers masked
+             */
             raw_text: string;
             /**
              * Reference Code

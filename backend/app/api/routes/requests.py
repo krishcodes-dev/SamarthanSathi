@@ -72,7 +72,7 @@ MAX_TOP_N = 20  # more than a dispatcher can compare; caps the scoring work per 
     description=(
         "The web channel's intake (ADR 0030). 201 when this call created the request; 200 with the "
         "same body when its client_message_id was already taken; 409 when that id came with "
-        "another text."
+        "another text. Phone numbers in the response are masked (ADR 0031)."
     ),
     responses={
         status.HTTP_200_OK: {
