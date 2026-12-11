@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import api, { type Provider } from '../../api/client';
-import AdminLayout from './AdminLayout';
+import ScreenLayout from '../../components/ScreenLayout';
 import { checkName, MAX_NAME_CHARS } from '../../utils/forms';
 import usePageTitle from '../../utils/usePageTitle';
 
 export default function AdminProviders() {
-    usePageTitle('Admin · Providers');
+    usePageTitle('Providers');
     const [providers, setProviders] = useState<Provider[] | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [name, setName] = useState('');
@@ -67,7 +67,7 @@ export default function AdminProviders() {
     };
 
     return (
-        <AdminLayout title="Providers">
+        <ScreenLayout title="Providers">
             <section className="card p-4 sm:p-5" aria-labelledby="add-provider">
                 <h2 id="add-provider" className="mb-3 text-base font-semibold">
                     Add a provider
@@ -183,6 +183,6 @@ export default function AdminProviders() {
                     ))}
                 </ul>
             </section>
-        </AdminLayout>
+        </ScreenLayout>
     );
 }

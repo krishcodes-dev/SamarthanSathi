@@ -3,13 +3,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AppRoutes } from './App';
 import type { LiveEvent } from './api/sse';
-import { LIVE_QUEUE_REFETCH_MS } from './pages/Dashboard';
 import useStore from './store/useStore';
 import { fakeApi, type Sent } from './test/fakeApi';
 import { fakeStream } from './test/fakeStream';
-import { REQUEST_ID, crisisRequest, session, signInAs } from './test/data';
+import { REQUEST_ID, RESOURCE_ID, crisisRequest, resource, session, signInAs } from './test/data';
 import throttle from './utils/throttle';
 import useLiveEvents, {
+    LIVE_REFETCH_MS,
     LIVE_RETRY_BASE_MS,
     LIVE_RETRY_JITTER,
     LIVE_RETRY_MAX_MS,
@@ -187,14 +187,14 @@ test('the dashboard refetches the queue when its stream reopens after the token 
     );
     await waitFor(() => expect(streams).toHaveLength(1));
     await waitFor(() => expect(queueCalls()).toBeGreaterThan(0));
-    await act(() => vi.advanceTimersByTimeAsync(LIVE_QUEUE_REFETCH_MS * 2)); // past any throttle
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS * 2)); // past any throttle
     const loaded = queueCalls();
 
     act(() => streams[0].end());
     await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_BASE_MS + 50));
     expect(streams).toHaveLength(2);
     await waitFor(() => expect(queueCalls()).toBe(loaded + 1));
-    await act(() => vi.advanceTimersByTimeAsync(LIVE_QUEUE_REFETCH_MS * 2));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS * 2));
     expect(queueCalls()).toBe(loaded + 1); // once
 });
 
@@ -266,7 +266,7 @@ test('the dashboard refetches the queue for request events, at most once every 2
     await waitFor(() => expect(streams).toHaveLength(1));
     await waitFor(() => expect(queueCalls()).toBeGreaterThan(0)); // the first load
     // Past the throttle window the stream's opening refetch started.
-    await act(() => vi.advanceTimersByTimeAsync(LIVE_QUEUE_REFETCH_MS * 2));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS * 2));
     const loaded = queueCalls();
 
     act(() => streams[0].send(event('resource_changed', 'x'))); // doesn't change the queue
@@ -277,7 +277,7 @@ test('the dashboard refetches the queue for request events, at most once every 2
         for (let i = 0; i < 5; i++) streams[0].send(event('request_changed', `r${i}`));
     });
     await waitFor(() => expect(queueCalls()).toBe(loaded + 1)); // at once
-    await act(() => vi.advanceTimersByTimeAsync(LIVE_QUEUE_REFETCH_MS - 100));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS - 100));
     expect(queueCalls()).toBe(loaded + 1);
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(queueCalls()).toBe(loaded + 2); // the rest of the burst, once
@@ -309,4 +309,63 @@ test('the detail page refetches its request when an event names it, and only the
 
     act(() => streams[0].send(event('request_changed', REQUEST_ID)));
     await waitFor(() => expect(loads()).toBe(loaded + 1));
+});
+
+// ----- the resource screens -----
+
+test('the resource list refetches on resource events, throttled, and when its stream opens', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sent = fakeApi((s) => {
+        if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') };
+        return { status: 200, data: [] };
+    });
+    const lists = () => sent.filter((s) => /\/resources$/.test(s.url)).length;
+    const streams = fakeStream();
+    render(
+        <MemoryRouter initialEntries={['/resources']}>
+            <AppRoutes />
+        </MemoryRouter>,
+    );
+    await waitFor(() => expect(streams).toHaveLength(1));
+    // The page's own first load, and one more for the stream opening.
+    await waitFor(() => expect(lists()).toBe(2));
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS * 2));
+    const loaded = lists();
+
+    act(() => streams[0].send(event('request_changed', 'r1'))); // the queue's, not the list's
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(lists()).toBe(loaded);
+
+    act(() => {
+        for (let i = 0; i < 4; i++) streams[0].send(event('resource_changed', `x${i}`));
+    });
+    await waitFor(() => expect(lists()).toBe(loaded + 1)); // at once
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS + 100));
+    expect(lists()).toBe(loaded + 2); // the rest of the burst, once
+});
+
+test('the resource page reloads when an event names its resource, and when its stream opens', async () => {
+    const sent = fakeApi((s) => {
+        if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') };
+        if (s.url.endsWith(`/resources/${RESOURCE_ID}`)) return { status: 200, data: resource() };
+        return { status: 200, data: [] };
+    });
+    const loads = () => sent.filter((s) => s.url.endsWith(`/resources/${RESOURCE_ID}`)).length;
+    const streams = fakeStream();
+    render(
+        <MemoryRouter initialEntries={[`/resources/${RESOURCE_ID}`]}>
+            <AppRoutes />
+        </MemoryRouter>,
+    );
+    await waitFor(() => expect(streams).toHaveLength(1));
+    await waitFor(() => expect(loads()).toBe(2)); // its first load, and the stream opening
+    await new Promise((r) => setTimeout(r, 50));
+
+    act(() => streams[0].send(event('resource_changed', 'another-resource')));
+    act(() => streams[0].send(event('request_changed', RESOURCE_ID)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(loads()).toBe(2);
+
+    act(() => streams[0].send(event('resource_changed', RESOURCE_ID)));
+    await waitFor(() => expect(loads()).toBe(3));
 });

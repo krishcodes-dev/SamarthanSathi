@@ -10,6 +10,9 @@ export const LIVE_RETRY_MAX_MS = 30_000;
 // Each wait is between half and all of that, at random, so tabs dropped by the same restart don't
 // all reconnect in the same instant.
 export const LIVE_RETRY_JITTER = 0.5;
+// Live updates refetch a page's list at most this often: a burst of events (a dispatch announces the
+// request and the resource; several dispatchers at work) costs one or two requests, not dozens.
+export const LIVE_REFETCH_MS = 2_000;
 
 /** How long to wait before reconnect number `attempt` (0 for the first after a good stream). */
 export function retryDelay(attempt: number, random: () => number = Math.random): number {

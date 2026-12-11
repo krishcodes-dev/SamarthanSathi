@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
+import { DEMO_ACCOUNTS } from '../auth/demoAccounts';
 import LandingPage from './LandingPage';
 
 test('the landing page offers two ways in: report a need, or open the dashboard', () => {
@@ -35,4 +36,14 @@ test.each([
         </MemoryRouter>,
     );
     expect(container).not.toHaveTextContent(phrase);
+});
+
+test('each demo account says in one line what its role can do', () => {
+    render(
+        <MemoryRouter>
+            <LandingPage />
+        </MemoryRouter>,
+    );
+    for (const account of DEMO_ACCOUNTS) expect(screen.getByText(account.can)).toBeInTheDocument();
+    expect(DEMO_ACCOUNTS.find((a) => a.role === 'admin')?.can).toMatch(/audit log/);
 });

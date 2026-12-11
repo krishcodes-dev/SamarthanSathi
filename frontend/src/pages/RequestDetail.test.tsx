@@ -82,7 +82,11 @@ test('it shows the need, place, quantities, history and timeline', async () => {
     expect(screen.getByText('Food need: +20')).toBeInTheDocument(); // the urgency reasoning
     const history = screen.getByRole('region', { name: 'Dispatches' });
     expect(within(history).getByText('15 units')).toBeInTheDocument();
-    expect(within(history).getByText(/from Dharavi Food Centre/)).toBeInTheDocument();
+    // Each dispatch links to the resource it came from.
+    expect(within(history).getByRole('link', { name: 'Dharavi Food Centre' })).toHaveAttribute(
+        'href',
+        expect.stringMatching(/^\/resources\//),
+    );
     expect(screen.getByText('Dispatched 15 units from Dharavi Food Centre')).toBeInTheDocument();
     const when = document.querySelector('time')!;
     expect(when.getAttribute('title')).toBe(new Date('2026-12-11T10:00:00Z').toLocaleString());

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -239,35 +239,54 @@ test('the landing page shows both demo accounts, and a button fills the sign-in 
 
 // ----- roles -----
 
-test('the Admin link shows for an admin only', async () => {
+const screens = () =>
+    within(screen.getByRole('navigation', { name: 'Screens' }))
+        .getAllByRole('link')
+        .map((l) => l.textContent);
+
+test('the navigation of an admin adds Providers and the Audit log', async () => {
     serve('admin');
     renderAt(`/dashboard`);
-    expect(await screen.findByRole('link', { name: /Admin/ })).toBeInTheDocument();
+    await screen.findByRole('button', { name: /Sign out/ });
+    expect(screens()).toEqual(['Dashboard', 'Resources', 'Providers', 'Audit log']);
 });
 
-test('a dispatcher sees no Admin link on any page', async () => {
+test('a dispatcher is offered only Dashboard and Resources, on every page', async () => {
     serve('dispatcher', (s) => {
         if (path(s) === `GET /requests/${REQUEST_ID}`)
             return { status: 200, data: crisisRequest() };
     });
     renderAt(`/requests/${REQUEST_ID}`);
     expect(await screen.findByRole('button', { name: /Sign out/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screens()).toEqual(['Dashboard', 'Resources']);
 
     await userEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
     expect(
         await screen.findByRole('heading', { name: 'Dispatcher dashboard' }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument();
+    expect(screens()).toEqual(['Dashboard', 'Resources']);
 });
 
-test('a dispatcher opening /admin sees the 403 page', async () => {
-    serve('dispatcher');
-    renderAt('/admin');
-    expect(await screen.findByRole('heading', { name: 'Not allowed' })).toBeInTheDocument();
-    expect(screen.getByText(/needs the admin role/)).toBeInTheDocument();
-    expect(document.title).toBe('Not allowed · SamarthanSathi');
-});
+test.each(['/admin/providers', '/admin/audit'])(
+    'a dispatcher opening %s by URL sees the 403 page',
+    async (url) => {
+        serve('dispatcher');
+        renderAt(url);
+        expect(await screen.findByRole('heading', { name: 'Not allowed' })).toBeInTheDocument();
+        expect(screen.getByText(/needs the admin role/)).toBeInTheDocument();
+        expect(document.title).toBe('Not allowed · SamarthanSathi');
+    },
+);
+
+test.each(['/admin', '/admin/resources'])(
+    'an old link, %s, opens the resources for either role',
+    async (url) => {
+        serve('dispatcher');
+        renderAt(url);
+        await waitFor(() => expect(where()).toBe('/resources'));
+        expect(await screen.findByRole('heading', { name: 'Resources' })).toBeInTheDocument();
+    },
+);
 
 // ----- sign out -----
 

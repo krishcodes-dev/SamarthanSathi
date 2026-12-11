@@ -6,32 +6,18 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import useStore from '../store/useStore';
-import useSession from '../store/useSession';
 import AccountMenu from '../components/AccountMenu';
-import {
-    ArrowLeft,
-    Info,
-    AlertTriangle,
-    Loader2,
-    Plus,
-    RefreshCw,
-    Settings,
-    X,
-} from 'lucide-react';
+import ScreenNav from '../components/ScreenNav';
+import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
-import useLiveEvents from '../utils/useLiveEvents';
+import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
 import throttle from '../utils/throttle';
 import { Link } from 'react-router-dom';
-
-// Live updates refetch the queue at most this often: a burst of events (a dispatch announces the
-// request and the resource; several dispatchers at work) costs one or two requests, not dozens.
-export const LIVE_QUEUE_REFETCH_MS = 2_000;
 
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
     const online = backendStatus === 'online';
-    const isAdmin = useSession((s) => s.user?.role === 'admin');
 
     const connect = async () => {
         if (await connectBackend()) fetchQueue();
@@ -62,7 +48,7 @@ export default function Dashboard() {
         () =>
             throttle(() => {
                 if (useStore.getState().backendStatus === 'online') fetchQueue();
-            }, LIVE_QUEUE_REFETCH_MS),
+            }, LIVE_REFETCH_MS),
         [fetchQueue],
     );
     useEffect(() => liveRefetch.cancel, [liveRefetch]);
@@ -115,11 +101,7 @@ export default function Dashboard() {
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        {isAdmin && (
-                            <Link to="/admin" className="btn-ghost">
-                                <Settings size={16} aria-hidden="true" /> Admin
-                            </Link>
-                        )}
+                        <ScreenNav />
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
