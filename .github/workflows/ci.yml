@@ -127,8 +127,10 @@ jobs:
           JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
           export JWT_SECRET
           # --memory: Render Free's limit, so running out of memory here kills it as Render would.
+          # TRUSTED_PROXY_HOPS=1: the login waves below claim their own addresses in
+          # X-Forwarded-For, so the per-IP limit doesn't stop them.
           docker run -d --name api --network host --memory 512m -e PORT=8000 -e ENV=production \
-            -e JWT_SECRET -e DATABASE_URL -e GEOCODING_EXTERNAL_ENABLED=false "$IMAGE"
+            -e TRUSTED_PROXY_HOPS=1 -e JWT_SECRET -e DATABASE_URL -e GEOCODING_EXTERNAL_ENABLED=false "$IMAGE"
           for i in $(seq 90); do
             curl -sf http://localhost:8000/health && exit 0
             sleep 2
@@ -139,18 +141,11 @@ jobs:
         run: docker run --rm --network host -e DATABASE_URL "$IMAGE" python seed_resources.py
       - name: Smoke flow (logins, preview, submit, queue, matches, dispatch, feedback, /health)
         run: backend/scripts/smoke.sh http://localhost:8000
-      - name: Simultaneous logins (more than MAX_CONCURRENT_HASHES), for the memory worst case
+      - name: Waves of simultaneous logins (more than the hashing threads), memory after each
+        # 3 waves of 6: memory kept after hashing would show as growth from wave to wave.
         run: |
-          # 6 at once, all as the demo dispatcher (published password; ADR 0027). With the smoke
-          # flow's 2 logins that is 8, under the per-IP limit of 10 a minute.
-          body='{"email": "dispatcher@samarthansathi.demo", "password": "demo-dispatcher-2026"}' # pragma: allowlist secret
-          for i in $(seq 6); do
-            curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/api/v1/auth/login \
-              -H 'Content-Type: application/json' --data "$body" > "login-$i.status" &
-          done
-          wait
-          cat login-*.status
-          test "$(cat login-*.status | grep -c '^200$')" = 6
+          set -o pipefail
+          backend/scripts/login_waves.sh http://localhost:8000 api 3 6 | tee waves.txt
       - name: Peak memory (includes the simultaneous logins)
         run: |
           peak=$(docker exec api sh -c \
