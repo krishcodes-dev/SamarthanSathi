@@ -40,6 +40,10 @@ ACCESS_TOKEN_TTL = timedelta(minutes=15)
 # A refresh token lives this long, so a dispatcher signs in about once a week (the nightly demo
 # reset ends every session sooner).
 REFRESH_TOKEN_TTL = timedelta(days=7)
+# A rotated refresh token presented again this soon after its rotation gets a new pair in the same
+# family instead of revoking it: two tabs (or a reload mid-refresh) send the same cookie within a
+# second or two of each other. A stolen token replayed this soon isn't caught (ADR 0027).
+REFRESH_REUSE_GRACE = timedelta(seconds=30)
 # 32 random bytes: 256 bits, beyond guessing; URL-safe base64 for the cookie.
 REFRESH_TOKEN_BYTES = 32
 JWT_ALGORITHM = "HS256"

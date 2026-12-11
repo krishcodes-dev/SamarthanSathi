@@ -34,8 +34,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isAnswer = (err: unknown) =>
     err instanceof ApiError && (err.status === 401 || err.status === 403);
 
-// One refresh at a time: two calls that 401 together share it. Refreshing the same cookie twice
-// would look like reuse to the server, which ends the session (ADR 0027).
+// One refresh at a time: two calls that 401 together share it, so a tab never sends two. Another
+// tab sending the same cookie is covered by the server's 30 s reuse grace (ADR 0027).
 let inFlight: Promise<Session> | null = null;
 function refreshOnce(timeout?: number): Promise<Session> {
     inFlight ??= api

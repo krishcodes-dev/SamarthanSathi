@@ -8,7 +8,7 @@ import { DEMO_ACCOUNTS, SESSION_NOTICE } from './auth/demoAccounts';
 import { WAKE_NOTICE_MS } from './store/useStore';
 import { fakeApi, type Sent } from './test/fakeApi';
 import { REQUEST_ID, crisisRequest, session } from './test/data';
-import type { Role } from './api/client';
+import { apiClient, setAccessToken, type Role } from './api/client';
 
 afterEach(() => {
     vi.useRealTimers();
@@ -114,6 +114,37 @@ test('a 401 triggers one refresh and one retry with the new token', async () => 
     ]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(where()).toBe('/dashboard');
+});
+
+test('calls that 401 at the same moment share one refresh, then each retries', async () => {
+    // Two refreshes of one cookie from one tab would be wasted work, and past the server's grace
+    // window would look like reuse (ADR 0027).
+    let refreshes = 0;
+    let finish: () => void = () => {};
+    const sent = fakeApi((s) => {
+        if (path(s) === 'POST /auth/refresh') {
+            refreshes += 1;
+            // Held open until both calls have had their 401, so they really overlap.
+            return new Promise((resolve) => {
+                finish = () => resolve({ status: 200, data: session('dispatcher', 'token-new') });
+            });
+        }
+        if (s.auth !== 'Bearer token-new')
+            return { status: 401, data: { detail: 'Your session has expired' } };
+        return { status: 200, data: [] };
+    });
+    setAccessToken('token-old');
+    const calls = Promise.all([apiClient.get('/requests/queue'), apiClient.get('/resources')]);
+    const expired = () =>
+        sent.filter((s) => s.auth === 'Bearer token-old' && path(s) !== 'POST /auth/refresh');
+    await waitFor(() => expect(expired()).toHaveLength(2));
+    await waitFor(() => expect(refreshes).toBe(1));
+    finish();
+    await calls;
+
+    expect(refreshes).toBe(1);
+    const retried = sent.filter((s) => s.auth === 'Bearer token-new').map(path);
+    expect(retried.sort()).toEqual(['GET /requests/queue', 'GET /resources']);
 });
 
 test('when the refresh fails too, the user goes to /login with the way back', async () => {

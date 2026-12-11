@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.routes import auth as auth_routes
 from app.core import rate_limit
@@ -24,6 +24,7 @@ from app.services.auth import (
     ARGON2_MEMORY_KIB,
     DEMO_ACCOUNT_EMAILS,
     MAX_CONCURRENT_HASHES,
+    REFRESH_REUSE_GRACE,
     REFRESH_TOKEN_TTL,
     create_access_token,
     decode_access_token,
@@ -305,10 +306,21 @@ async def test_refresh_rotates_the_token(anon_client, db_session):
     assert (await refresh(anon_client, second)).status_code == 200  # the new one works
 
 
+async def end_reuse_grace(db_session) -> None:
+    """Move every rotation back past REFRESH_REUSE_GRACE, as if the reuse came later."""
+    await db_session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.replaced_by.is_not(None))
+        .values(revoked_at=RefreshToken.revoked_at - REFRESH_REUSE_GRACE - timedelta(seconds=1))
+    )
+    await db_session.commit()
+
+
 async def test_reusing_a_rotated_token_revokes_the_whole_family(anon_client, db_session):
     await make_user(db_session)
     first = refresh_cookie(await login(anon_client))
     second = refresh_cookie(await refresh(anon_client, first))
+    await end_reuse_grace(db_session)
 
     reused = await refresh(anon_client, first)  # someone replays the old cookie
     assert reused.status_code == 401 and "used twice" in reused.json()["detail"]
@@ -319,11 +331,40 @@ async def test_reusing_a_rotated_token_revokes_the_whole_family(anon_client, db_
     assert all(t.revoked_at is not None for t in tokens)
 
 
+async def test_a_rotated_token_within_the_grace_window_gets_a_pair_in_the_family(
+    anon_client, db_session
+):
+    """Two tabs sent the same cookie: the second gets its own pair, and both tabs stay signed in."""
+    await make_user(db_session)
+    first = refresh_cookie(await login(anon_client))
+    tab_a = refresh_cookie(await refresh(anon_client, first))
+    again = await refresh(anon_client, first)
+    assert again.status_code == 200
+    tab_b = refresh_cookie(again)
+    assert len({first, tab_a, tab_b}) == 3
+    families = set((await db_session.scalars(select(RefreshToken.family_id))).all())
+    assert len(families) == 1
+    assert (await refresh(anon_client, tab_a)).status_code == 200
+    assert (await refresh(anon_client, tab_b)).status_code == 200
+
+
+async def test_the_grace_window_does_not_undo_a_logout(anon_client, db_session):
+    await make_user(db_session)
+    first = refresh_cookie(await login(anon_client))
+    second = refresh_cookie(await refresh(anon_client, first))
+    await anon_client.post(
+        f"{API}/auth/logout",
+        headers={**ORIGIN, "Cookie": f"{auth_routes.REFRESH_COOKIE}={second}"},
+    )
+    assert (await refresh(anon_client, first)).status_code == 401
+
+
 async def test_another_login_is_another_family(anon_client, db_session):
     await make_user(db_session)
     laptop = refresh_cookie(await login(anon_client))
     phone = refresh_cookie(await login(anon_client))
     await refresh(anon_client, laptop)
+    await end_reuse_grace(db_session)
     await refresh(anon_client, laptop)  # reuse: ends the laptop's family only
     assert (await refresh(anon_client, phone)).status_code == 200
 

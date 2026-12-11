@@ -92,7 +92,7 @@ export interface paths {
         put?: never;
         /**
          * Swap the refresh cookie for a new access token
-         * @description Rotates the refresh token. A token that was already rotated revokes its whole family (reuse detection). Needs an Origin header from the dashboard.
+         * @description Rotates the refresh token. A token rotated more than 30 s ago revokes its whole family (reuse detection); within 30 s it gets a new pair in the family (two tabs). Needs an Origin header from the dashboard.
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;

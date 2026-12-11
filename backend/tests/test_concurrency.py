@@ -17,17 +17,20 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.routes.auth import REFRESH_COOKIE
 from app.core.database import get_db
 from app.main import app
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, Provider, RequestStatus, Resource
-from app.models.user import Role
+from app.models.user import RefreshToken, Role, User
+from app.services.auth import hash_password
 from tests.conftest import TEST_DATABASE_URL, auth_header
 from tests.factories import build_request, build_resource
 
 pytestmark = pytest.mark.concurrency
 
 API = "/api/v1"
+ORIGIN = {"Origin": "http://localhost:5173"}  # in the default CORS_ORIGINS
 STOCK = 5  # the scenario from D4: stock 5 ...
 RACERS = 20  # ... and 20 simultaneous single-unit dispatches
 REPEATS = 5  # a lock bug can pass once by luck; five rounds make that unlikely
@@ -413,3 +416,52 @@ async def test_quantity_corrections_and_dispatches_fulfil_once(client, sessionma
     assert fulfilled == logged
     assert_fulfilled_exactly_when_met(trail, CORRECTION_NEED)
     assert (status == RequestStatus.FULFILLED) == (became(trail, "fulfilled") == 1)
+
+
+# ----- refresh: two tabs (ADR 0027) -----
+
+TABS = 2  # two tabs that load at the same moment, each sending the same refresh cookie
+PASSWORD = "two tabs, one cookie"  # pragma: allowlist secret (a throwaway test account)
+
+
+@pytest.fixture
+async def signed_in(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIterator[User]:
+    """A committed user; deleted afterwards, and their refresh tokens with them (CASCADE)."""
+    user = User(
+        id=uuid.uuid4(),
+        email=f"tabs-{uuid.uuid4().hex[:8]}@example.org",
+        password_hash=hash_password(PASSWORD),
+        role=Role.DISPATCHER,
+    )
+    async with sessionmaker() as session:
+        session.add(user)
+        await session.commit()
+    try:
+        yield user
+    finally:
+        async with sessionmaker() as session:
+            await session.execute(delete(User).where(User.id == user.id))
+            await session.commit()
+
+
+async def test_simultaneous_refreshes_with_one_cookie_keep_the_family(
+    client, sessionmaker, signed_in
+):
+    login = await client.post(
+        f"{API}/auth/login", json={"email": signed_in.email, "password": PASSWORD}
+    )
+    cookie = {"Cookie": f"{REFRESH_COOKIE}={login.cookies[REFRESH_COOKIE]}", **ORIGIN}
+    responses = await asyncio.gather(
+        *(client.post(f"{API}/auth/refresh", headers=cookie) for _ in range(TABS))
+    )
+    assert [r.status_code for r in responses] == [200] * TABS
+    async with sessionmaker() as session:
+        tokens = (
+            await session.scalars(select(RefreshToken).where(RefreshToken.user_id == signed_in.id))
+        ).all()
+    assert len({t.family_id for t in tokens}) == 1
+    live = [t for t in tokens if t.revoked_at is None]
+    assert len(live) == TABS  # each tab holds a working token: nobody was signed out
+    for response in responses:
+        again = {"Cookie": f"{REFRESH_COOKIE}={response.cookies[REFRESH_COOKIE]}", **ORIGIN}
+        assert (await client.post(f"{API}/auth/refresh", headers=again)).status_code == 200

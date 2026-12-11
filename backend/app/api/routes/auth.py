@@ -23,6 +23,7 @@ from app.schemas.auth import LoginRequest, TokenResponse, UserInfo
 from app.services.auth import (
     ACCESS_TOKEN_TTL,
     DEMO_ACCOUNT_EMAILS,
+    REFRESH_REUSE_GRACE,
     REFRESH_TOKEN_TTL,
     Principal,
     create_access_token,
@@ -88,6 +89,19 @@ async def issue(
     return row, body
 
 
+async def in_reuse_grace(db: AsyncSession, rotated: RefreshToken) -> bool:
+    """A rotated token, rotated within REFRESH_REUSE_GRACE, whose family is still signed in (a
+    logout or a detected reuse in between ends the grace too)."""
+    if rotated.revoked_at is None or rotated.revoked_at <= utcnow() - REFRESH_REUSE_GRACE:
+        return False
+    live = await db.scalar(
+        select(RefreshToken.id)
+        .where(RefreshToken.family_id == rotated.family_id, RefreshToken.revoked_at.is_(None))
+        .limit(1)
+    )
+    return live is not None
+
+
 async def revoke_family(db: AsyncSession, family_id: uuid.UUID) -> None:
     await db.execute(
         update(RefreshToken)
@@ -136,8 +150,9 @@ async def login(
     "/refresh",
     response_model=TokenResponse,
     summary="Swap the refresh cookie for a new access token",
-    description="Rotates the refresh token. A token that was already rotated revokes its whole "
-    "family (reuse detection). Needs an Origin header from the dashboard.",
+    description="Rotates the refresh token. A token rotated more than 30 s ago revokes its whole "
+    "family (reuse detection); within 30 s it gets a new pair in the family (two tabs). Needs an "
+    "Origin header from the dashboard.",
     dependencies=[Depends(public), Depends(same_origin), Depends(refresh_limit)],
 )
 async def refresh(
@@ -156,11 +171,14 @@ async def refresh(
     if stored is None:
         return signed_out("Not signed in")
     if stored.replaced_by is not None:
-        # Already rotated: someone else has (or had) this token. End every session it led to.
-        await revoke_family(db, stored.family_id)
-        await db.commit()
-        return signed_out("This sign-in was used twice, so it has been ended: sign in again")
-    if stored.revoked_at is not None or stored.expires_at <= utcnow():
+        # Already rotated. Within the grace window it's another tab that sent the same cookie:
+        # give it a new pair in the family. After it, someone else has (or had) this token: end
+        # every session it led to.
+        if not await in_reuse_grace(db, stored):
+            await revoke_family(db, stored.family_id)
+            await db.commit()
+            return signed_out("This sign-in was used twice, so it has been ended: sign in again")
+    elif stored.revoked_at is not None or stored.expires_at <= utcnow():
         return signed_out("Your session has ended: sign in again")
     user = await db.get(User, stored.user_id)
     if user is None or user.disabled_at is not None:
@@ -169,9 +187,10 @@ async def refresh(
         return signed_out("This account is disabled")
 
     new, token = await issue(db, response, user, family_id=stored.family_id)
-    await db.flush()  # the new row exists before the old one points at it
-    stored.revoked_at = utcnow()
-    stored.replaced_by = new.id
+    if stored.replaced_by is None:
+        await db.flush()  # the new row exists before the old one points at it
+        stored.revoked_at = utcnow()  # the rotation time, which the grace window counts from
+        stored.replaced_by = new.id
     await db.commit()
     return token
 

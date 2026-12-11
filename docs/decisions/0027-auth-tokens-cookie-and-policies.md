@@ -39,6 +39,18 @@ that was already rotated means two parties hold it, so the whole family is revok
 sign in again (reuse detection). Logout revokes the family and clears the cookie. The refresh takes
 a row lock, so two refreshes of the same token are handled one at a time.
 
+**Reuse grace.** Two tabs that load at the same moment send the same cookie. The first rotates it;
+without a grace period the second would look like reuse and end both sessions. So a rotated token
+presented again within `REFRESH_REUSE_GRACE` (30 s) of its rotation gets a new pair in the same
+family, as long as the family is still live (a logout or a detected reuse in between ends the grace
+too). After the window, reuse revokes the family as before. Within one tab, calls that get a 401 at
+the same moment share one refresh (a single in-flight promise), so a tab never sends two.
+
+The trade-off: a stolen refresh token replayed within 30 s of the real holder's refresh isn't
+caught; the thief gets a working pair in the family. 30 s is far more than the gap between two
+tabs loading together, even on a slow connection. An attacker who can read the HttpOnly cookie that quickly already
+has the browser, and the family still dies the first time either party's token is replayed later.
+
 **Cookie.** `HttpOnly; Secure; SameSite=Lax`, host-only (no `Domain`, so only the API's host
 gets it), `Path=/api/v1/auth`, `Max-Age` 7 days. SameSite=Lax is enough because the dashboard and
 the API are same-site: the browser still sends the cookie on the dashboard's own requests.
@@ -76,9 +88,8 @@ on the caller: empty for a signed-out reporter, the full list for either role.
 - A role change or a disabled account takes effect at the user's next refresh, at most
   15 minutes later, because access tokens aren't looked up. A disabled user's refresh revokes the
   family.
-- Two tabs refreshing the very same cookie at the same instant look like reuse, and that session
-  ends. A single tab never sends two refreshes at once, so in practice this needs simultaneous
-  reloads.
+- A stolen refresh token replayed within `REFRESH_REUSE_GRACE` (30 s) of a rotation isn't
+  detected as reuse (see "Reuse grace").
 - The demo passwords are public by design. The nightly reset restores the accounts and empties
   `refresh_tokens`, so every session ends then.
 
