@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.16 · 2026-12-11 (after the Phase 7A fixups)
+> Version 1.17 · 2026-12-11 (after the Phase 7B review)
 
 ---
 
@@ -439,6 +439,15 @@ flowchart LR
 | 2026-12-11 | argon2 runs on its own pool of 2 threads. CI fires three waves of 6 logins and fails on more than 5 MiB of growth or a peak of 420 MiB (measured 387, 387, 386; peak 390) | On the shared threadpool every thread that had hashed kept a 19 MiB block (425 → 444 MiB across the waves), which would grow for days on a live server |
 | 2026-12-11 | The nightly reset runs on two off-peak schedules, 02:47 and 04:13 IST | GitHub runs schedules best-effort: one run started 12 h late and one never started; the reset is idempotent |
 | 2026-12-11 | After a deploy that adds seeded rows (demo accounts, providers), run the reset by hand before using them | The container runs migrations at start, not the seed |
+| 2026-12-11 | Phase 7B reviewed and approved, with fixups before merge | Gameplan v1.17 |
+| 2026-12-11 | O2 decided: in-process pub/sub. Events are published after the commit and carry only a kind and an id; clients refetch. LISTEN/NOTIFY if there is ever more than one instance (ADR 0028) | One instance runs; no message text or contact details travel over the stream |
+| 2026-12-11 | The dashboard reads the stream with fetch, the token in the Authorization header and never in the URL. The stream closes while the tab is hidden and ends when the token expires | Access logs record URLs; a forgotten tab mustn't keep the free server awake |
+| 2026-12-11 | A cap on open streams, sized by measuring the docker job's peak with every stream open | Each stream holds memory on a 512 MB server |
+| 2026-12-11 | Verified TLS to Neon for both drivers, against the CA bundle file rather than `sslrootcert=system` (the psycopg2 wheel's OpenSSL looks for CAs in a build path that doesn't exist). Channel binding on the migration connection only, since asyncpg has none (ADR 0029) | Closes the known gap from 5A; a failed check stops the migration step, so the old version keeps serving |
+| 2026-12-11 | Security headers on every API response, a strict CSP on the dashboard (no inline script or style), and HSTS without includeSubDomains or preload | .dev is preloaded as a whole TLD, so every krishcodes.dev host is already HTTPS-only; the rest of the domain isn't this project's |
+| 2026-12-11 | CORS uses Starlette's stock middleware: the dashboard's origin only, with credentials, GET/POST/PATCH, and the Authorization and Content-Type headers | Browsers act on Access-Control-Allow-Origin, which other origins never get; a subclass added code without adding protection |
+| 2026-12-11 | Every public route has a rate limit except `/health/live` and `/`, enforced by a test that walks them; `/health` allows 30 a minute per IP | `/health` queries the database |
+| 2026-12-11 | The dashboard shows whether live updates are connected; built in 7C | People should know when updates pause |
 
 ---
 
