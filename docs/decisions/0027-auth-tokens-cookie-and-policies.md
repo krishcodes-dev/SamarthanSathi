@@ -20,9 +20,15 @@ with deterministic ids and published passwords, and the nightly reset restores t
 
 **Passwords.** argon2id through argon2-cffi at OWASP's minimum parameters: 19 MiB, 2 passes,
 1 lane (`ARGON2_*` in `services/auth.py`). The library's default of 64 MiB would let a handful of
-simultaneous logins use up the 512 MB. A semaphore lets at most 2 hashes run at once (38 MiB),
-since the per-IP rate limit doesn't stop many addresses logging in together. Hashing and verifying
-run in the threadpool, never on the event loop. An unknown email still runs one verify against a
+simultaneous logins use up the 512 MB. The API hashes and verifies on a dedicated pool of
+`HASH_THREADS` = 2 threads (`check_password`, awaited with `run_in_executor`, shut down with the
+app): at most 2 hashes at once (38 MiB), the rest queue, since the per-IP rate limit doesn't stop
+many addresses logging in together. Never on the event loop, and never on the shared threadpool.
+The first version capped the shared threadpool with a semaphore instead, and CI's docker job showed
+memory growing from one wave of 6 simultaneous logins to the next (425, 443, 444 MiB; peak 447 of
+the 450 gate): each threadpool thread that had ever hashed kept its freed 19 MiB, and that pool has
+up to 40 threads. With its own 2 threads only those 2 ever hold argon2 memory, and CI checks that
+the waves stay flat (at most 5 MiB of growth from wave 1 to wave 3, peak under 420 MiB). An unknown email still runs one verify against a
 dummy hash, so the response time doesn't reveal which emails have accounts, and the answer is the
 same 401 "Wrong email or password".
 

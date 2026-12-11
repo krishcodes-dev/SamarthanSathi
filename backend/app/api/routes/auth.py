@@ -9,7 +9,6 @@ family. Refresh and logout are cookie-authenticated, so they check the Origin he
 import uuid
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,11 +25,11 @@ from app.services.auth import (
     REFRESH_REUSE_GRACE,
     REFRESH_TOKEN_TTL,
     Principal,
+    check_password,
     create_access_token,
     new_refresh_token,
     refresh_token_hash,
     utcnow,
-    verify_password,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -129,10 +128,8 @@ async def login(
         login_email_limit.check(email)
     user = await db.scalar(select(User).where(func.lower(User.email) == email))
     # Always one verify, against a dummy hash for an unknown email: the timing doesn't say which
-    # emails have accounts. In a thread: argon2 takes ~50 ms of CPU.
-    matches = await run_in_threadpool(
-        verify_password, user.password_hash if user else None, body.password
-    )
+    # emails have accounts. On the hash pool: argon2 takes ~50 ms of CPU.
+    matches = await check_password(user.password_hash if user else None, body.password)
     if user is None or not matches:
         if limited:
             login_email_limit.count(email)

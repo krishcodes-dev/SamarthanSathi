@@ -16,6 +16,7 @@ from app.api.health import router as health_router
 from app.api.policies import public
 from app.core.config import get_settings
 from app.core.database import get_engine
+from app.services.auth import shutdown_hash_pool
 from app.services.extraction import nlp
 from app.utils.logger import configure_logging
 
@@ -44,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
     logger.info("Shutting down")
+    shutdown_hash_pool()
     await get_engine().dispose()
 
 

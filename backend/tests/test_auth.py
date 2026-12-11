@@ -3,10 +3,10 @@ Sign-in (gameplan 7.1, ADR 0027): login, tokens, refresh rotation and reuse dete
 cookie's attributes and the Origin check.
 """
 
+import asyncio
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -23,9 +23,10 @@ from app.services.auth import (
     ACCESS_TOKEN_TTL,
     ARGON2_MEMORY_KIB,
     DEMO_ACCOUNT_EMAILS,
-    MAX_CONCURRENT_HASHES,
+    HASH_THREADS,
     REFRESH_REUSE_GRACE,
     REFRESH_TOKEN_TTL,
+    check_password,
     create_access_token,
     decode_access_token,
     hash_password,
@@ -76,24 +77,28 @@ def test_passwords_are_argon2id_at_owasp_minimum_parameters():
     assert not verify_password("not a hash", PASSWORD)
 
 
-def test_at_most_max_concurrent_hashes_run_at_once(monkeypatch):
-    """More simultaneous logins than the cap: the rest wait, so memory stays at cap × 19 MiB."""
-    running, peak, lock = [0], [0], threading.Lock()
+async def test_passwords_are_checked_on_the_hash_pool_two_at_a_time(monkeypatch):
+    """More simultaneous logins than the pool: they all run on its 2 threads, 2 at a time, so
+    argon2's memory is only ever in those threads (ADR 0027)."""
+    running, peak, threads, lock = [0], [0], set(), threading.Lock()
 
     class SlowHasher:
-        def hash(self, password: str) -> str:
+        def verify(self, stored: str, password: str) -> bool:
             with lock:
                 running[0] += 1
                 peak[0] = max(peak[0], running[0])
+                threads.add(threading.current_thread().name)
             time.sleep(0.05)
             with lock:
                 running[0] -= 1
-            return "hashed"
+            return True
 
     monkeypatch.setattr(auth_service, "_hasher", SlowHasher())
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(auth_service.hash_password, ["x"] * 6))
-    assert MAX_CONCURRENT_HASHES == 2 and peak[0] == MAX_CONCURRENT_HASHES
+    results = await asyncio.gather(*(check_password("stored", "x") for _ in range(6)))
+    assert results == [True] * 6
+    assert HASH_THREADS == 2 and peak[0] == HASH_THREADS
+    assert len(threads) <= HASH_THREADS
+    assert all(name.startswith("argon2") for name in threads), threads
 
 
 # ----- login -----
@@ -141,7 +146,7 @@ async def test_a_wrong_password_and_an_unknown_email_get_the_same_answer(
         verified.append(password_hash)
         return verify_password(password_hash, password)
 
-    monkeypatch.setattr(auth_routes, "verify_password", spy)
+    monkeypatch.setattr(auth_service, "verify_password", spy)
     wrong = await login(anon_client, password=WRONG)
     unknown = await login(anon_client, email="nobody@example.org")
     assert wrong.status_code == unknown.status_code == 401

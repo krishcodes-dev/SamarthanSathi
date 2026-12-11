@@ -1,14 +1,16 @@
 """
 Passwords and tokens (gameplan 7.1, ADR 0027): pure functions, no database and no request.
 
-Hashing is slow on purpose and blocks its thread: routes call `hash_password` and
-`verify_password` through a threadpool, never on the event loop.
+Hashing is slow on purpose and blocks its thread. The API checks passwords with
+`check_password`, which runs on a pool of HASH_THREADS threads of its own: never on the event
+loop, and never on the shared threadpool. Scripts (the seed) call the blocking functions directly.
 """
 
+import asyncio
 import hashlib
 import secrets
-import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -25,10 +27,11 @@ from app.models.user import Role
 ARGON2_MEMORY_KIB = 19 * 1024
 ARGON2_TIME_COST = 2  # passes over that memory
 ARGON2_PARALLELISM = 1  # lanes: one, so a hash uses one CPU of the single free instance
-# At most this many hashes run at once: 2 × 19 MiB; further logins wait their turn (in their
-# thread). The rate limits alone don't bound it: many IPs can log in at the same moment. CI's
-# docker job fires more logins than this at once and checks the memory peak.
-MAX_CONCURRENT_HASHES = 2
+# The API hashes on this many threads of its own, so at most 2 × 19 MiB is in use and further
+# logins queue. A pool, not a cap on the shared threadpool: glibc keeps freed argon2 memory in
+# each thread's malloc arena, so the memory kept grows with the threads that have ever hashed.
+# Only these 2 ever do. CI's docker job checks memory stays flat over waves of logins.
+HASH_THREADS = 2
 
 # The seeded demo accounts (seed_resources.DEMO_ACCOUNTS). Their passwords are published on the
 # landing page, so there is nothing to guess: the per-email login limit skips them (the per-IP
@@ -53,13 +56,13 @@ _hasher = PasswordHasher(
     memory_cost=ARGON2_MEMORY_KIB,
     parallelism=ARGON2_PARALLELISM,
 )
-_hash_slots = threading.BoundedSemaphore(MAX_CONCURRENT_HASHES)
+_hash_pool = ThreadPoolExecutor(max_workers=HASH_THREADS, thread_name_prefix="argon2")
 
 
 def hash_password(password: str) -> str:
-    """argon2id, as a PHC string ($argon2id$v=19$m=19456,t=2,p=1$…). Blocks: call it in a thread."""
-    with _hash_slots:
-        return _hasher.hash(password)
+    """argon2id, as a PHC string ($argon2id$v=19$m=19456,t=2,p=1$…). Blocks: in the API, only
+    on the hash pool."""
+    return _hasher.hash(password)
 
 
 @cache
@@ -69,15 +72,24 @@ def _dummy_hash() -> str:
 
 def verify_password(password_hash: str | None, password: str) -> bool:
     """True if the password matches. With no hash (unknown email) it verifies against a dummy
-    hash anyway, so an unknown email takes as long as a wrong password. Blocks: call it in a
-    thread."""
-    stored = password_hash or _dummy_hash()  # outside the slot: it takes one of its own
-    with _hash_slots:
-        try:
-            _hasher.verify(stored, password)
-        except (VerificationError, InvalidHashError):
-            return False
+    hash anyway, so an unknown email takes as long as a wrong password. Blocks: in the API, use
+    `check_password`."""
+    try:
+        _hasher.verify(password_hash or _dummy_hash(), password)
+    except (VerificationError, InvalidHashError):
+        return False
     return password_hash is not None
+
+
+async def check_password(password_hash: str | None, password: str) -> bool:
+    """`verify_password` on the hash pool, awaited: the event loop stays free meanwhile."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_hash_pool, verify_password, password_hash, password)
+
+
+def shutdown_hash_pool() -> None:
+    """At app shutdown: let a hash in progress finish, and stop the pool's threads."""
+    _hash_pool.shutdown(wait=True, cancel_futures=True)
 
 
 @dataclass(frozen=True)

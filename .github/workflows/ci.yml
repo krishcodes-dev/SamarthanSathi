@@ -108,6 +108,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5433/samarthansathi_demo?sslmode=disable # pragma: allowlist secret
       # Fail above this: leaves 62 MiB of headroom under Render Free's 512 MiB.
       MEMORY_LIMIT_MIB: 450
+      # From wave 1 to wave 3 of the login waves: a few MiB of noise, well under one 19 MiB argon2
+      # block, which is what each extra hashing thread kept before the hash pool (ADR 0027).
+      WAVE_GROWTH_LIMIT_MIB: 5
+      # The peak after the waves: the gate above, with room to spare for real traffic.
+      WAVES_PEAK_LIMIT_MIB: 420
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
@@ -146,6 +151,13 @@ jobs:
         run: |
           set -o pipefail
           backend/scripts/login_waves.sh http://localhost:8000 api 3 6 | tee waves.txt
+          first=$(awk '/^wave 1:/ {print $3}' waves.txt)
+          last=$(awk '/^wave 3:/ {print $3}' waves.txt)
+          peak=$(awk '/^peak:/ {print $2}' waves.txt)
+          echo "Waves: $(grep '^wave' waves.txt | tr '\n' ' '); peak $peak MiB" >> "$GITHUB_STEP_SUMMARY"
+          # Flat: argon2 memory stays in the 2 hash threads, so more waves don't keep more.
+          test $((last - first)) -le "$WAVE_GROWTH_LIMIT_MIB"
+          test "$peak" -lt "$WAVES_PEAK_LIMIT_MIB"
       - name: Peak memory (includes the simultaneous logins)
         run: |
           peak=$(docker exec api sh -c \
