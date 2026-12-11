@@ -4,8 +4,11 @@ the production auth settings and demo accounts (Phase 7A).
 Every URL here is made up: no real host, user or password.
 """
 
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from starlette.requests import Request
 
 from app.core import rate_limit
@@ -20,8 +23,9 @@ from app.core.config import (
 )
 from app.core.database import Base
 from app.core.rate_limit import RateLimit, client_ip
+from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, DispatchLog, Provider, Resource
-from app.models.feedback import UserFeedback
+from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 from app.models.user import RefreshToken, Role, User
 from reset_demo import TABLES, confirmed, describe_target, reset
 from seed_resources import (
@@ -211,6 +215,58 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
 
     assert await total(Resource) == len(RESOURCES) == 33
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
+
+
+async def test_the_reset_empties_a_row_in_every_table(db_session):
+    """A live night's worth of rows, one in every table, including the ones a foreign key protects
+    (ON DELETE RESTRICT from dispatch_logs to resources, Phase 6B): one TRUNCATE takes them all."""
+    extra = await create_resource(db_session, provider_name="made up shelter")
+    request = await create_request(db_session)
+    user = User(id=uuid.uuid4(), email="night@example.org", password_hash="x", role=Role.ADMIN)
+    db_session.add(user)
+    await db_session.flush()
+    token = RefreshToken(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        family_id=uuid.uuid4(),
+        token_hash=b"0" * 32,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    db_session.add_all(
+        [
+            token,
+            DispatchLog(request_id=request.id, resource_id=extra.id, dispatched_quantity=1),
+            AuditEvent(
+                actor=str(user.id),
+                action="dispatched",
+                entity_type="request",
+                entity_id=request.id,
+                changes={},
+            ),
+            UserFeedback(request_id=request.id, is_correct=True),
+            DispatcherFeedback(request_id=request.id, extraction_rating=4),
+            ReporterCorrection(
+                request_id=request.id,
+                corrected={},
+                original_extraction={},
+                original_urgency={},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    async def counts() -> dict[str, int]:
+        rows = {}
+        for table in TABLES:
+            rows[table] = await db_session.scalar(text(f"SELECT count(*) FROM {table}"))
+        return rows
+
+    assert all(n > 0 for n in (await counts()).values()), await counts()
+
+    await reset(db_session)  # inside the test's transaction, rolled back afterwards
+
+    seeded = {"resources": 33, "providers": 33, "users": len(DEMO_ACCOUNTS)}
+    assert await counts() == {table: seeded.get(table, 0) for table in TABLES}
 
 
 async def test_the_seed_is_idempotent_with_deterministic_ids(db_session):
