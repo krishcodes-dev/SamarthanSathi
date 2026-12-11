@@ -55,6 +55,12 @@ LOGOUT_PER_MINUTE = 10
 REFRESH_PER_MINUTE = 30
 
 
+def clock() -> float:
+    """The limiter's own clock, so tests can pin or move it without freezing `time.monotonic`
+    for the event loop as well."""
+    return time.monotonic()
+
+
 def client_ip(request: Request, trusted_proxy_hops: int) -> str:
     """The caller's address. Behind N trusted proxies, each appends the address it received the
     request from to X-Forwarded-For, so the client is the Nth entry from the right. Entries further
@@ -96,7 +102,7 @@ class RateLimit:
     def _current_window(self) -> float:
         """The clock now; a new window drops the old counts, so memory only holds the keys seen
         in this one."""
-        now = time.monotonic()
+        now = clock()
         window = int(now // self.window_seconds)
         if window != self._window:
             self._window = window
