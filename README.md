@@ -9,7 +9,7 @@ resources that can meet it by distance and stock, and records the dispatch under
 lock.
 
 **Live demo: https://samarthansathi.krishcodes.dev**. The demo data resets every night at
-03:00 IST. The free server sleeps after 15 idle minutes, so the first visit waits while it wakes:
+about 03:00 IST. The free server sleeps after 15 idle minutes, so the first visit waits while it wakes:
 about 36 s from opening the dashboard to the queue, measured on 2026-12-11 (the dashboard says so
 while it waits).
 
@@ -128,7 +128,7 @@ Docker build with a smoke test, on every pull request.
 - **Mumbai only.** The landmark table, the seed resources and the place rules are all Mumbai.
 - **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
   above). An ML or LLM tier is planned, behind a new held-out set.
-- **Demo data resets nightly.** Requests, dispatches and audit events are deleted at 03:00 IST,
+- **Demo data resets nightly.** Requests, dispatches and audit events are deleted at about 03:00 IST,
   and the 33 demo resources and their providers restored.
 - **No live updates.** The queue and the detail page refresh after your own actions and when you
   come back to the tab, not while you watch: there is no polling, which would keep the free API

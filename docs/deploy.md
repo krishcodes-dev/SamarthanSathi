@@ -46,7 +46,8 @@ below. Never into a file, a commit, a chat or a screenshot.
 
 ## 2. GitHub: the nightly reset secret
 
-The reset workflow (`.github/workflows/demo-reset.yml`) runs every night at 03:00 IST. It brings
+The reset workflow (`.github/workflows/demo-reset.yml`) runs every night at 02:47 IST, with a
+backup run at 04:13 IST (see section 8 for why there are two). It brings
 the schema up to date, deletes every request, dispatch, feedback and correction, and puts back the
 33 demo resources. It also creates the tables on an empty database, so it is how the Neon database
 gets its tables and data the first time.
@@ -223,6 +224,17 @@ gh run watch
 ```
 
 (It can only be run by hand once the workflow is on `main`.)
+
+**After a deploy that adds seeded rows** (demo accounts, providers, anything `seed_resources.py`
+creates), run the reset by hand before using them. The container runs the migrations when it
+starts, not the seed, so a new table is there but empty until a reset fills it. Phase 7A's deploy
+showed it: the demo logins answered "Wrong email or password" until the reset seeded the accounts.
+
+**If the morning queue still shows yesterday's requests**, run the reset by hand. GitHub runs
+schedules best-effort: they can start hours late or not at all (the first scheduled run started
+12 hours late, and the next night's never ran). The two nightly slots (02:47 and 04:13 IST) make a
+missed night unlikely, not impossible. GitHub → **Actions** → **Demo reset** shows whether a
+`schedule` run happened last night.
 
 **GitHub turns the nightly schedule off after 60 days with no activity in the repository** (no
 pushes, PRs or merges; this is a public repo). To spot it: GitHub → **Actions** → **Demo reset**
