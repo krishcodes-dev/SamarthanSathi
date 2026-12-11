@@ -123,7 +123,11 @@ async def test_invalid_corrections_are_422_and_store_nothing(client, db_session,
 
 async def test_confirmed_and_preview_id_are_gone_from_the_contract(client):
     schema = (await client.get("/openapi.json")).json()["components"]["schemas"]
-    assert set(schema["CrisisRequestCreate"]["properties"]) == {"raw_text", "corrections"}
+    assert set(schema["CrisisRequestCreate"]["properties"]) == {
+        "raw_text",
+        "corrections",
+        "client_message_id",  # Phase 8A: the web form's message id (ADR 0030)
+    }
     assert set(schema["CrisisMessage"]["properties"]) == {
         "raw_text"
     }  # preview takes no corrections

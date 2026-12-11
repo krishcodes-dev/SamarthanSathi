@@ -196,6 +196,26 @@ export interface paths {
         patch: operations["rename_provider_api_v1_providers__provider_id__patch"];
         trace?: never;
     };
+    "/api/v1/requests/by-code/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a request by its reference code
+         * @description Any case, with or without the dash; I and L read as 1, O as 0. 404 if none
+         */
+        get: operations["find_by_code_api_v1_requests_by_code__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/preview": {
         parameters: {
             query?: never;
@@ -247,7 +267,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a new crisis request
-         * @description Validates, extracts entities, scores urgency, and stores a crisis request
+         * @description The web channel's intake (ADR 0030). 201 when this call created the request; 200 with the same body when its client_message_id was already taken; 409 when that id came with another text.
          */
         post: operations["submit_crisis_request_api_v1_requests_submit_post"];
         delete?: never;
@@ -686,6 +706,11 @@ export interface components {
          * @description Schema for creating a new crisis request.
          */
         CrisisRequestCreate: {
+            /**
+             * Client Message Id
+             * @description The form's id for this message (ADR 0030): the same id again returns the request it made (200) instead of making another. A new text or new corrections need a new id. Omitted: the server makes one, so every call creates a request
+             */
+            client_message_id?: string | null;
             /** @description The reporter's corrections to the preview; omit when it was right */
             corrections?: components["schemas"]["SubmitCorrections"] | null;
             /**
@@ -724,6 +749,11 @@ export interface components {
             need_type?: string | null;
             /** Raw Text */
             raw_text: string;
+            /**
+             * Reference Code
+             * @description The reporter's reference code, XXXX-XXXX (ADR 0030)
+             */
+            reference_code: string;
             /**
              * Remaining Quantity
              * @description requested - fulfilled, never below 0; null when requested is unknown
@@ -781,6 +811,11 @@ export interface components {
             id: string;
             /** Raw Text */
             raw_text: string;
+            /**
+             * Reference Code
+             * @description The reporter's reference code, XXXX-XXXX (ADR 0030)
+             */
+            reference_code: string;
             /**
              * Remaining Quantity
              * @description requested - fulfilled, never below 0; null when requested is unknown
@@ -1726,6 +1761,37 @@ export interface operations {
             };
         };
     };
+    find_by_code_api_v1_requests_by_code__code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrisisRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_crisis_request_api_v1_requests_preview_post: {
         parameters: {
             query?: never;
@@ -1804,6 +1870,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description This client_message_id was already taken: the request it made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrisisRequestResponse"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -1812,6 +1887,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CrisisRequestResponse"];
                 };
+            };
+            /** @description This client_message_id was already taken with a different text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

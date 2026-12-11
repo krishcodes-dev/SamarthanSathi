@@ -6,12 +6,14 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.crisis import (
+    Channel,
     CrisisRequest,
     Provider,
     RequestStatus,
     Resource,
     ResourceType,
 )
+from app.services.reference_codes import new_code
 
 # Bandra Station, a landmark in the local table (no geocoding needed).
 BANDRA = (19.0544, 72.8419)
@@ -48,6 +50,8 @@ def build_request(**overrides: Any) -> CrisisRequest:
         extraction["quantity"] = quantity
     values: dict[str, Any] = {
         "raw_text": "Test request text",
+        "channel": Channel.WEB,
+        "reference_code": new_code(),  # random: a clash in a test run is about 1 in 10^9
         "extraction": extraction,
         "urgency_analysis": {"score": score, "level": level, "reasoning": [], "confidence": 1.0},
         "urgency_score": score,

@@ -3,8 +3,10 @@
 from app.models.audit import AuditEvent
 from app.models.crisis import (
     Availability,
+    Channel,
     CrisisRequest,
     DispatchLog,
+    InboundMessage,
     Provider,
     RequestStatus,
     Resource,
@@ -15,7 +17,9 @@ from app.models.user import RefreshToken, Role, User
 
 __all__ = [
     "AuditEvent",
+    "Channel",
     "CrisisRequest",
+    "InboundMessage",
     "Resource",
     "DispatchLog",
     "RequestStatus",

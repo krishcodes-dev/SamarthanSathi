@@ -222,6 +222,7 @@ async def test_request_processed_event_has_only_metadata(client, caplog):
         {
             "event": "request_processed",
             "request_id": response.json()["id"],
+            "channel": "web",
             "need_type": "medical",
             "urgency_level": response.json()["urgency_analysis"]["level"],
             "message_length": len(PHONE_MESSAGE),

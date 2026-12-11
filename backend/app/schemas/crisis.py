@@ -143,6 +143,12 @@ class CrisisMessage(BaseModel):
 class CrisisRequestCreate(CrisisMessage):
     """Schema for creating a new crisis request."""
 
+    client_message_id: UUID | None = Field(
+        None,
+        description="The form's id for this message (ADR 0030): the same id again returns the "
+        "request it made (200) instead of making another. A new text or new corrections need a "
+        "new id. Omitted: the server makes one, so every call creates a request",
+    )
     corrections: "SubmitCorrections | None" = Field(
         None, description="The reporter's corrections to the preview; omit when it was right"
     )
@@ -198,10 +204,14 @@ class RequestQuantities(BaseModel):
     )
 
 
+REFERENCE_CODE_DESCRIPTION = "The reporter's reference code, XXXX-XXXX (ADR 0030)"
+
+
 class CrisisRequestResponse(RequestQuantities):
     """Schema for crisis request API response."""
 
     id: UUID
+    reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
     raw_text: str
     created_at: datetime
     updated_at: datetime
@@ -236,6 +246,7 @@ class CrisisRequestQueueItem(RequestQuantities):
     """One queue row. Every field but the two explanation payloads is a real column (ADR 0003)."""
 
     id: UUID
+    reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
     raw_text: str
     created_at: datetime
     status: RequestStatus

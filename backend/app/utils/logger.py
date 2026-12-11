@@ -43,7 +43,7 @@ def configure_logging(level: int = logging.INFO) -> None:
 
 
 def log_request_processing(
-    request_id: str, need_type: str | None, urgency_level: str, message_length: int
+    request_id: str, channel: str, need_type: str | None, urgency_level: str, message_length: int
 ) -> None:
     """Audit event for a stored request. Never the message text: it can contain phone numbers."""
     logger.info(
@@ -52,6 +52,7 @@ def log_request_processing(
             "fields": {
                 "event": "request_processed",
                 "request_id": str(request_id),
+                "channel": channel,
                 "need_type": need_type,
                 "urgency_level": urgency_level,
                 "message_length": message_length,

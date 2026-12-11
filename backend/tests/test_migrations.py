@@ -6,6 +6,7 @@ It moves the shared test database down to 0003 and back, so it commits real rows
 connection, deletes them, and always returns the schema to head.
 """
 
+import re
 import uuid
 from collections.abc import Iterator
 
@@ -13,8 +14,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Connection, create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import to_psycopg2_url
+from app.models.crisis import REFERENCE_CODE_PATTERN
 from tests.conftest import BACKEND_DIR, TEST_DATABASE_URL
 
 # (status at 0003, extraction quantity as JSON, dispatched units) -> expected after 0004
@@ -301,4 +304,66 @@ def test_0007_adds_and_drops_the_audit_type_index(alembic_config):
         command.upgrade(alembic_config, "0007")
         assert "ix_audit_events_type_id" in indexes()
     finally:
+        engine.dispose()
+
+
+# ----- 0008: channels, reference codes, inbound messages -----
+
+
+def test_0008_backfills_channel_and_codes_and_round_trips(alembic_config):
+    engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
+    ids = [uuid.uuid4() for _ in range(3)]
+
+    def has(conn: Connection, sql: str) -> bool:
+        return conn.execute(text(sql)).scalar() is not None
+
+    command.downgrade(alembic_config, "0007")
+    try:
+        with engine.begin() as conn:
+            for row_id in ids:
+                conn.execute(
+                    text(
+                        "INSERT INTO crisis_requests (id, raw_text, urgency_score, urgency_level, "
+                        "status) VALUES (:id, 'migration test', 50, 'U3 - Moderate', 'new')"
+                    ),
+                    {"id": row_id},
+                )
+
+        command.upgrade(alembic_config, "0008")
+        with engine.begin() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT channel::text, reference_code FROM crisis_requests WHERE id = ANY(:ids)"
+                ),
+                {"ids": ids},
+            ).all()
+            assert {channel for channel, _ in rows} == {"web"}
+            codes = [code for _, code in rows]
+            assert len(set(codes)) == 3
+            assert all(re.fullmatch(REFERENCE_CODE_PATTERN, code) for code in codes)
+            # The CHECK refuses a malformed code; the unique constraint a repeated one.
+            for bad in ("abcd-efgh", codes[1]):
+                with pytest.raises(IntegrityError):
+                    with conn.begin_nested():
+                        conn.execute(
+                            text("UPDATE crisis_requests SET reference_code = :c WHERE id = :id"),
+                            {"c": bad, "id": ids[0]},
+                        )
+            assert has(conn, "SELECT to_regclass('inbound_messages')")
+
+        command.downgrade(alembic_config, "0007")
+        with engine.connect() as conn:
+            columns = conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'crisis_requests'"
+                )
+            ).scalars()
+            assert {"channel", "reference_code"}.isdisjoint(columns)
+            assert not has(conn, "SELECT to_regclass('inbound_messages')")
+            assert not has(conn, "SELECT 1 FROM pg_type WHERE typname = 'channel_enum'")
+    finally:
+        command.upgrade(alembic_config, "head")
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM crisis_requests WHERE id = ANY(:ids)"), {"ids": ids})
         engine.dispose()

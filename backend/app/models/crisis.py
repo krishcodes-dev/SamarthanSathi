@@ -7,15 +7,18 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     Enum,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -41,6 +44,21 @@ class RequestStatus(str, enum.Enum):
     CLOSED = "closed"  # final
     CANCELLED = "cancelled"  # final, with a reason
     DUPLICATE = "duplicate"  # final, points at the request it repeats
+
+
+class Channel(str, enum.Enum):
+    """Where a request came in (gameplan 8.1). Only web is used in Phase 8A; 8B and 8C add the
+    adapters for the other two."""
+
+    WEB = "web"
+    TELEGRAM = "telegram"
+    WHATSAPP = "whatsapp"
+
+
+# A reference code as stored and shown: 8 Crockford base32 characters (no I, L, O or U) as
+# XXXX-XXXX. services/reference_codes.py makes and reads them; the CHECK keeps the column honest.
+REFERENCE_CODE_LENGTH = 9
+REFERENCE_CODE_PATTERN = "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
 
 
 class ResourceType(str, enum.Enum):
@@ -90,6 +108,14 @@ class CrisisRequest(Base):
 
     # Raw input
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    channel: Mapped[Channel] = mapped_column(
+        Enum(Channel, name="channel_enum", values_callable=enum_values), nullable=False
+    )
+    reference_code: Mapped[str] = mapped_column(
+        String(REFERENCE_CODE_LENGTH),
+        nullable=False,
+        comment="What the reporter is given: XXXX-XXXX, random, for the public status lookup",
+    )
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
@@ -170,6 +196,11 @@ class CrisisRequest(Base):
             name="ck_crisis_requests_duplicate_of_iff_duplicate",
         ),
         CheckConstraint("duplicate_of <> id", name="ck_crisis_requests_not_duplicate_of_itself"),
+        CheckConstraint(
+            f"reference_code ~ '{REFERENCE_CODE_PATTERN}'",
+            name="ck_crisis_requests_reference_code_format",
+        ),
+        UniqueConstraint("reference_code", name="uq_crisis_requests_reference_code"),
     )
 
     @property
@@ -379,3 +410,36 @@ class DispatchLog(Base):
 
     def __repr__(self) -> str:
         return f"<DispatchLog(id={self.id}, qty={self.dispatched_quantity})>"
+
+
+class InboundMessage(Base):
+    """One message a channel delivered, and the request it made (gameplan 8.1). The unique
+    (channel, external_id) makes intake idempotent: a redelivery finds this row. No message text:
+    the request holds it. Written in the request's own transaction, so one never exists without
+    the other."""
+
+    __tablename__ = "inbound_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    channel: Mapped[Channel] = mapped_column(
+        Enum(Channel, name="channel_enum", values_callable=enum_values), nullable=False
+    )
+    external_id: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="The channel's message id; the web form's own UUID"
+    )
+    sender: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="Who to reply to on the channel; null for the web"
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("crisis_requests.id", ondelete="CASCADE", name="fk_inbound_messages_request_id"),
+        nullable=False,
+        index=True,
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("channel", "external_id", name="uq_inbound_messages_channel_external_id"),
+    )
