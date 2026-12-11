@@ -27,8 +27,9 @@ logger = logging.getLogger(__name__)
 # A comment line this often keeps proxies from closing an idle stream: Render and Cloudflare drop
 # a connection after about 100 s without bytes, and some proxies after 30 s.
 HEARTBEAT_SECONDS = 25.0
-# Open streams in total; one more gets 503. Each is a coroutine and a small queue, but the demo
-# has a handful of dispatchers: this only stops a script from opening thousands.
+# Open streams in total; one more gets 503. Each is a coroutine and a small queue (all 100 open
+# added 5 MiB in the docker job's stream_load.sh, gated under 420 MiB); the demo has a handful of
+# dispatchers, so this only stops a script from opening thousands.
 MAX_STREAMS = 100
 # Events waiting for one slow client. Each only triggers a refetch, so dropping past this loses
 # nothing the next event or refetch won't show.

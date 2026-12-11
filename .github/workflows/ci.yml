@@ -121,6 +121,9 @@ jobs:
       WAVE_GROWTH_LIMIT_MIB: 5
       # The peak after the waves: the gate above, with room to spare for real traffic.
       WAVES_PEAK_LIMIT_MIB: 420
+      # Every live stream open at once (MAX_STREAMS in app/services/live.py): the same gate.
+      MAX_STREAMS: 100
+      STREAMS_PEAK_LIMIT_MIB: 420
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
@@ -179,6 +182,13 @@ jobs:
           # Flat: argon2 memory stays in the 2 hash threads, so more waves don't keep more.
           test $((last - first)) -le "$WAVE_GROWTH_LIMIT_MIB"
           test "$peak" -lt "$WAVES_PEAK_LIMIT_MIB"
+      - name: Every live stream open at once, through a heartbeat; one more gets 503
+        run: |
+          set -o pipefail
+          backend/scripts/stream_load.sh http://localhost:8000 api "$MAX_STREAMS" | tee streams.txt
+          peak=$(awk '/^peak:/ {print $2}' streams.txt)
+          echo "Streams: $(grep -E '^(streams|open)' streams.txt | tr '\n' ' '); peak $peak MiB" >> "$GITHUB_STEP_SUMMARY"
+          test "$peak" -lt "$STREAMS_PEAK_LIMIT_MIB"
       - name: Peak memory (includes the simultaneous logins)
         run: |
           peak=$(docker exec api sh -c \

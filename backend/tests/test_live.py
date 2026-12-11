@@ -6,6 +6,7 @@ import json
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -187,3 +188,10 @@ async def test_streams_past_the_cap_get_503(client, monkeypatch):
     response = await client.get(f"{API}/stream")
     assert response.status_code == 503
     assert "Too many live connections" in response.json()["detail"]
+
+
+def test_ci_loads_exactly_max_streams():
+    # The docker job's memory gate opens MAX_STREAMS streams: it must measure the real cap.
+    ci = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
+    lines = [line.strip() for line in ci.read_text().splitlines()]
+    assert f"MAX_STREAMS: {live.MAX_STREAMS}" in lines
