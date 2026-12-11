@@ -78,6 +78,8 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | POST | `/api/v1/resources/{resource_id}/archive` | admin | `api/routes/resources.py → archive_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | Never matched or dispatched until restored. 409 if already archived. Locks the resource. Audit `resource_archived`. No delete route |
 | POST | `/api/v1/resources/{resource_id}/restore` | admin | `api/routes/resources.py → restore_resource` | path UUID | `ResourceResponse` | 200, 404, 409, 429 | 409 if not archived. Audit `resource_restored` |
 | POST | `/api/v1/channels/telegram/webhook` | public (secret header; per-chat limit) | `api/routes/telegram.py → telegram_webhook` | a Telegram `Update` | `{ok: true}` | 200, 401, 404 | Telegram's webhook (ADR 0033). 404 when the bot isn't configured. 401, storing nothing, unless `X-Telegram-Bot-Api-Secret-Token` matches `TELEGRAM_WEBHOOK_SECRET` (constant time). 200 for every update it handles or ignores, including a body that isn't an update, so Telegram doesn't redeliver it. Not limited per IP (every update comes from Telegram); 10 a minute per chat instead |
+| GET | `/api/v1/channels/whatsapp/webhook` | public (verify token) | `api/routes/whatsapp.py → whatsapp_verify` | query `hub.mode`, `hub.verify_token`, `hub.challenge` | `hub.challenge` as `text/plain` | 200, 403, 404, 429 | Meta's webhook verification (ADR 0034). 200 only for `hub.mode=subscribe` with the right verify token (constant time); 403 otherwise; 404 when WhatsApp isn't configured. 10 a minute per IP |
+| POST | `/api/v1/channels/whatsapp/webhook` | public (signature; per-sender limit) | `api/routes/whatsapp.py → whatsapp_webhook` | Meta's `whatsapp_business_account` payload | `{ok: true}` | 200, 401, 404 | WhatsApp's updates (ADR 0034). 404 when not configured. 401, storing nothing, unless `X-Hub-Signature-256` is the HMAC-SHA256 of the raw body with the app secret (constant time). 200 once every message in the POST is stored, and for everything ignored; an error only when the API failed, so Meta retries (for up to 7 days). 10 messages a minute per sender |
 | POST | `/api/v1/feedback/user` | public | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
 | POST | `/api/v1/feedback/dispatcher` | dispatcher | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
 
@@ -169,9 +171,23 @@ per message, asking for the change as a new message, and changes nothing. Groups
 and their edits, are ignored. Over 10 messages a minute from one chat (edits included), nothing is stored and one "too many" reply goes out per
 window.
 
-**Status messages** (ADR 0032). A Telegram request's reporter gets one message per status change
-to `in_progress` ("Help is on the way."), `fulfilled`, `cancelled` or `duplicate`, whatever made
-the change (dispatch, a manual change, a quantity correction). Not for `new` or `closed`, and
+**WhatsApp** (ADR 0034). Every message in a signed POST is handled before the 200: a text goes to
+intake with the WhatsApp message id as external id and Meta's business-scoped user id
+(`from_user_id`; the phone number `from` when there is none) as sender, and gets the
+acknowledgement. A redelivery sends nothing; a refused text gets one reply. Whole messages are
+read as words, in any case: `help` or `start` (the help), `status` (the sender's newest 5
+reports), `status CODE`. Media, locations and other non-text messages get one reply asking for
+the need as text; reactions, deletes, status updates about our messages, other numbers and other
+fields get nothing. 10 messages a minute per sender, as on Telegram. A reply goes to
+`/v27.0/{phone_number_id}/messages`, the BSUID in `recipient` (a phone number in `to`).
+"Sent" means Meta accepted it, not that it was delivered. Refused at once: outside the 24-hour
+reply window (131047), not on the test number's list (131030), a bad token, a bad parameter;
+retried: rate limits, temporary errors, 5xx, timeouts. Other codes: "WhatsApp refused it (code
+N)."; Meta's own words are never stored.
+
+**Status messages** (ADR 0032). A Telegram or WhatsApp request's reporter gets one message per
+status change to `in_progress` ("Help is on the way."), `fulfilled`, `cancelled` or `duplicate`,
+whatever made the change (dispatch, a manual change, a quantity correction). Not for `new` or `closed`, and
 never for a web request.
 
 **The outbox.** Every message is a row of `outbound_messages`, written in the change's
@@ -243,6 +259,17 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 - At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
   right now: refresh the page in a minute"}`.
 - Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 8C
+
+| Route | Before | After |
+|---|---|---|
+| — | — | new: `GET /channels/whatsapp/webhook` (Meta's verification, 10 a minute per IP) and `POST /channels/whatsapp/webhook` (signed, 10 a minute per sender); both 404 until WhatsApp is configured |
+| `channel` | `web` and `telegram` in use | `whatsapp` too |
+| dispatch, status, quantity | status messages for Telegram requests | also for WhatsApp requests |
+| `GET /requests/{id}/messages` | Telegram messages | WhatsApp messages too; `sent` means the channel accepted it |
+| settings | — | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (all four or none), `WHATSAPP_API_BASE` |
+| schema | — | none: `channel_enum` already had `whatsapp` (0008) |
 
 ### Contract changes in Phase 8B
 

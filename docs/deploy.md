@@ -151,6 +151,52 @@ To rotate the secret, set a new value and deploy: the startup registers the new 
 both values and deploying turns the bot off (the webhook stays registered at Telegram and gets
 404s; @BotFather or `deleteWebhook` clears it).
 
+### Phase 8C: turn on WhatsApp
+
+WhatsApp runs on Meta's free test number, in its own Meta app and business portfolio. Only the 5
+phones on the test number's list can message it, so there is no public link. Until all four
+values below are set, both WhatsApp webhook routes answer 404 and nothing is sent.
+
+**The access token and the app secret are passwords.** Paste them only into Render, never into a
+file, a commit, a chat or a screenshot. Use a system user's token (Business settings → Users →
+System users → Generate token, with `whatsapp_business_messaging` and
+`whatsapp_business_management`), not the dashboard's temporary token, which expires within a day.
+
+You need four values:
+
+| Render key | Where it comes from |
+|---|---|
+| `WHATSAPP_ACCESS_TOKEN` | the system user's token |
+| `WHATSAPP_APP_SECRET` | Meta app dashboard → App settings → Basic → App secret (Show) |
+| `WHATSAPP_VERIFY_TOKEN` | you make it up: step 1 |
+| `WHATSAPP_PHONE_NUMBER_ID` | Meta app dashboard → WhatsApp → API Setup → Phone number ID (a number, not the phone number) |
+
+1. On your Mac, generate the verify token:
+   `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+   Keep the line it prints for steps 2 and 3, then close the terminal.
+2. Render → the service → **Environment** → add all four keys above in **one** save → **Save,
+   rebuild and deploy**. Wait until the service is **Live**. Production refuses to start with some
+   and not others; Render then keeps the old version running.
+3. Meta app dashboard → **WhatsApp** → **Configuration** → **Webhook** → **Edit**:
+   - **Callback URL**: `https://api.samarthansathi.krishcodes.dev/api/v1/channels/whatsapp/webhook`
+   - **Verify token**: the line from step 1.
+   - Click **Verify and save**. Meta calls the URL once; if it says it couldn't validate, check
+     that the deploy in step 2 is live and the verify token matches exactly.
+   - Under **Webhook fields**, click **Subscribe** next to **messages**.
+4. From your phone (it must be on the test number's list: WhatsApp → API Setup → To → Manage
+   phone number list):
+   - send the test number a made-up report, e.g. "Need 3 ambulances at Bandra Station": a reply
+     with a code (the first after a sleep can take about a minute);
+   - send `status`: the report and "Received, waiting for a dispatcher.";
+   - sign in to the dashboard as the demo dispatcher, find the card (it has a **WhatsApp** badge)
+     and dispatch to it: you receive "Report <code>: Help is on the way.";
+   - the request page's "Messages to the reporter" lists both as **Sent** (Meta accepted them).
+
+If a message shows "Not sent: This number isn't on the test number's list.", add the phone in
+API Setup. "Outside WhatsApp's 24-hour reply window." means the reporter last wrote more than a
+day ago; a new message from them reopens it. To turn WhatsApp off, delete the four values and
+deploy, and remove the callback URL in Meta's dashboard.
+
 ## 4. Namecheap: how to add a CNAME record
 
 The two addresses are subdomains of krishcodes.dev, whose DNS is at Namecheap (BasicDNS). Each
