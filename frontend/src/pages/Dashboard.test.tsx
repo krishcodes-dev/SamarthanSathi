@@ -446,6 +446,22 @@ test('a card shows the reference code and the numbers as the API masked them', a
     expect(card).not.toHaveTextContent(/\d{3}/); // no run of digits from a phone number is left
 });
 
+test('each card says which channel the request came in on', async () => {
+    fakeApi((req: Sent) => ({
+        status: 200,
+        data: isHealth(req)
+            ? {}
+            : [
+                  queueItem({}, { id: 'a', reference_code: 'AAAA-AAAA', channel: 'telegram' }),
+                  queueItem({}, { id: 'b', reference_code: 'BBBB-BBBB', channel: 'web' }),
+              ],
+    }));
+    renderDashboard();
+    const [telegram, web] = await screen.findAllByRole('article');
+    expect(within(telegram).getByTitle('Reported on Telegram')).toHaveTextContent('Telegram');
+    expect(within(web).getByTitle('Reported on Web')).toHaveTextContent('Web');
+});
+
 function renderWithRequestPage() {
     render(
         <MemoryRouter initialEntries={['/dashboard']}>

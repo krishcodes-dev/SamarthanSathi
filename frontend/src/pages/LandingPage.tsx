@@ -1,3 +1,4 @@
+import TelegramLink from '../components/TelegramLink';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Clock, Lock, MapPin, ShieldCheck, Zap } from 'lucide-react';
 import { SESSION_NOTICE } from '../auth/demoAccounts';
@@ -67,6 +68,7 @@ export default function LandingPage() {
                             Check a report
                         </Link>
                     </p>
+                    <TelegramLink className="mt-2 justify-center" />
                 </section>
 
                 <section aria-labelledby="demo-title" className="pb-16">

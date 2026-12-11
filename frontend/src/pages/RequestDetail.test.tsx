@@ -40,6 +40,7 @@ function serve(
                 ],
             };
         }
+        if (p.endsWith('/messages')) return answer(s) ?? { status: 200, data: [] };
         if (p.endsWith('/events')) {
             return {
                 status: 200,
@@ -265,4 +266,68 @@ test('the page shows the reference code and the numbers as the API masked them',
     const summary = screen.getByRole('region', { name: 'Summary' });
     expect(within(summary).getByText('+••••••••••10')).toBeInTheDocument();
     expect(within(summary).getByText(`“${masked}”`)).toBeInTheDocument();
+});
+
+test('a Telegram request shows its channel and the messages sent to its reporter', async () => {
+    const telegram = crisisRequest({ channel: 'telegram' });
+    serve(telegram, (s) =>
+        path(s).endsWith('/messages')
+            ? {
+                  status: 200,
+                  data: [
+                      {
+                          id: 3,
+                          kind: 'in_progress',
+                          channel: 'telegram',
+                          state: 'failed',
+                          created_at: '2026-12-11T10:06:00Z',
+                          sent_at: null,
+                          attempts: 1,
+                          last_error: 'The reporter has blocked the bot.',
+                      },
+                      {
+                          id: 2,
+                          kind: 'fulfilled',
+                          channel: 'telegram',
+                          state: 'pending',
+                          created_at: '2026-12-11T10:05:30Z',
+                          sent_at: null,
+                          attempts: 2,
+                          last_error: 'Telegram had an error (502).',
+                      },
+                      {
+                          id: 1,
+                          kind: 'acknowledgement',
+                          channel: 'telegram',
+                          state: 'sent',
+                          created_at: '2026-12-11T10:00:00Z',
+                          sent_at: '2026-12-11T10:00:01Z',
+                          attempts: 1,
+                          last_error: null,
+                      },
+                  ],
+              }
+            : undefined,
+    );
+    renderPage();
+    const messages = await screen.findByRole('region', { name: 'Messages to the reporter' });
+    const items = within(messages).getAllByRole('listitem');
+    expect(
+        items.map((li) => li.textContent?.replace(/\d+ (min|h|d|s)\w* ago|just now/, '')),
+    ).toEqual([
+        expect.stringContaining('Help is on the way · Not sent: The reporter has blocked the bot.'),
+        expect.stringContaining(
+            'The help asked for has been sent · Waiting to retry: Telegram had an error (502).',
+        ),
+        expect.stringContaining('Report received, with its code · Sent'),
+    ]);
+    expect(screen.getByTitle('Reported on Telegram')).toHaveTextContent('Telegram');
+});
+
+test('a web request says no messages go to its reporter', async () => {
+    serve(crisisRequest());
+    renderPage();
+    const messages = await screen.findByRole('region', { name: 'Messages to the reporter' });
+    expect(messages).toHaveTextContent('None: this reporter used the web form');
+    expect(screen.getByTitle('Reported on Web')).toBeInTheDocument();
 });

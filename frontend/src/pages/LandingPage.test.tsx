@@ -17,6 +17,10 @@ test('the landing page offers two ways in: report a need, or open the dashboard'
     );
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Check a report' })).toHaveAttribute('href', '/status');
+    const bot = screen.getByRole('link', { name: '@samarthansathi_bot' });
+    expect(bot).toHaveAttribute('href', 'https://t.me/samarthansathi_bot');
+    expect(bot.closest('p')).toHaveTextContent('Report on Telegram: @samarthansathi_bot');
+    expect(bot).toHaveAttribute('rel', 'noopener noreferrer');
 });
 
 test.each([

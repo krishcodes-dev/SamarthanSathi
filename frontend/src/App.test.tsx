@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { AppRoutes } from './App';
-import { DEMO_NOTICE } from './components/DemoBanner';
+import { DEMO_NOTICE, EMERGENCY_NOTICE } from './components/DemoBanner';
 import { fakeApi } from './test/fakeApi';
 import { session } from './test/data';
 
@@ -23,9 +23,23 @@ test('an unknown URL shows the 404 page with links back', () => {
 test.each(['/', '/dashboard', '/no-such-page'])('the public-demo notice is shown on %s', (path) => {
     fakeApi(() => ({ status: 200, data: [] })); // the dashboard loads the queue on mount
     renderAt(path);
-    expect(screen.getByRole('note')).toHaveTextContent(DEMO_NOTICE);
+    const banner = screen.getAllByRole('note')[0];
+    expect(banner).toHaveTextContent(DEMO_NOTICE);
+    expect(banner).toHaveTextContent(EMERGENCY_NOTICE);
     expect(DEMO_NOTICE).toBe(
         "Public demo · data resets every night · please don't enter real personal information",
+    );
+    expect(EMERGENCY_NOTICE).toBe('Not an emergency service. In an emergency, call 112.');
+});
+
+test('the report page says it is not an emergency service and links to the bot', () => {
+    renderAt('/report');
+    const notes = screen.getAllByRole('note');
+    expect(notes).toHaveLength(2); // the banner, and the page's own notice above the form
+    expect(notes[1]).toHaveTextContent(EMERGENCY_NOTICE);
+    expect(screen.getByRole('link', { name: '@samarthansathi_bot' })).toHaveAttribute(
+        'href',
+        'https://t.me/samarthansathi_bot',
     );
 });
 

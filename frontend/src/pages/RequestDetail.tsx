@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MapPin, Phone } from 'lucide-react';
-import api, { type AuditEvent, type CrisisRequest, type DispatchLogItem } from '../api/client';
+import api, {
+    type AuditEvent,
+    type CrisisRequest,
+    type DispatchLogItem,
+    type OutboundMessage,
+} from '../api/client';
+import ChannelBadge from '../components/ChannelBadge';
+import ReporterMessages from '../components/ReporterMessages';
 import PageHeader from '../components/PageHeader';
 import Section from '../components/Section';
 import Timeline from '../components/Timeline';
@@ -16,17 +23,23 @@ import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import useLiveEvents from '../utils/useLiveEvents';
 
-type Loaded = { request: CrisisRequest; dispatches: DispatchLogItem[]; events: AuditEvent[] };
+type Loaded = {
+    request: CrisisRequest;
+    dispatches: DispatchLogItem[];
+    events: AuditEvent[];
+    messages: OutboundMessage[];
+};
 
 const shortId = (id: string) => id.slice(0, 8);
 
 async function fetchRequest(id: string): Promise<Loaded> {
-    const [request, dispatches, events] = await Promise.all([
+    const [request, dispatches, events, messages] = await Promise.all([
         api.getRequest(id),
         api.getDispatches(id),
         api.getEvents(id),
+        api.getMessages(id),
     ]);
-    return { request, dispatches, events };
+    return { request, dispatches, events, messages };
 }
 
 export default function RequestDetail() {
@@ -98,7 +111,7 @@ export default function RequestDetail() {
         );
     }
 
-    const { dispatches, events } = current;
+    const { dispatches, events, messages } = current;
     const r = current.request;
     const status = statusStyle(r.status);
     const providers = Object.fromEntries(
@@ -129,6 +142,7 @@ export default function RequestDetail() {
                     <div className="flex flex-wrap items-center gap-2">
                         <UrgencyBadge level={r.urgency_analysis?.level} />
                         <span className={`chip ${status.chip}`}>{status.label}</span>
+                        <ChannelBadge channel={r.channel} />
                         {r.requested_quantity != null && (
                             <span className="chip bg-gray-100 text-gray-700">
                                 {r.fulfilled_quantity} of {r.requested_quantity} sent
@@ -214,6 +228,10 @@ export default function RequestDetail() {
                             ))}
                         </ul>
                     )}
+                </Section>
+
+                <Section title="Messages to the reporter">
+                    <ReporterMessages messages={messages} />
                 </Section>
 
                 <Section title="Timeline">
