@@ -2,12 +2,16 @@ name: Demo reset
 
 # Empties the public demo database and seeds the 33 resources again (gameplan 5.3).
 # Nightly, and by hand from the Actions tab ("Run workflow") or `gh workflow run demo-reset.yml`.
+# GitHub runs schedules best-effort: the first scheduled run started 12 hours late and the next
+# never ran (2026-12-10/11). Two slots, at minutes away from the busy :00 and :30, so one missed
+# run still leaves a reset; running twice is harmless (the reset is idempotent).
 on:
   schedule:
-    - cron: "30 21 * * *" # 21:30 UTC = 03:00 IST
+    - cron: "17 21 * * *" # 21:17 UTC = 02:47 IST: the main nightly reset
+    - cron: "43 22 * * *" # 22:43 UTC = 04:13 IST: the backup, in case the first is dropped
   workflow_dispatch:
 
-# Never two resets at once.
+# Never two resets at once (a late first run and the backup can't overlap).
 concurrency: demo-reset
 
 permissions:

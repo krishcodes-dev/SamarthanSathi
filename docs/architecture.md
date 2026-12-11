@@ -30,7 +30,7 @@ by known gaps and the target architecture from `docs/gameplan.md` §8. Later pha
 | Settings | `core/config.py → get_settings` | pydantic-settings, built once on first use from the environment and `backend/.env`. `DATABASE_URL` may be any PostgreSQL URL (e.g. Neon's, with `sslmode`); it is stored in asyncpg form (`to_asyncpg_url`) and Alembic uses `to_psycopg2_url` (ADR 0022) |
 | Rate limits | `core/rate_limit.py` | Per-IP limits per minute on the write routes (preview 30, submit 10, dispatch 30, status 30, quantity 30, stock 30, provider and resource forms 20, feedback 10), counted in process; 429 over the limit. The client address is the `TRUSTED_PROXY_HOPS`-th `X-Forwarded-For` entry from the right (ADR 0023) |
 | Seed | `seed_resources.py → seed_resources`, `seed_statements` | Upserts 33 demo providers and 33 demo resources with deterministic ids (`provider_seed_id`, `seed_id`: uuid5 of the provider name), restoring stock and un-archiving |
-| Demo reset | `reset_demo.py`, `.github/workflows/demo-reset.yml` | Nightly (03:00 IST) and by hand: migrate, `TRUNCATE` every app table, seed, in one transaction. Refuses without `DEMO_RESET_CONFIRM=yes`; logs host and database only |
+| Demo reset | `reset_demo.py`, `.github/workflows/demo-reset.yml` | Nightly (02:47 IST, backup 04:13 IST) and by hand: migrate, `TRUNCATE` every app table, seed, in one transaction. Refuses without `DEMO_RESET_CONFIRM=yes`; logs host and database only |
 | Demo banner | `frontend/src/components/DemoBanner.tsx` | "Public demo · data resets every night …" above every page |
 | NLP eval | `backend/eval/` (`dataset.py`, `metrics.py`, `run.py`), `docs/nlp-labelling.md` | Labelled-message CSV format and its checker (`make eval-check`); `make eval` runs `analyze_message` on every row offline (Nominatim off, no database) and scores need type, non-request detection, location, quantity and urgency, including the critical-miss rate, overall and per tag (ADR 0018, `docs/nlp.md`). Output: Markdown on screen, JSON in `backend/eval/results/` (gitignored), and optionally a metrics-only JSON for committing. `SPLIT=test` runs only with a matching `EXPECTED_SHA256`. Data: `data/dev.csv` and `data/test.csv` (scored once in Phase 4.5, then committed); metrics-only JSONs in `metrics/` |
 | Logging | `utils/logger.py` | Every record (app and uvicorn) as one JSON line on stdout; no files. Audit events `request_processed` (id, need type, urgency level, message length; never the text) and `resource_dispatched` |
@@ -206,7 +206,7 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 - Dashboard: https://samarthansathi.krishcodes.dev (Vercel project `samarthan-sathi`)
 - API: https://api.samarthansathi.krishcodes.dev, also https://samarthansathi-api.onrender.com
   (Render service `samarthansathi-api`)
-- Database: Neon Free, Singapore, reset nightly at 03:00 IST by `.github/workflows/demo-reset.yml`
+- Database: Neon Free, Singapore, reset nightly at 02:47 IST (backup 04:13) by `.github/workflows/demo-reset.yml`
 
 | Piece | Where | Config |
 |---|---|---|
