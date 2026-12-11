@@ -241,7 +241,8 @@ workflow does, and it prints the host and database name (never the password) bef
 ## 9. Cold starts
 
 Render's free plan stops the API after **15 minutes** with no visitors. The next visitor waits
-about **a minute** while it starts again (loading spaCy, checking migrations). The dashboard
+while it starts again (loading spaCy, checking migrations). **Measured on 2026-12-11: about 36 s**
+from opening the dashboard to the queue, with the waking message showing and no error. The dashboard
 handles this: it starts in a "Connecting" state, shows "Waking the server…" when `/health` is slow
 or failing, retries for about two and a half minutes, and loads the queue as soon as the API
 answers; "Backend unreachable" appears only after the retries run out. The report form says a

@@ -9,8 +9,9 @@ resources that can meet it by distance and stock, and records the dispatch under
 lock.
 
 **Live demo: https://samarthansathi.krishcodes.dev**. The demo data resets every night at
-03:00 IST. The free server sleeps after 15 idle minutes, so the first visit can take about a
-minute to wake it (the dashboard says so while it waits).
+03:00 IST. The free server sleeps after 15 idle minutes, so the first visit waits while it wakes:
+about 36 s from opening the dashboard to the queue, measured on 2026-12-11 (the dashboard says so
+while it waits).
 
 ![Reporting a need, confirming what was understood, then finding resources and dispatching from the queue](docs/media/flow.gif)
 
@@ -119,7 +120,8 @@ Docker build with a smoke test, on every pull request.
 
 ## Limitations
 
-- **Cold starts.** The free API sleeps after 15 idle minutes and takes about a minute to wake.
+- **Cold starts.** The free API sleeps after 15 idle minutes; waking it took about 36 s when
+  measured (2026-12-11).
 - **Demo accounts are public.** Anyone can report a need; the dashboard needs a sign-in, and the
   landing page shows a dispatcher and an admin account to use. The writes are rate-limited, and
   the nightly reset undoes them and ends every session.
