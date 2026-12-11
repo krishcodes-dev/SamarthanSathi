@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.policies import public, require_dispatcher, same_origin, unauthorized
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.rate_limit import login_email_limit, login_limit, refresh_limit
+from app.core.rate_limit import login_email_limit, login_limit, logout_limit, refresh_limit
 from app.models.user import RefreshToken, User
 from app.schemas.auth import LoginRequest, TokenResponse, UserInfo
 from app.services.auth import (
@@ -198,7 +198,7 @@ async def refresh(
     summary="Sign out",
     description="Revokes the refresh token's family and clears the cookie. Needs an Origin header "
     "from the dashboard. 204 even when not signed in.",
-    dependencies=[Depends(public), Depends(same_origin)],
+    dependencies=[Depends(public), Depends(same_origin), Depends(logout_limit)],
 )
 async def logout(
     db: AsyncSession = Depends(get_db), refresh_token: str | None = Cookie(None)

@@ -25,7 +25,7 @@ HEALTHY = {"status": "healthy", "dependencies": {"spacy": "loaded", "database": 
 
 def test_health_route_is_defined_once():
     # Served from app/api/health.py's router, included once, at the root.
-    defined = [p.name for p in APP_DIR.rglob("*.py") if '.get("/health")' in p.read_text()]
+    defined = [p.name for p in APP_DIR.rglob("*.py") if '.get("/health"' in p.read_text()]
     assert defined == ["health.py"]
 
 

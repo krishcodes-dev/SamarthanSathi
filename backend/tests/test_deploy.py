@@ -167,6 +167,23 @@ async def test_dispatch_is_rate_limited(client):
     assert response.status_code == 429
 
 
+async def test_health_is_rate_limited_and_the_liveness_probe_is_not(anon_client):
+    for _ in range(rate_limit.health_limit.limit):
+        await rate_limit.health_limit(make_request("127.0.0.1"))
+    assert (await anon_client.get("/health")).status_code == 429
+    for _ in range(rate_limit.HEALTH_PER_MINUTE * 2):
+        assert (await anon_client.get("/health/live")).status_code == 200
+
+
+async def test_logout_is_rate_limited(anon_client):
+    for _ in range(rate_limit.logout_limit.limit):
+        await rate_limit.logout_limit(make_request("127.0.0.1"))
+    response = await anon_client.post(
+        f"{API}/auth/logout", headers={"Origin": "http://localhost:5173"}
+    )
+    assert response.status_code == 429
+
+
 async def test_reads_are_not_rate_limited(client):
     for limit in rate_limit.ALL_LIMITS:
         for _ in range(limit.limit):

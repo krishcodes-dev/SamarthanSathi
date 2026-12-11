@@ -42,6 +42,12 @@ LOGIN_PER_MINUTE = 10
 # failures count, so a script can't lock a real user out by signing in as them; the published demo
 # accounts are exempt (DEMO_ACCOUNT_EMAILS), since their passwords are public.
 LOGIN_PER_EMAIL_PER_MINUTE = 10
+# /health runs a database query, so a flood of it would keep Neon busy. A dashboard checks it at
+# most 6 times on load (useStore's HEALTH_MAX_ATTEMPTS, 5 s apart); 30 covers several reloads.
+# /health/live (Render's probe, no database) has no limit.
+HEALTH_PER_MINUTE = 30
+# A person signs out once; ten covers several tabs, and stops a script revoking in a loop.
+LOGOUT_PER_MINUTE = 10
 # A tab refreshes once on load and then every 15 minutes; 30 covers many tabs and reloads.
 REFRESH_PER_MINUTE = 30
 
@@ -142,6 +148,8 @@ login_limit = RateLimit(LOGIN_PER_MINUTE)
 # Keyed by lower(email), not by IP; failures only (check, then count on a failure).
 login_email_limit = RateLimit(LOGIN_PER_EMAIL_PER_MINUTE)
 refresh_limit = RateLimit(REFRESH_PER_MINUTE)
+health_limit = RateLimit(HEALTH_PER_MINUTE)
+logout_limit = RateLimit(LOGOUT_PER_MINUTE)
 
 ALL_LIMITS = (
     preview_limit,
@@ -155,4 +163,6 @@ ALL_LIMITS = (
     login_limit,
     login_email_limit,
     refresh_limit,
+    health_limit,
+    logout_limit,
 )

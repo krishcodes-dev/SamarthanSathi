@@ -14,6 +14,7 @@ from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from app.api.policies import POLICIES, public, require_admin, require_dispatcher
+from app.core.rate_limit import RateLimit
 from app.main import app
 from app.models.user import Role
 from app.services.auth import ACCESS_TOKEN_TTL
@@ -152,3 +153,24 @@ async def test_a_bad_token_on_a_public_route_is_ignored(anon_client):
         f"{API}/requests/submit", json=text, headers={"Authorization": "Bearer expired-or-junk"}
     )
     assert response.status_code == 201 and response.json()["allowed_actions"] == []
+
+
+# ----- every public route that does work is rate-limited (gameplan 7.4) -----
+
+# No database and no CPU-heavy work: a limit would protect nothing. /health/live is Render's probe.
+UNLIMITED_PUBLIC = {"GET /", "GET /health/live"}
+
+
+def limits(dependant: Dependant) -> list:
+    """Every rate limit anywhere in a route's dependency tree (routers' included)."""
+    found = []
+    for dependency in dependant.dependencies:
+        if isinstance(dependency.call, RateLimit):
+            found.append(dependency.call)
+        found += limits(dependency)
+    return found
+
+
+def test_every_public_route_has_a_rate_limit_except_the_static_ones():
+    unlimited = {name(r) for r in ROUTES if not limits(r.dependant)} & PUBLIC
+    assert unlimited == UNLIMITED_PUBLIC
