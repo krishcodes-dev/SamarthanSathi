@@ -367,3 +367,47 @@ def test_0008_backfills_channel_and_codes_and_round_trips(alembic_config):
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM crisis_requests WHERE id = ANY(:ids)"), {"ids": ids})
         engine.dispose()
+
+
+def test_0009_adds_the_outbox_and_round_trips(alembic_config):
+    engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
+
+    def has(conn: Connection, sql: str) -> bool:
+        return conn.execute(text(sql)).scalar() is not None
+
+    try:
+        with engine.begin() as conn:
+            assert has(conn, "SELECT to_regclass('outbound_messages')")
+            conn.execute(
+                text(
+                    "INSERT INTO outbound_messages (key, channel, recipient, kind, text) "
+                    "VALUES ('migration-test', 'telegram', '1', 'reply', 'hi')"
+                )
+            )
+            row = conn.execute(
+                text(
+                    "SELECT state::text, attempts, next_attempt_at <= now() "
+                    "FROM outbound_messages WHERE key = 'migration-test'"
+                )
+            ).one()
+            assert tuple(row) == ("pending", 0, True)
+            # The unique key refuses a second row with the same key.
+            with pytest.raises(IntegrityError):
+                with conn.begin_nested():
+                    conn.execute(
+                        text(
+                            "INSERT INTO outbound_messages (key, channel, recipient, kind, text) "
+                            "VALUES ('migration-test', 'telegram', '1', 'reply', 'again')"
+                        )
+                    )
+            conn.execute(text("DELETE FROM outbound_messages WHERE key = 'migration-test'"))
+
+        command.downgrade(alembic_config, "0008")
+        with engine.connect() as conn:
+            assert not has(conn, "SELECT to_regclass('outbound_messages')")
+            for enum in ("message_kind_enum", "message_state_enum"):
+                assert not has(conn, f"SELECT 1 FROM pg_type WHERE typname = '{enum}'")
+            assert has(conn, "SELECT 1 FROM pg_type WHERE typname = 'channel_enum'")  # 0008's
+    finally:
+        command.upgrade(alembic_config, "head")
+        engine.dispose()
