@@ -23,10 +23,14 @@ Accurate to the current code. Later phases update this file when the contract ch
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
   A 2xx always means the action happened.
+- Phone numbers (ADR 0031): every response that returns a stored request (`CrisisRequestResponse`,
+  `CrisisRequestQueueItem`) masks them in `raw_text` and `extraction.contact`: each digit but the
+  last 2 becomes `•` (`+91 98765 43210` → `+•• ••••• •••10`). Preview isn't masked: it stores
+  nothing and echoes the caller's own text. There is no route that reveals a number.
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
   together (create, rename, edit, archive, restore), and 10 for the two feedback routes together.
-  Login: 10 per IP, and 10 failed logins per email (ignoring case; the two demo accounts are exempt); refresh: 30 per IP; logout: 10 per IP. `GET /health`: 30 per IP (it queries the database); `/health/live` and `/` are not limited (no database). Over the limit: `429 {"detail": "Too many requests: …"}` with a
+  Login: 10 per IP, and 10 failed logins per email (ignoring case; the two demo accounts are exempt); refresh: 30 per IP; logout: 10 per IP. `GET /health`: 30 per IP (it queries the database); `/health/live` and `/` are not limited (no database). The public status lookup: 30 per IP, unknown codes included. Over the limit: `429 {"detail": "Too many requests: …"}` with a
   `Retry-After` header in seconds. Read routes are not limited.
 
 Handlers are named as `file → function`, relative to `backend/app/`.
@@ -44,9 +48,11 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/api/v1/stream` | dispatcher | `api/routes/stream.py → stream` | — | `text/event-stream` | 200, 401, 403, 503 | Live updates; see "Live updates". 503 when `MAX_STREAMS` (100) are open |
 | GET | `/api/v1/auth/me` | dispatcher | `api/routes/auth.py → me` | — | `UserInfo` | 200, 401 | 401 also when the user no longer exists or is disabled |
 | POST | `/api/v1/requests/preview` | public | `api/routes/preview.py → preview_crisis_request` | `CrisisMessage` | `RequestPreviewResponse` | 200, 400, 422, 429 | Runs the pipeline in a worker thread; stores nothing |
-| POST | `/api/v1/requests/submit` | public | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 400, 422, 429 | The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction |
+| POST | `/api/v1/requests/submit` | public | `api/routes/requests.py → submit_crisis_request` | `CrisisRequestCreate` | `CrisisRequestResponse` | 201, 200, 400, 409, 422, 429 | The web channel's intake (`services/intake.py`, ADR 0030). 201: this call created the request, with a new `reference_code`. 200, same body: this `client_message_id` was already taken (the pipeline doesn't run again). 409: the same `client_message_id` with another `raw_text`. The pipeline runs again, then the reporter's `corrections` (if any) are applied: the stored extraction, urgency and indexed columns hold the corrected values, and `reporter_corrections` keeps the originals (ADR 0017). 422 for an invalid correction or a `client_message_id` that isn't a UUID. Phone numbers masked |
 | GET | `/api/v1/requests/queue` | dispatcher | `api/routes/requests.py → get_crisis_queue` | query `status_filter` (RequestStatus, optional), `limit` (1–200, default 50) | `CrisisRequestQueueItem[]` | 200, 422 | Sorted by `urgency_score` desc, then `created_at` asc. Default filter: NEW and IN_PROGRESS; FULFILLED and the final states only through `status_filter`. Filters, sort, need, urgency and quantities come from real columns; `extraction` and `urgency_analysis` are returned for display only |
-| GET | `/api/v1/requests/{request_id}` | dispatcher | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | Not used by the frontend yet (6C) |
+| GET | `/api/v1/requests/by-code/{code}` | dispatcher | `api/routes/requests.py → find_by_code` | path code | `CrisisRequestResponse` | 200, 404 | The request with this reference code, read as the status lookup reads it. 404 `No request has the code '{code}'` |
+| GET | `/api/v1/status/{code}` | public | `api/routes/status.py → look_up_status` | path code | `StatusLookupResponse` | 200, 404, 429 | Where a report stands; see "Reference codes". 404 `No report has this code. Check it and try again.` for an unknown or malformed code alike |
+| GET | `/api/v1/requests/{request_id}` | dispatcher | `api/routes/requests.py → get_crisis_request` | path UUID | `CrisisRequestResponse` | 200, 404, 422 | The request page's data |
 | GET | `/api/v1/requests/{request_id}/dispatches` | dispatcher | `api/routes/requests.py → get_dispatch_history` | path UUID | `DispatchLogItem[]` | 200, 404, 422 | Every dispatch to the request, oldest first (`dispatched_at`, then id). For 6C's request detail |
 | GET | `/api/v1/requests/{request_id}/events` | dispatcher | `api/routes/requests.py → get_request_events` | path UUID; query `limit` (1–500, default 100) | `AuditEventItem[]` | 200, 404, 422 | The request's audit events (`dispatched`, `status_changed`, `quantity_corrected`), newest first by id, each with `actor_email`. For the detail page's timeline |
 | GET | `/api/v1/requests/{request_id}/matches` | dispatcher | `api/routes/requests.py → get_resource_matches` | path UUID; query `top_n` (1–20, default 3) | `RequestMatchesResponse` | 200, 400, 404, 409, 422 | The request's requested, fulfilled and remaining quantities, and its matches, scored against the **remaining** need. 409 unless the request is NEW or IN_PROGRESS. Reads `need_type`, `latitude`, `longitude` and `urgency_level` from the indexed columns. 400 when the request has no need type or coordinates. Skips archived and out-of-stock resources in the query itself (`ix_resources_matchable`, ADR 0026), and anything further than 60 km (`MAX_MATCH_RADIUS_KM`, the same at every urgency level; ADR 0015). Order: score desc, distance asc, resource id |
@@ -109,6 +115,36 @@ request's, `GET /resources/{id}/events` a resource's, and `GET /audit` (admins) 
 names the user whose dispatch or correction caused it); `actor_email` is that user's email, from a
 join in the same query, or null for a public caller or a user that no longer exists.
 
+## Reference codes, intake and masking
+
+**Reference codes** (ADR 0030). Every request has one: 8 random characters of Crockford base32
+(digits and letters without I, L, O and U), from `secrets`, stored and shown as `XXXX-XXXX`,
+unique (`uq_crisis_requests_reference_code`; a CHECK keeps the format). About 10^12 values, so
+the public lookup's 30 tries a minute can't find codes by guessing. Wherever a code is read
+(`/status/{code}`, `/requests/by-code/{code}`) any case is accepted, with or without the dash or
+spaces, and I and L are read as 1, O as 0. A new code that is already taken is drawn again, at
+most 5 times.
+
+**Intake** (ADR 0030). `services/intake.py → intake` takes one message (channel, external id,
+sender, text, and for the web the reporter's corrections) and returns the request and whether
+this call created it. Channels: `web`, `telegram`, `whatsapp`; only `web` (submit) exists in 8A.
+One request per (channel, external id): a redelivery, or several at once, gets the first one's
+request; the same id with another text is a conflict. The request and its `inbound_messages` row
+are written in one transaction, so a delivery that fails partway leaves nothing and its retry
+creates the request. Submit with no `client_message_id` gets one from the server, so every such
+call creates a request, as before.
+
+**The status lookup.** `GET /status/{code}` returns `StatusLookupResponse` and nothing else about
+the report: no text, place, need or phone number. `status_changed_at` is the time of the request's
+newest `status_changed` audit event, or its arrival if it never changed. A duplicate returns the
+status of the request it repeats with `merged: true`; the other request's code is never shown.
+
+**Masking** (ADR 0031). `services/masking.py → mask_phones`, applied only by the `MaskedRequest`
+base of the two response schemas. A phone number is whatever `phonenumbers` finds for region IN
+(leniency POSSIBLE), plus any run of 8 or more digits with single spaces, dashes or dots inside;
+a long number that isn't a phone is masked too. The database, the pipeline, the logs (which never
+held the text) and the eval keep the real number.
+
 ## Auth
 
 ADR 0027. Sign in with `POST /auth/login`. The body's `access_token` (a JWT, HS256, 15 minutes,
@@ -156,7 +192,7 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 
   | kind | sent after | id |
   |---|---|---|
-  | `request_created` | a submit | the request |
+  | `request_created` | a submit that created a request (not a redelivery) | the request |
   | `request_changed` | a dispatch, a status change, a quantity correction | the request |
   | `resource_changed` | a dispatch (its stock), a resource create, edit, stock change, archive or restore | the resource |
 
@@ -171,6 +207,19 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 - At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
   right now: refresh the page in a minute"}`.
 - Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 8A
+
+| Route | Before | After |
+|---|---|---|
+| `POST /requests/submit` | always 201; every call a new request | optional `client_message_id` (UUID): 201 when created, 200 with the same body when that id was already taken, 409 when it came with another text |
+| `POST /requests/submit` and every route returning `CrisisRequestResponse` or `CrisisRequestQueueItem` | the real phone numbers in `raw_text` and `extraction.contact` | masked: all but the last 2 digits are `•` |
+| `CrisisRequestResponse`, `CrisisRequestQueueItem` | — | adds `reference_code` (`XXXX-XXXX`) |
+| — | — | new: `GET /status/{code}` (public, 30 a minute per IP) |
+| — | — | new: `GET /requests/by-code/{code}` (dispatcher) |
+| `POST /requests/preview` | — | unchanged: not masked |
+| logs | `request_processed`: request id, need, urgency, length | adds `channel` |
+| schema | — | migration 0008: `crisis_requests.channel` and `.reference_code` (backfilled: `web`, a fresh code); table `inbound_messages`, unique on (channel, external_id); the nightly reset empties it |
 
 ### Contract changes in Phase 7C
 
@@ -275,6 +324,7 @@ All in `backend/app/schemas/crisis.py`.
 |---|---|---|
 | `raw_text` | string | 10–5000 chars (the validator separately rejects more than 500) |
 | `corrections` | `SubmitCorrections` | optional; omit when the preview was right |
+| `client_message_id` | UUID | optional; the form's id for this message (ADR 0030). Send the same one to retry; a changed text or changed corrections need a new one. Omitted: the server makes one |
 
 **`CrisisMessage`** (preview body): `raw_text` only, same rules.
 
@@ -300,7 +350,7 @@ the flag `corrected_location_unresolved`. Every corrected extraction carries the
 (units dispatched so far), `remaining_quantity` (requested − fulfilled, never below 0; null when
 requested is null).
 
-**`CrisisRequestResponse`**: `id`, `raw_text`, `created_at`, `updated_at`, `status`
+**`CrisisRequestResponse`**: `id`, `reference_code`, `raw_text` (phone numbers masked), `created_at`, `updated_at`, `status`
 (`new`, `in_progress`, `fulfilled`, `closed`, `cancelled`, `duplicate`), `status_reason`,
 `duplicate_of`, the quantities, `extraction`, `urgency_analysis`, and `allowed_actions`: the
 actions this caller may take now (none when signed out, as for a reporter's submit), a subset of `correct_quantity`, `mark_fulfilled`, `close`,
@@ -309,9 +359,13 @@ the routes' own checks (`ensure_open`'s `DISPATCHABLE` for a correction, `check_
 status change), so a listed action is accepted, given its input, and an unlisted one is a 409.
 Every route that returns `CrisisRequestResponse` includes it.
 
-**`CrisisRequestQueueItem`**: `id`, `raw_text`, `created_at`, `status`, `urgency_score`,
+**`CrisisRequestQueueItem`**: `id`, `reference_code`, `raw_text` (phone numbers masked), `created_at`, `status`, `urgency_score`,
 `urgency_level`, `need_type`, the quantities, `extraction` (`EntityExtraction`, for display),
-`urgency_analysis` (`UrgencyAnalysis`, for display).
+`urgency_analysis` (`UrgencyAnalysis`, for display). In both, `extraction.contact` is masked
+too.
+
+**`StatusLookupResponse`**: `code` (as stored, `XXXX-XXXX`), `status` (never `duplicate`),
+`status_changed_at`, `merged` (true for a duplicate: `status` is its original's).
 
 **`RequestMatchesResponse`**: the quantities and `matches` (`ResourceMatchResponse[]`).
 
@@ -383,7 +437,11 @@ follow the policies (Phase 7C): a dispatcher is never offered a control or link 
 403. The Units field
 defaults to the matches response's `remaining_quantity`; queue cards show the status label and
 "n of m sent" when `requested_quantity` is known. A dispatch whose `request_status` is
-`fulfilled` keeps its card until the dispatcher feedback is done, then refreshes the queue.
+`fulfilled` keeps its card until the dispatcher feedback is done, then refreshes the queue. The
+report form sends a `client_message_id` per message it sends (a retry reuses it; a changed text
+or changed corrections get a new one) and shows the stored request's `reference_code`; the public
+`/status` page calls `GET /status/{code}`, and the dashboard's "Find by code" box calls
+`GET /requests/by-code/{code}`.
 
 Request and response types come from the OpenAPI schema: `npm run gen:api` (or `make gen-api`)
 writes `frontend/src/api/schema.ts`, and CI fails if the committed file is stale (ADR 0016).
