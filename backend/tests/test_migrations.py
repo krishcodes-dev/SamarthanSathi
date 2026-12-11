@@ -268,11 +268,17 @@ def test_0005_makes_providers_and_restores_provider_names(alembic_config):
 
 
 def test_matching_uses_the_matchable_index():
-    """The matches query (one type, not archived, in stock) is served by ix_resources_matchable."""
+    """The matches query (one type, not archived, in stock) can be served by
+    ix_resources_matchable, with the type as its index condition.
+
+    On a fresh test database the table is empty and has no statistics, so this index and
+    ix_resources_resource_type cost the same and the planner may take either: a tie, not a
+    preference. So the other one is set aside here, in a transaction that is rolled back."""
     engine = create_engine(to_psycopg2_url(TEST_DATABASE_URL))
     try:
-        with engine.begin() as conn:
+        with engine.connect() as conn, conn.begin() as transaction:
             conn.execute(text("SET LOCAL enable_seqscan = off"))
+            conn.execute(text("DROP INDEX ix_resources_resource_type"))
             plan = conn.execute(
                 text(
                     "EXPLAIN SELECT * FROM resources WHERE resource_type = 'medical' "
@@ -282,6 +288,7 @@ def test_matching_uses_the_matchable_index():
             plan = "\n".join(plan)
             assert "ix_resources_matchable" in plan
             assert "Index Cond: ((resource_type = 'medical'::resource_type_enum) AND " in plan
+            transaction.rollback()  # the index stays
     finally:
         engine.dispose()
 
