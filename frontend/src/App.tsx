@@ -4,6 +4,7 @@ import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import NotFound from './pages/NotFound';
 import ReportPage from './pages/ReportPage';
+import StatusPage from './pages/StatusPage';
 import RequestDetail from './pages/RequestDetail';
 import Resources from './pages/Resources';
 import ResourceDetail from './pages/ResourceDetail';
@@ -28,6 +29,8 @@ export function AppRoutes() {
             <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/report" element={<ReportPage />} />
+                <Route path="/status" element={<StatusPage />} />
+                <Route path="/status/:code" element={<StatusPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route
                     path="/dashboard"

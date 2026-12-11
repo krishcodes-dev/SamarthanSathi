@@ -1,7 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import api, { type PreviewResponse, type SubmitCorrections } from '../api/client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import api, {
+    type CrisisRequest,
+    type PreviewResponse,
+    type SubmitCorrections,
+} from '../api/client';
 import ConfirmationDialog, { type Corrections } from './ConfirmationDialog';
-import { CheckCircle, XCircle, Send, Loader2 } from 'lucide-react';
+import ReportConfirmation from './ReportConfirmation';
+import { XCircle, Send, Loader2 } from 'lucide-react';
 
 // Only the fields the reporter filled in; nothing filled in means there's nothing to correct.
 function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrections | undefined {
@@ -13,13 +18,26 @@ function toSubmitCorrections({ need_type, location }: Corrections): SubmitCorrec
 // A warm server analyses a message in about a second; past this, the free server is likely waking.
 export const SLOW_SUBMIT_MS = 5_000;
 
-export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => void }) {
+export default function CreateRequestForm({
+    onSuccess,
+}: {
+    onSuccess?: (request: CrisisRequest) => void;
+}) {
     const [message, setMessage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [previewData, setPreviewData] = useState<PreviewResponse | null>(null); // Stores preview response
     const [error, setError] = useState<string | null>(null);
-    const [successMessage, setSuccessMessage] = useState('');
+    const [sent, setSent] = useState<CrisisRequest | null>(null);
     const [slow, setSlow] = useState(false);
+    // The id of what is being sent (ADR 0030). The same text and corrections again, a retry after a
+    // timeout, reuse it, so the server returns the request it already made instead of a second
+    // one. A change to either gets a new id: it is a different message.
+    const messageId = useRef<{ key: string; id: string } | null>(null);
+    const idFor = (text: string, corrections?: SubmitCorrections) => {
+        const key = JSON.stringify([text, corrections ?? null]);
+        if (messageId.current?.key !== key) messageId.current = { key, id: crypto.randomUUID() };
+        return messageId.current.id;
+    };
 
     useEffect(() => {
         if (!isSubmitting) return setSlow(false);
@@ -31,7 +49,6 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
         e.preventDefault();
         setIsSubmitting(true);
         setError(null);
-        setSuccessMessage('');
         setPreviewData(null);
 
         try {
@@ -47,50 +64,32 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
         }
     };
 
-    // Callback for "Yes, Correct"
-    const handleConfirm = async () => {
+    // STEP 2: store it, with the reporter's corrections if any (ADR 0017). A preview confirmed as
+    // correct is also recorded as feedback.
+    const send = async (confirmed: boolean, corrections?: SubmitCorrections) => {
         try {
-            // STEP 2: Submit Real Request
-            const request = await api.submitRequest(message);
-
-            // STEP 3: Submit Positive Feedback (Audit)
-            await api.submitUserFeedback({
-                request_id: request.id,
-                is_correct: true,
-            });
-
-            // Success State
-            setSuccessMessage(`Request #${request.id.slice(0, 8)} submitted successfully.`);
+            const request = await api.submitRequest(
+                message,
+                corrections,
+                idFor(message, corrections),
+            );
+            if (confirmed) {
+                await api.submitUserFeedback({ request_id: request.id, is_correct: true });
+            }
+            messageId.current = null; // stored: the next report is a new message
             setMessage('');
             setPreviewData(null);
-            if (onSuccess) onSuccess();
-
-            // Auto-hide success message
-            setTimeout(() => setSuccessMessage(''), 5000);
+            setSent(request);
+            onSuccess?.(request);
         } catch (err) {
             setPreviewData(null);
             setError((err as Error).message);
         }
     };
 
-    // Callback for "No, Incorrect" (with corrections)
-    const handleCorrect = async (corrections: Corrections) => {
-        try {
-            // STEP 2: Submit with the corrections; the backend applies and stores them (ADR 0017)
-            await api.submitRequest(message, toSubmitCorrections(corrections));
-
-            // Success State
-            setSuccessMessage(`Request submitted with corrections.`);
-            setMessage('');
-            setPreviewData(null);
-            if (onSuccess) onSuccess();
-
-            setTimeout(() => setSuccessMessage(''), 5000);
-        } catch (err) {
-            setPreviewData(null);
-            setError((err as Error).message);
-        }
-    };
+    if (sent) {
+        return <ReportConfirmation code={sent.reference_code} onAnother={() => setSent(null)} />;
+    }
 
     return (
         <div>
@@ -98,18 +97,9 @@ export default function CreateRequestForm({ onSuccess }: { onSuccess?: () => voi
             {previewData && (
                 <ConfirmationDialog
                     requestData={previewData}
-                    onConfirm={handleConfirm}
-                    onCorrect={handleCorrect}
+                    onConfirm={() => send(true)}
+                    onCorrect={(corrections) => send(false, toSubmitCorrections(corrections))}
                 />
-            )}
-
-            {successMessage && !previewData && (
-                <p
-                    role="status"
-                    className="notice mb-4 border-green-200 bg-green-50 font-medium text-green-700"
-                >
-                    <CheckCircle size={16} aria-hidden="true" className="mt-0.5" /> {successMessage}
-                </p>
             )}
 
             {error && (
