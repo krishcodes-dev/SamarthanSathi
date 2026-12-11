@@ -5,7 +5,7 @@ These schemas define the API contract for request/response validation.
 """
 
 from datetime import datetime
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -312,8 +312,42 @@ class AuditEventItem(BaseModel):
     actor: str | None = Field(
         None, description="The id of the user who did it; null for a public caller"
     )
-    action: str = Field(..., description="dispatched, status_changed or quantity_corrected")
+    actor_email: str | None = Field(
+        None, description="The actor's email; null for a public caller or a user that is gone"
+    )
+    action: str = Field(
+        ...,
+        description="A request's dispatched, status_changed or quantity_corrected; a resource's "
+        "resource_created, resource_updated, stock_changed, resource_archived or "
+        "resource_restored; a provider's provider_created or provider_renamed",
+    )
     changes: dict[str, Any] = Field(..., description="{before: {...}, after: {...}}")
+
+
+class AuditLogItem(AuditEventItem):
+    """One entry in the admins' audit log: the event and a readable name for what it changed."""
+
+    entity_type: Literal["request", "resource", "provider"]
+    entity_id: UUID
+    entity_label: str = Field(
+        ...,
+        description="A request: its need and place. A resource: its provider and place. A "
+        "provider: its name. Never a request's message text or contact details.",
+    )
+    resource_label: str | None = Field(
+        None, description="A dispatch: the resource it came from (its provider and place)"
+    )
+
+
+class ResourceDispatchItem(BaseModel):
+    """One dispatch in a resource's history: where its units went."""
+
+    dispatch_id: UUID
+    request_id: UUID
+    request_label: str = Field(..., description="The request's need and place")
+    quantity_dispatched: int
+    dispatched_at: datetime
+    notes: str | None = None
 
 
 # Longest reason a dispatcher can give for a status change: a sentence or two, not a report.

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.routes.audit import router as audit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.preview import router as preview_router
@@ -18,3 +19,4 @@ api_router.include_router(feedback_router)
 api_router.include_router(providers_router)
 api_router.include_router(resources_router)
 api_router.include_router(stream_router)
+api_router.include_router(audit_router)

@@ -15,8 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.policies import require_admin, require_dispatcher
 from app.core.database import get_db
 from app.core.rate_limit import admin_limit, stock_limit
-from app.models.crisis import Provider, Resource, ResourceType
-from app.schemas.crisis import ResourceCreate, ResourceResponse, ResourceUpdate, StockChange
+from app.models.crisis import CrisisRequest, DispatchLog, Provider, Resource, ResourceType
+from app.schemas.crisis import (
+    AuditEventItem,
+    AuditLogItem,
+    ResourceCreate,
+    ResourceDispatchItem,
+    ResourceResponse,
+    ResourceUpdate,
+    StockChange,
+)
+from app.services.audit import entity_events, request_label
 from app.services.auth import Principal
 from app.services.lifecycle import audit_event
 from app.services.live import EventKind, announce
@@ -101,10 +110,65 @@ async def get_resource(
     db: AsyncSession = Depends(get_db),
     _: Principal = Depends(require_dispatcher),
 ) -> Resource:
+    return await resource_or_404(db, resource_id)
+
+
+async def resource_or_404(db: AsyncSession, resource_id: uuid.UUID) -> Resource:
+    """A plain read; archived resources included."""
     resource = await db.get(Resource, resource_id)
     if resource is None:
         raise not_found(resource_id)
     return resource
+
+
+@router.get(
+    "/{resource_id}/dispatches",
+    response_model=list[ResourceDispatchItem],
+    summary="A resource's dispatch history",
+    description="Every dispatch from this resource, newest first, with the request it went to",
+)
+async def get_resource_dispatches(
+    resource_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
+    limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
+) -> list[ResourceDispatchItem]:
+    await resource_or_404(db, resource_id)
+    rows = await db.execute(
+        select(DispatchLog, CrisisRequest.need_type, CrisisRequest.extraction["location"].astext)
+        .join(CrisisRequest, DispatchLog.request_id == CrisisRequest.id)
+        .where(DispatchLog.resource_id == resource_id)
+        .order_by(DispatchLog.dispatched_at.desc(), DispatchLog.id.desc())
+        .limit(limit)
+    )
+    return [
+        ResourceDispatchItem(
+            dispatch_id=log.id,
+            request_id=log.request_id,
+            request_label=request_label(need, place),
+            quantity_dispatched=log.dispatched_quantity,
+            dispatched_at=log.dispatched_at,
+            notes=log.notes,
+        )
+        for log, need, place in rows
+    ]
+
+
+@router.get(
+    "/{resource_id}/events",
+    response_model=list[AuditEventItem],
+    summary="A resource's audit events",
+    description="Created, edited, stock changes, archived and restored, newest first. Its "
+    "dispatches are the request's events: see /resources/{id}/dispatches.",
+)
+async def get_resource_events(
+    resource_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: Principal = Depends(require_dispatcher),
+    limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
+) -> list[AuditLogItem]:
+    await resource_or_404(db, resource_id)
+    return await entity_events(db, "resource", resource_id, limit)
 
 
 @router.post(

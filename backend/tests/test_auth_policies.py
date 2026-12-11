@@ -45,6 +45,7 @@ ADMIN = {
     f"POST {API}/resources/{{resource_id}}/stock",
     f"POST {API}/resources/{{resource_id}}/archive",
     f"POST {API}/resources/{{resource_id}}/restore",
+    f"GET {API}/audit",
 }
 
 
