@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.14 · 2026-12-11 (after the Phase 6C fixups)
+> Version 1.15 · 2026-12-11 (after the Phase 7A review)
 
 ---
 
@@ -427,6 +427,14 @@ flowchart LR
 | 2026-12-11 | Phase 6C fixups reviewed and approved; #15 merged (main `a6f9884`). Phase 6 is complete | Gameplan v1.14 |
 | 2026-12-11 | `allowed_actions` also comes back from submit, the status change and the quantity correction | The page never needs a second request to know its buttons |
 | 2026-12-11 | Phase 7 split into 7A (accounts, roles, login, sign-in screens), 7B (live queue, hardening) and 7C (role-based screens, audit view) | Login and the frontend's sign-in ship together, so the live site never breaks between sessions |
+| 2026-12-11 | Phase 5 closed: a real cold start took about 36 s to a usable dashboard, with the waking message and no error | The last Phase 5 exit check |
+| 2026-12-11 | Phase 7A reviewed and approved, with fixups before merge | Gameplan v1.15 |
+| 2026-12-11 | Route policies: public (health, preview, submit, reporter feedback, sign-in), dispatcher (the queue, a request and its actions, dispatcher feedback, reading resources and providers), admin (every resource and provider write, stock included). A test fails if a route has no policy | ADR 0027 |
+| 2026-12-11 | Access token: an HS256 JWT valid 15 minutes, kept in memory. Refresh token: random, stored hashed, valid 7 days, rotated on every use, in an HttpOnly, Secure, SameSite=Lax cookie on the auth path | Nothing a page script can read outlives a reload; the cookie works because both sites are on krishcodes.dev |
+| 2026-12-11 | A rotated refresh token presented again within a short grace window gets a new pair in the same family; after the window, it revokes the family. One tab never runs two refreshes at once | Two tabs, or two calls in one tab, refreshing together don't sign the user out; a stolen token still ends the session |
+| 2026-12-11 | argon2id at 19 MiB, 2 passes and 1 lane, at most 2 hashes at once; CI measures the peak with more logins than that in flight | The worst case has to fit Render's 512 MB |
+| 2026-12-11 | Login limits: per IP; per email, failed attempts only, and the published demo accounts are exempt | A script can't lock recruiters out of the shared demo accounts, whose passwords are public anyway |
+| 2026-12-11 | The production image refuses to start without a JWT_SECRET of at least 32 bytes, and its error never echoes settings | A missing secret keeps the old version serving instead of signing tokens with a weak key |
 
 ---
 
