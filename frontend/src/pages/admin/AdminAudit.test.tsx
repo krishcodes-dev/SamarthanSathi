@@ -6,6 +6,7 @@ import type { AuditLogItem } from '../../api/client';
 import { fakeApi, type Sent } from '../../test/fakeApi';
 import { REQUEST_ID, RESOURCE_ID, signInAs } from '../../test/data';
 import AdminAudit, { AUDIT_PAGE_SIZE } from './AdminAudit';
+import { ADMIN_NOTE } from '../../components/ScreenLayout';
 
 const item = (id: number, overrides: Partial<AuditLogItem> = {}): AuditLogItem => ({
     id,
@@ -72,6 +73,7 @@ test('each row says what, about what, by whom and when, newest first', async () 
         'listitem',
     );
     expect(rows).toHaveLength(AUDIT_PAGE_SIZE);
+    expect(screen.queryByText(ADMIN_NOTE)).not.toBeInTheDocument(); // a log changes nothing
     const [dispatch, automatic, stock] = rows;
 
     expect(within(dispatch).getByRole('link', { name: 'Water · Dadar' })).toHaveAttribute(

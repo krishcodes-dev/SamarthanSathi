@@ -18,13 +18,22 @@ export function AdminNote() {
     );
 }
 
-/** A screen's frame: header (with the screens' navigation), the admin note, the content. */
-export default function ScreenLayout({ title, children }: { title: string; children: ReactNode }) {
+/** A screen's frame: header (with the screens' navigation), the admin note, the content. A
+ * screen that changes nothing (the audit log) passes `note={false}`. */
+export default function ScreenLayout({
+    title,
+    note = true,
+    children,
+}: {
+    title: string;
+    note?: boolean;
+    children: ReactNode;
+}) {
     return (
         <>
             <PageHeader title={title} />
             <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
-                <AdminNote />
+                {note && <AdminNote />}
                 {children}
             </main>
         </>

@@ -74,7 +74,7 @@ export default function AdminAudit() {
     const described = describeEvents(items ?? [], resources);
 
     return (
-        <ScreenLayout title="Audit log">
+        <ScreenLayout title="Audit log" note={false}>
             <div className="flex flex-wrap items-end gap-3">
                 <div>
                     <label htmlFor="audit-type" className="label">
