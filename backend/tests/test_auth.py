@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routes import auth as auth_routes
+from app.core import rate_limit
 from app.core.rate_limit import LOGIN_PER_EMAIL_PER_MINUTE, LOGIN_PER_MINUTE
 from app.models.user import RefreshToken, Role, User
 from app.services.auth import (
@@ -134,14 +135,21 @@ async def test_a_bad_login_body_is_422(anon_client, body):
     assert (await anon_client.post(f"{API}/auth/login", json=body)).status_code == 422
 
 
-async def test_login_is_rate_limited_per_email(anon_client, db_session):
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """The limits count in fixed one-minute windows: with the clock stopped, a slow run (argon2 on
+    CI) can't cross into the next window halfway through and start the count again."""
+    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: 1000.0)
+
+
+async def test_login_is_rate_limited_per_email(anon_client, db_session, frozen_clock):
     await make_user(db_session)
     for _ in range(LOGIN_PER_EMAIL_PER_MINUTE):
         await login(anon_client, password=WRONG)
     assert (await login(anon_client)).status_code == 429
 
 
-async def test_login_is_rate_limited_per_ip(anon_client):
+async def test_login_is_rate_limited_per_ip(anon_client, frozen_clock):
     for i in range(LOGIN_PER_MINUTE):
         await login(anon_client, email=f"guess{i}@example.org")
     assert (await login(anon_client, email="another@example.org")).status_code == 429
