@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.21 · 2026-12-12 (after the Phase 8A fixups)
+> Version 1.22 · 2026-12-12 (after the Phase 8B review)
 
 ---
 
@@ -484,6 +484,14 @@ flowchart LR
 | 2026-12-12 | The Telegram webhook is limited per sender, not per IP | Every update comes from Telegram's servers, so a per-IP limit would throttle every reporter together |
 | 2026-12-12 | The app registers the Telegram webhook itself at startup, keeping pending updates; a failure is logged and never blocks the boot | The token lives in one place, and Krish has no command to run |
 | 2026-12-12 | The status sentences move to the API, used by the status page and the bot alike | One wording for reporters on every channel |
+| 2026-12-12 | Phase 8B reviewed and approved, with fixups before merge | Gameplan v1.22 |
+| 2026-12-12 | Status messages are created from the `status_changed` audit row as it is flushed, in the same transaction | Every path that changes a status writes that row, so none can skip its message |
+| 2026-12-12 | Outbox rows carry `next_attempt_at`: both the time of the next retry and the lease of a send's claim | A claim held by an instance that dies lapses on its own |
+| 2026-12-12 | Web reporters hear about changes only through the status page | The demo has no email, SMS (D7) or push channel |
+| 2026-12-12 | An edited Telegram message isn't read. The bot answers it once, asking for the change as a new message | An edit can carry a correction that silence would lose; deciding which text wins isn't worth it in a demo |
+| 2026-12-12 | One 8B commit (`fcd711a`) doesn't match its generated API types; the next one does | The branch was pushed, so its history stays |
+| 2026-12-12 | The one `test_live` failure is fixed at its cause, not retried | The per-commit check now keeps failing test names |
+| 2026-12-12 | Telegram goes live after the merge: Krish adds the token and the webhook secret in one save, then checks it with his phone | The Phase 8 exit needs a real delivery |
 
 ---
 
