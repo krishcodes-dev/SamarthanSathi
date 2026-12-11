@@ -185,4 +185,4 @@ def test_the_per_sender_routes_use_the_per_chat_limit():
     from app.services import telegram
 
     assert PER_SENDER_LIMIT <= PUBLIC
-    assert "telegram_chat_limit.tally" in inspect.getsource(telegram.handle_update)
+    assert "over_limit(db, telegram_chat_limit" in inspect.getsource(telegram.handle_update)

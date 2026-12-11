@@ -17,32 +17,15 @@ from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import telegram_chat_limit
-from app.models.crisis import (
-    Channel,
-    CrisisRequest,
-    InboundMessage,
-    MessageKind,
-    OutboundMessage,
-)
-from app.services import report_status
+from app.models.crisis import Channel
+from app.services.conversation import over_limit, reply, status_answer
 from app.services.intake import InboundText, MessageConflict, intake
-from app.services.outbox import Refused, Retry, SendResult, Sent, enqueue
+from app.services.outbox import Refused, Retry, SendResult, Sent
 from app.services.pipeline import InvalidMessage
-from app.services.reporter_messages import (
-    DEMO_NOTICE,
-    NOT_FOUND,
-    edit_not_read,
-    help_text,
-    no_reports,
-    not_a_need,
-    status_line,
-    text_only,
-    too_many,
-)
+from app.services.reporter_messages import edit_not_read, help_text, not_a_need, text_only
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +35,6 @@ BOT_LINK = "https://t.me/samarthansathi_bot"
 WEBHOOK_PATH = "/channels/telegram/webhook"
 # A send that takes longer is retried by the outbox. Well under its claim lease (2 minutes).
 SEND_TIMEOUT_SECONDS = 10.0
-# Reports listed by /status, newest first: enough for anyone's recent reports, short in a chat.
-STATUS_LIST_LIMIT = 5
 # Longest reason kept from a refusal: Telegram's descriptions are a short sentence.
 MAX_REASON_CHARS = 300
 
@@ -203,81 +184,36 @@ async def handle_update(db: AsyncSession, update: object) -> Handled:
     chat = str(message.chat.id)
     external_id = f"{chat}:{message.message_id}"
 
-    async def reply(text: str, key_prefix: str = "reply") -> Handled:
-        if DEMO_NOTICE not in text and not await db.scalar(
-            select(OutboundMessage.id)
-            .where(OutboundMessage.channel == Channel.TELEGRAM)
-            .where(OutboundMessage.recipient == chat)
-            .limit(1)
-        ):
-            text = f"{text}\n\n{DEMO_NOTICE}"  # the first thing this chat hears from the bot
-        await enqueue(
-            db,
-            key=f"{key_prefix}:telegram:{external_id}",
-            channel=Channel.TELEGRAM,
-            recipient=chat,
-            kind=MessageKind.REPLY,
-            text=text,
-        )
-        await db.commit()
+    async def answer(text: str, key_prefix: str = "reply") -> Handled:
+        await reply(db, Channel.TELEGRAM, chat, f"{key_prefix}:telegram:{external_id}", text)
         return "reply"
 
     # Per sender (ADR 0033): over the limit nothing is stored, and the chat hears it once a window.
-    count = telegram_chat_limit.tally(chat)
-    if count > telegram_chat_limit.limit:
-        if count == telegram_chat_limit.limit + 1:
-            await reply(too_many(), key_prefix="limit")
+    if await over_limit(db, telegram_chat_limit, Channel.TELEGRAM, chat, external_id):
         return "limited"
 
     if edited:
         # Not read as a report: which text would win is a rule a demo doesn't need. One answer per
         # message (the key), however often it is edited or the edit redelivered.
-        return await reply(edit_not_read(), key_prefix="edit")
+        return await answer(edit_not_read(), key_prefix="edit")
     if message.text is None or not message.text.strip():
-        return await reply(text_only())
+        return await answer(text_only())
     parsed = command(message.text)
     if parsed is not None:
         name, argument = parsed
         if name == "/status":
-            return await reply(await status_answer(db, chat, argument))
-        return await reply(help_text())  # /start, /help, and any command it doesn't know
+            return await answer(await status_answer(db, Channel.TELEGRAM, chat, argument))
+        return await answer(help_text())  # /start, /help, and any command it doesn't know
 
     try:
         _, created = await intake(
             db, InboundText(Channel.TELEGRAM, external_id, chat, message.text.strip())
         )
     except InvalidMessage:
-        return await reply(not_a_need())
+        return await answer(not_a_need())
     except MessageConflict:
         # The same message id with another text: an edit Telegram sent as a new message. The first
         # text stands; nothing to say.
         logger.warning("Telegram message %s arrived again with another text", external_id)
         return "ignored"
     return "report" if created else "redelivery"
-
-
-async def status_answer(db: AsyncSession, chat: str, typed_code: str) -> str:
-    """/status CODE: that report. /status: this chat's latest reports, newest first."""
-    if typed_code:
-        report = await report_status.by_code(db, typed_code)
-        if report is None:
-            return NOT_FOUND
-        found = await report_status.standing(db, report)
-        return status_line(found.code, found.status, found.merged)
-    reports = (
-        await db.scalars(
-            select(CrisisRequest)
-            .join(InboundMessage, InboundMessage.request_id == CrisisRequest.id)
-            .where(InboundMessage.channel == Channel.TELEGRAM)
-            .where(InboundMessage.sender == chat)
-            .order_by(CrisisRequest.created_at.desc(), CrisisRequest.id)
-            .limit(STATUS_LIST_LIMIT)
-        )
-    ).all()
-    if not reports:
-        return no_reports()
-    lines = []
-    for report in reports:
-        found = await report_status.standing(db, report)
-        lines.append(status_line(found.code, found.status, found.merged))
-    return "Your latest reports, newest first:\n" + "\n".join(lines)
