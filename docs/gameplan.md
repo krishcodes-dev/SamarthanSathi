@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.19 · 2026-12-11 (after the Phase 7C fixups)
+> Version 1.20 · 2026-12-11 (after the Phase 8A review)
 
 ---
 
@@ -467,6 +467,13 @@ flowchart LR
 | 2026-12-11 | The public status lookup shows only the status in plain words and when it changed. A duplicate shows its original's status, without the original's code | No personal data; another reporter's code is theirs |
 | 2026-12-11 | Intake is idempotent on (channel, external id). The web form sends its own message id, tied to its text, so a retry after a slow wake-up doesn't create a second request | One request per message, also for concurrent deliveries |
 | 2026-12-11 | The API masks phone numbers in every response that returns a stored request: the contact and any number inside the message, all but the last 2 digits. Preview isn't masked (it stores nothing and echoes the caller's own text). No reveal in the demo | The demo's passwords are public, so masking only on screen would hand real reporters' numbers to anyone. Reporters are reached through their own channel or their code |
+| 2026-12-11 | Phase 8A reviewed and approved, with fixups before merge | Gameplan v1.20 |
+| 2026-12-11 | Rate-limit tests pin the limiter's own clock, never `time.monotonic` itself | With the real clock a test's burst could straddle a fixed window's edge and fail by chance; patching `time.monotonic` also freezes asyncio's timers |
+| 2026-12-11 | Masking also covers the free text staff type: status reasons, dispatch notes, and the reason and notes inside audit events. Names of resources and providers stay as typed | A dispatcher may copy a reporter's number into a note |
+| 2026-12-11 | Reference codes may appear in access logs (the status and find-by-code paths) | A code reveals only a status; written in docs/privacy.md |
+| 2026-12-11 | A redelivery is matched on its text alone | The form gives changed corrections a new id, and the bots send no corrections |
+| 2026-12-11 | A new reference code is checked against existing ones by a read; two requests drawing the same new code at the same instant would give one 500, whose retry succeeds | About 1 in 10^12 per pair (ADR 0030) |
+| 2026-12-11 | The per-commit check keeps the names of failing tests | One failure in 8A couldn't be identified |
 
 ---
 
