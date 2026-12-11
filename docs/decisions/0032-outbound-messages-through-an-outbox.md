@@ -23,7 +23,8 @@ can only exist once:
 
 - `ack:<request>`: the acknowledgement;
 - `status:<request>:<status>`: a status message;
-- `reply:telegram:<chat>:<message>` (and `limit:…` for the one "too many" reply): a reply.
+- `reply:telegram:<chat>:<message>` (`limit:…` for the one "too many" reply, `edit:…` for the
+  answer to an edited message): a reply.
 
 **Status messages come from the audit row.** Every status change, manual or automatic, writes a
 `status_changed` audit event (ADR 0025). An `after_flush` listener turns each new one into a

@@ -35,6 +35,7 @@ from app.services.pipeline import InvalidMessage
 from app.services.reporter_messages import (
     DEMO_NOTICE,
     NOT_FOUND,
+    edit_not_read,
     help_text,
     no_reports,
     not_a_need,
@@ -89,7 +90,8 @@ class TelegramTransport:
         payload = {
             "url": url,
             "secret_token": secret,
-            "allowed_updates": ["message"],
+            # Edits too, so the bot can say it doesn't read them (gameplan v1.22).
+            "allowed_updates": ["message", "edited_message"],
             # Keep what arrived while the app was down (or asleep): Telegram delivers it now.
             "drop_pending_updates": False,
         }
@@ -160,22 +162,24 @@ class Update(BaseModel):
     """The parts of an update this bot reads; everything else is ignored."""
 
     update_id: int
-    message: Message | None = None  # an edit, a channel post, … arrive under other keys
+    message: Message | None = None
+    edited_message: Message | None = None  # a channel post, … arrive under other keys
 
 
 Handled = Literal["ignored", "report", "redelivery", "reply", "limited"]
 
 
-def parse(update: object) -> Message | None:
-    """The private-chat message in this update, or None for anything the bot ignores: a group,
-    a channel, an edited message, or something that isn't an update at all."""
+def parse(update: object) -> tuple[Message, bool] | None:
+    """The private-chat message in this update and whether it is an edit, or None for anything
+    the bot ignores: a group, a channel, or something that isn't an update at all."""
     try:
-        message = Update.model_validate(update).message
+        parsed = Update.model_validate(update)
     except ValidationError:
         return None
+    message, edited = (parsed.message, False) if parsed.message else (parsed.edited_message, True)
     if message is None or message.chat.type != "private":
         return None
-    return message
+    return message, edited
 
 
 def command(text: str) -> tuple[str, str] | None:
@@ -192,9 +196,10 @@ def command(text: str) -> tuple[str, str] | None:
 
 async def handle_update(db: AsyncSession, update: object) -> Handled:
     """Act on one update. Raises only when something of ours failed, so Telegram retries then."""
-    message = parse(update)
-    if message is None:
+    parsed_update = parse(update)
+    if parsed_update is None:
         return "ignored"
+    message, edited = parsed_update
     chat = str(message.chat.id)
     external_id = f"{chat}:{message.message_id}"
 
@@ -224,6 +229,10 @@ async def handle_update(db: AsyncSession, update: object) -> Handled:
             await reply(too_many(), key_prefix="limit")
         return "limited"
 
+    if edited:
+        # Not read as a report: which text would win is a rule a demo doesn't need. One answer per
+        # message (the key), however often it is edited or the edit redelivered.
+        return await reply(edit_not_read(), key_prefix="edit")
     if message.text is None or not message.text.strip():
         return await reply(text_only())
     parsed = command(message.text)

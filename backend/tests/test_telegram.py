@@ -30,6 +30,7 @@ from app.services.outbox import Refused, Retry, Sent, sender
 from app.services.reporter_messages import (
     DEMO_NOTICE,
     NOT_FOUND,
+    edit_not_read,
     help_text,
     not_a_need,
     text_only,
@@ -189,17 +190,62 @@ async def test_anything_but_text_gets_asked_for_text(anon_client, db_session, te
 @pytest.mark.parametrize(
     "body",
     [
-        {"update_id": 1, "edited_message": update()["message"]},
+        {"update_id": 1, "edited_message": update(chat_type="group")["message"]},
         update(chat_type="group"),
         update(chat_type="supergroup"),
         {"update_id": 2, "channel_post": update()["message"]},
     ],
-    ids=["edited", "group", "supergroup", "channel"],
+    ids=["edited-in-a-group", "group", "supergroup", "channel"],
 )
-async def test_edits_groups_and_channels_are_ignored(anon_client, db_session, telegram_on, body):
+async def test_groups_and_channels_and_their_edits_are_ignored(
+    anon_client, db_session, telegram_on, body
+):
     assert (await post(anon_client, body)).status_code == 200
     assert await count(db_session, CrisisRequest) == 0
     assert await count(db_session, OutboundMessage) == 0
+
+
+def edited(text: str = REPORT, message_id: int = 1, update_id: int = 50) -> dict:
+    return {
+        "update_id": update_id,
+        "edited_message": update(text, message_id=message_id)["message"],
+    }
+
+
+async def test_an_edit_gets_one_reply_and_changes_nothing(anon_client, db_session, telegram_on):
+    await post(anon_client, update(REPORT))
+    request = await db_session.scalar(select(CrisisRequest))
+    raw_text, status = request.raw_text, request.status
+
+    assert (await post(anon_client, edited("Need 5 ambulances at Kurla"))).status_code == 200
+    assert await replies(db_session) == [edit_not_read()]
+    assert "send the change as a new message" in edit_not_read()
+    await db_session.refresh(request)
+    assert (request.raw_text, request.status) == (raw_text, status)
+    assert await count(db_session, CrisisRequest) == 1
+    assert await count(db_session, InboundMessage) == 1
+
+
+async def test_a_second_edit_or_a_redelivery_gets_no_second_reply(
+    anon_client, db_session, telegram_on
+):
+    await post(anon_client, edited("first edit", update_id=50))
+    await post(anon_client, edited("first edit", update_id=50))  # Telegram redelivers it
+    await post(anon_client, edited("second edit", update_id=51))  # the same message again
+    assert await replies(db_session) == [f"{edit_not_read()}\n\n{DEMO_NOTICE}"]
+    await post(anon_client, edited("another message", message_id=2, update_id=52))
+    assert len(await replies(db_session)) == 2  # one per message
+    assert await count(db_session, CrisisRequest) == 0
+
+
+async def test_edits_count_toward_the_per_chat_limit(
+    anon_client, db_session, telegram_on, fresh_rate_limits
+):
+    limit = rate_limit.TELEGRAM_PER_CHAT_PER_MINUTE
+    for n in range(1, limit + 1):
+        await post(anon_client, edited(message_id=n, update_id=n))
+    await post(anon_client, update("/help", message_id=limit + 1))
+    assert (await replies(db_session))[limit:] == [too_many()]
 
 
 # ----- commands -----
@@ -377,7 +423,7 @@ async def test_the_webhook_is_registered_with_the_secret_and_pending_updates_kep
     assert payload == {
         "url": "https://api.example.dev/api/v1/channels/telegram/webhook",
         "secret_token": TEST_WEBHOOK_SECRET,
-        "allowed_updates": ["message"],
+        "allowed_updates": ["message", "edited_message"],
         "drop_pending_updates": False,
     }
     assert "Telegram webhook registered at https://api.example.dev" in caplog.text

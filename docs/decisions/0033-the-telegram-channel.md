@@ -15,7 +15,7 @@ minute to wake.
 
 **A webhook, not polling.** `POST /api/v1/channels/telegram/webhook`. At startup, in the
 background, the API calls `setWebhook` with that URL (from `PUBLIC_API_URL`), a secret token,
-`allowed_updates: ["message"]` and pending updates kept, so updates sent while it slept arrive
+`allowed_updates: ["message", "edited_message"]` and pending updates kept, so updates sent while it slept arrive
 once it wakes. A failure is logged and the API serves anyway.
 
 **Settings.** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`, both or neither; production
@@ -29,7 +29,7 @@ constant time (`hmac.compare_digest`) and answers 401, having stored nothing, wh
 or wrong. The token appears in no log, error or report: httpx's own loggers are set to WARNING
 (they log URLs, and the token is in the URL), and transport errors are logged by type only.
 
-**What an update does.** Only private chats; edited messages, groups and channels are ignored.
+**What an update does.** Only private chats; groups and channels, and their edits, are ignored.
 A text goes to intake (ADR 0030) with external id `<chat>:<message>` and the chat id as sender, so
 a redelivery returns the first request and sends nothing new. The acknowledgement (code, what
 happens next, `/status`, the demo notice and "call 112") is written in the same transaction.
@@ -38,6 +38,14 @@ one; `@samarthansathi_bot` suffixes work; any other command gets the help. A tex
 refuses gets one reply and stores no request. Anything that isn't text asks for text. The first
 reply a chat ever gets carries the demo notice. Every answer goes through the outbox (ADR 0032),
 so the 200 returns before Telegram is called.
+
+**Edited messages** (amended 2026-12-12, gameplan v1.22). An edit in a private chat isn't read as
+a report and changes nothing. The bot answers it once per message (key
+`edit:telegram:<chat>:<message>`): it can't read edited messages, so please send the change as a
+new message, and a dispatcher will connect it to the report. A second edit of the same message,
+or a redelivery, gets no second answer. Edits count toward the per-chat limit. First the edits
+were ignored silently; but an edit can carry a correction (a place, a number) that silence would
+lose without the reporter knowing, and deciding which text wins isn't worth it in a demo.
 
 **A per-chat limit.** 10 messages a minute per chat (`TELEGRAM_PER_CHAT_PER_MINUTE`), counted on
 the rate limiter's clock. Over it nothing is stored, and the chat gets one "too many" reply per

@@ -83,6 +83,13 @@ def text_only() -> str:
     return "I can only read text. Please describe the need and the place in words."
 
 
+def edit_not_read() -> str:
+    return (
+        "I can't read edited messages, so please send the change as a new message, and a "
+        "dispatcher will connect it to the report."
+    )
+
+
 def too_many() -> str:
     return "Too many messages from this chat. Please wait a minute and try again."
 

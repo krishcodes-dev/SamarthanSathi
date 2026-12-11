@@ -280,7 +280,7 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | The outbox's retry timers are in process: a restart or a sleeping instance holds a pending message until the next startup sweep, and one pending over 24 hours is dropped (failed) then (ADR 0032) | accepted (one instance) |
 | A web reporter gets no message when their request changes; they check `/status/{code}` | accepted |
 | The per-chat limit is counted in process, like the IP limits, and resets on restart | accepted (one instance) |
-| An update whose message id was seen with another text (Telegram doesn't do this; an edit comes as `edited_message`, which is ignored) is logged and dropped: the first text stands | accepted |
+| An edited Telegram message isn't read: the bot answers it once, asking for the change as a new message, which a dispatcher then connects to the report by hand. An update whose message id was seen with another text (Telegram doesn't send these; an edit comes as `edited_message`) is logged and dropped: the first text stands | accepted (gameplan v1.22) |
 | A redelivery is compared by its text only: the same `client_message_id` with the same text but other corrections returns the first request unchanged (the form gives changed corrections a new id) | accepted (ADR 0030) |
 | A reference code is checked free by a read before the insert, so two requests drawing the same new code in the same instant would both pass and the second insert would fail with a 500 (its retry succeeds); about 1 in 10^12 per pair | accepted (`unused_code`) |
 

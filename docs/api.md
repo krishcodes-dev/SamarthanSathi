@@ -164,8 +164,9 @@ not an emergency service. In an emergency, call 112."
 redelivery sends nothing. `/start`, `/help`; `/status` lists the chat's newest 5 reports;
 `/status CODE` gives one (only the code and where it stands); a suffix `@samarthansathi_bot` is
 accepted; an unknown command gets the help. A refused text gets one reply. A photo, sticker or
-anything without text gets "send it as text". Edited messages, groups and channels are ignored.
-Over 10 messages a minute from one chat, nothing is stored and one "too many" reply goes out per
+anything without text gets "send it as text". An edited message isn't read: it gets one answer
+per message, asking for the change as a new message, and changes nothing. Groups and channels,
+and their edits, are ignored. Over 10 messages a minute from one chat (edits included), nothing is stored and one "too many" reply goes out per
 window.
 
 **Status messages** (ADR 0032). A Telegram request's reporter gets one message per status change
@@ -250,7 +251,7 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 | `CrisisRequestResponse`, `CrisisRequestQueueItem` | — | adds `channel` |
 | `GET /status/{code}` | `code`, `status`, `status_changed_at`, `merged` | adds `sentence` and `merged_note`; the dashboard no longer keeps its own copy |
 | — | — | new: `GET /requests/{id}/messages` (dispatcher) |
-| — | — | new: `POST /channels/telegram/webhook` (public, secret header, 10 a minute per chat); 404 until the bot is configured |
+| — | — | new: `POST /channels/telegram/webhook` (public, secret header, 10 a minute per chat); 404 until the bot is configured; registered for `message` and `edited_message` (an edit gets one "send it as a new message" answer) |
 | dispatch, status, quantity | — | a Telegram request's status change also writes an outbound message (no response change) |
 | live events | — | `request_changed` also when a message to that request's reporter is sent or fails |
 | settings | — | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (both or neither), `TELEGRAM_API_BASE`, `PUBLIC_API_URL` |
