@@ -331,3 +331,10 @@ test('a web request says no messages go to its reporter', async () => {
     expect(messages).toHaveTextContent('None: this reporter used the web form');
     expect(screen.getByTitle('Reported on Web')).toBeInTheDocument();
 });
+
+test('a WhatsApp request shows its channel on the request page', async () => {
+    serve(crisisRequest({ channel: 'whatsapp' }));
+    renderPage();
+    await screen.findByRole('region', { name: 'Messages to the reporter' });
+    expect(screen.getByTitle('Reported on WhatsApp')).toHaveTextContent('WhatsApp');
+});
