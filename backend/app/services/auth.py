@@ -25,9 +25,10 @@ from app.models.user import Role
 ARGON2_MEMORY_KIB = 19 * 1024
 ARGON2_TIME_COST = 2  # passes over that memory
 ARGON2_PARALLELISM = 1  # lanes: one, so a hash uses one CPU of the single free instance
-# At most this many hashes run at once (4 × 19 MiB = 76 MiB); further logins wait their turn in
-# their thread. The rate limits alone don't bound it: many IPs can log in at the same moment.
-MAX_CONCURRENT_HASHES = 4
+# At most this many hashes run at once: 2 × 19 MiB; further logins wait their turn (in their
+# thread). The rate limits alone don't bound it: many IPs can log in at the same moment. CI's
+# docker job fires more logins than this at once and checks the memory peak.
+MAX_CONCURRENT_HASHES = 2
 
 # An access token lives this long: short, because it can't be revoked (it isn't looked up).
 ACCESS_TOKEN_TTL = timedelta(minutes=15)

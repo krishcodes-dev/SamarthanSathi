@@ -139,7 +139,19 @@ jobs:
         run: docker run --rm --network host -e DATABASE_URL "$IMAGE" python seed_resources.py
       - name: Smoke flow (logins, preview, submit, queue, matches, dispatch, feedback, /health)
         run: backend/scripts/smoke.sh http://localhost:8000
-      - name: Peak memory
+      - name: Simultaneous logins (more than MAX_CONCURRENT_HASHES), for the memory worst case
+        run: |
+          # 6 at once, all as the demo dispatcher (published password; ADR 0027). With the smoke
+          # flow's 2 logins that is 8, under the per-IP limit of 10 a minute.
+          body='{"email": "dispatcher@samarthansathi.demo", "password": "demo-dispatcher-2026"}' # pragma: allowlist secret
+          for i in $(seq 6); do
+            curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/api/v1/auth/login \
+              -H 'Content-Type: application/json' --data "$body" > "login-$i.status" &
+          done
+          wait
+          cat login-*.status
+          test "$(cat login-*.status | grep -c '^200$')" = 6
+      - name: Peak memory (includes the simultaneous logins)
         run: |
           peak=$(docker exec api sh -c \
             'cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes')

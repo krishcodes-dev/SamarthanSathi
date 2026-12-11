@@ -20,7 +20,7 @@ with deterministic ids and published passwords, and the nightly reset restores t
 
 **Passwords.** argon2id through argon2-cffi at OWASP's minimum parameters: 19 MiB, 2 passes,
 1 lane (`ARGON2_*` in `services/auth.py`). The library's default of 64 MiB would let a handful of
-simultaneous logins use up the 512 MB. A semaphore lets at most 4 hashes run at once (76 MiB),
+simultaneous logins use up the 512 MB. A semaphore lets at most 2 hashes run at once (38 MiB),
 since the per-IP rate limit doesn't stop many addresses logging in together. Hashing and verifying
 run in the threadpool, never on the event loop. An unknown email still runs one verify against a
 dummy hash, so the response time doesn't reveal which emails have accounts, and the answer is the
