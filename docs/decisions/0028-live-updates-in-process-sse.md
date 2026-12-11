@@ -82,3 +82,31 @@ refetches its request when an event names it.
 - **Polling on a timer:** keeps the free API and Neon awake for as long as a tab is open.
 - **Events carrying the changed row:** saves a refetch, but would put message text and phone
   numbers on a second channel with its own access rules to get right.
+
+## Amendment (Phase 7C, 2026-12-11): streams end when an instance stops
+
+Measured locally in Phase 7C: on SIGTERM, uvicorn closes its listener but by default waits for
+every open connection to end, and a stream never ends by itself (until its token expires). A
+stopping instance therefore keeps serving its streams for as long as the platform lets it live.
+
+On Render, a deploy goes like this: the new instance starts and passes its health check, traffic
+moves to it, the old instance is kept for 60 s, then gets SIGTERM and is killed 30 s later. New
+requests already go to the new instance; the streams opened before stay on the old one, which never
+hears the new instance's events.
+
+The Dockerfile now starts uvicorn with `--timeout-graceful-shutdown 5`. By the time SIGTERM comes,
+only streams are left on the old instance, and 5 s is ample for any other request to finish. After
+those 5 s uvicorn cancels the streams and exits; each dashboard reconnects (to the new instance) and
+refetches on open, so nothing stays missed.
+
+Consequences:
+
+- During a deploy, dashboards whose stream is on the old instance miss the new instance's events for
+  up to about 65 s (the 60 s overlap plus the grace), then reconnect and refetch. Without the flag it
+  would be up to about 90 s, until Render's kill.
+- CI's docker job opens a stream, runs `docker stop` and checks that the container exits on its own
+  within the grace plus 3 s (not docker's SIGKILL, exit code 137) and that the stream ended
+  (`scripts/stop_with_stream.sh`). Locally: 6.3 s, exit code 0.
+- uvicorn logs each cancelled stream as an ERROR with a traceback ("timeout graceful shutdown
+  exceeded"): one per open stream at each deploy. Accepted as noise; ending streams before the
+  cancel would need a shutdown signal inside the stream, which isn't worth it for one instance.

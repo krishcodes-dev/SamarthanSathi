@@ -197,6 +197,13 @@ jobs:
           echo "Peak memory: ${peak_mib} MiB (limit ${MEMORY_LIMIT_MIB} MiB)"
           echo "Peak memory: ${peak_mib} MiB" >> "$GITHUB_STEP_SUMMARY"
           test "$peak_mib" -le "$MEMORY_LIMIT_MIB"
+      - name: A stop with a stream open ends it and exits within the grace (the last step on the container)
+        # The Dockerfile's --timeout-graceful-shutdown 5, plus 3 s for the process to exit; without the
+        # flag uvicorn would wait for the stream until docker's SIGKILL (exit code 137).
+        run: |
+          set -o pipefail
+          backend/scripts/stop_with_stream.sh http://localhost:8000 api 5 3 | tee stop.txt
+          echo "Stop with a stream open: $(tr '\n' ' ' < stop.txt)" >> "$GITHUB_STEP_SUMMARY"
       - name: Container logs
         if: always()
         run: docker logs api 2>&1 | tail -50

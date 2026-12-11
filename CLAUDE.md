@@ -38,7 +38,7 @@ backend/
   app/utils/               geo.py (haversine), logger.py
   alembic/versions/        migrations (0001_baseline … 0007); every schema change is a new migration
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
-  scripts/                 also smoke.sh, login_waves.sh + stream_load.sh (memory gates), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
+  scripts/                 also smoke.sh, login_waves.sh + stream_load.sh (memory gates), stop_with_stream.sh (stop in the grace), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts
   reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
   Dockerfile               the production image (Render); scripts/smoke.sh tests a running API

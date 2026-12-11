@@ -239,7 +239,7 @@ ADR 0008 (free tiers), ADR 0022 (shape), runbook in `docs/deploy.md`. Live since
 | A request that was `in_progress` before migration 0004 and whose dispatches already cover its need stays `in_progress` until its next dispatch (which fulfils it) or a cancel; on the demo the nightly reset clears such rows | accepted |
 | Writes from outside the API (the nightly reset, a script) send no live events: an open dashboard keeps showing the old cards until its next refetch (an event, a reconnect, or the tab becoming visible) (ADR 0028) | accepted |
 | Live updates are in-process: with more than one API instance each would reach only its own streams; `LISTEN/NOTIFY` is the path then (ADR 0028) | accepted (one instance, ADR 0022) |
-| On SIGTERM uvicorn closes its listener but waits for open streams to end, so a stopping instance (a Render deploy) keeps serving its streams until the platform kills it; those dashboards miss events from the new instance meanwhile, then reconnect and refetch (measured locally in Phase 7C) | open (question in the 7C report) |
+| During a deploy, dashboards whose stream is on the old instance miss the new instance's events for up to about 65 s: Render keeps the old instance 60 s after moving traffic, then sends SIGTERM, and uvicorn ends the streams after `--timeout-graceful-shutdown 5` (Dockerfile); the dashboards then reconnect and refetch. Each cancelled stream logs an ERROR traceback (ADR 0028 amendment) | accepted |
 | A visible dashboard keeps its stream open, so it keeps the free API (and Neon) awake as long as it is visible; a hidden tab closes it | accepted |
 | Intake is the report form only (`/report` and the dashboard's "New report"); no Telegram or WhatsApp | 8 |
 
