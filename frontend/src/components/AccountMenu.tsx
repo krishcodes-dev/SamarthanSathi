@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import useSession from '../store/useSession';
+import LiveStatus from './LiveStatus';
 
 /** Who is signed in, and the way out. Nothing when signed out. */
 export default function AccountMenu() {
@@ -9,6 +10,7 @@ export default function AccountMenu() {
     if (!user) return null;
     return (
         <div className="flex items-center gap-2">
+            <LiveStatus />
             <span className="hidden text-xs text-gray-600 sm:inline">
                 {user.email} · {user.role}
             </span>

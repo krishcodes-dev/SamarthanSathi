@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AppRoutes } from './App';
+import LiveStatus, { LIVE_STATUS_GRACE_MS } from './components/LiveStatus';
 import type { LiveEvent } from './api/sse';
 import useStore from './store/useStore';
 import { fakeApi, type Sent } from './test/fakeApi';
@@ -14,6 +15,7 @@ import useLiveEvents, {
     LIVE_RETRY_JITTER,
     LIVE_RETRY_MAX_MS,
     retryDelay,
+    useLiveState,
 } from './utils/useLiveEvents';
 
 let visibility: DocumentVisibilityState = 'visible';
@@ -368,4 +370,82 @@ test('the resource page reloads when an event names its resource, and when its s
 
     act(() => streams[0].send(event('resource_changed', RESOURCE_ID)));
     await waitFor(() => expect(loads()).toBe(3));
+});
+
+// ----- the live indicator -----
+
+function WithIndicator() {
+    return (
+        <>
+            <Listener onEvent={() => {}} />
+            <LiveStatus />
+        </>
+    );
+}
+const indicator = () => screen.getByRole('status');
+
+test('the indicator says Live once a stream opens, and nothing while signed out', async () => {
+    fakeStream();
+    const { unmount } = render(<WithIndicator />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(indicator()).toHaveTextContent(''); // signed out: no stream, nothing shown
+    unmount();
+
+    signInAs('dispatcher');
+    render(<WithIndicator />);
+    await waitFor(() => expect(indicator()).toHaveTextContent('Live'));
+});
+
+test('the token-expiry reconnect never shows "Reconnecting"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(Math, 'random').mockReturnValue(0); // the longest backoff: the full base wait
+    const streams = fakeStream();
+    signInAs('dispatcher');
+    render(<WithIndicator />);
+    await waitFor(() => expect(indicator()).toHaveTextContent('Live'));
+    expect(LIVE_STATUS_GRACE_MS).toBeGreaterThan(3 * LIVE_RETRY_BASE_MS);
+
+    act(() => streams[0].end()); // the token expired: the server ends the stream
+    for (let t = 0; t < LIVE_RETRY_BASE_MS + 100; t += 100) {
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(indicator()).toHaveTextContent('Live');
+    }
+    expect(streams).toHaveLength(2); // reconnected
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_STATUS_GRACE_MS * 2));
+    expect(indicator()).toHaveTextContent('Live');
+});
+
+test('a server that stays down shows "Reconnecting" after the grace, and Live when back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let down = false;
+    const streams = fakeStream(() => (down ? 503 : 200));
+    signInAs('dispatcher');
+    render(<WithIndicator />);
+    await waitFor(() => expect(indicator()).toHaveTextContent('Live'));
+
+    down = true;
+    act(() => streams[0].end());
+    await waitFor(() => expect(useLiveState.getState().state).toBe('reconnecting'));
+    await act(() => vi.advanceTimersByTimeAsync(0)); // React commits it: the grace starts now
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_STATUS_GRACE_MS - 200));
+    expect(indicator()).toHaveTextContent('Live'); // still inside the grace
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(indicator()).toHaveTextContent('Reconnecting… updates paused');
+    expect(indicator().querySelector('svg')).not.toBeNull(); // an icon, not colour alone
+
+    down = false;
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_MAX_MS));
+    expect(indicator()).toHaveTextContent('Live');
+});
+
+test('a hidden tab shows nothing', async () => {
+    fakeStream();
+    signInAs('dispatcher');
+    render(<WithIndicator />);
+    await waitFor(() => expect(indicator()).toHaveTextContent('Live'));
+    setVisible(false);
+    expect(indicator()).toHaveTextContent('');
+    setVisible(true);
+    await waitFor(() => expect(indicator()).toHaveTextContent('Live'));
 });
