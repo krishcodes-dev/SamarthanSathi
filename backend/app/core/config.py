@@ -6,6 +6,7 @@ import this one (models, services, tests) don't need DATABASE_URL until they tou
 """
 
 import os
+import re
 import ssl
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,10 @@ MIN_JWT_SECRET_BYTES = 32
 # Signs tokens outside production, so local runs and the docker job need no setup. Published here,
 # so production refuses it (and anything shorter than MIN_JWT_SECRET_BYTES).
 DEV_JWT_SECRET = "dev-only-jwt-secret-never-used-in-production"  # pragma: allowlist secret
+
+# Telegram's rule for a webhook's secret_token: 1-256 of A-Z, a-z, 0-9, _ and -. At least 32 here,
+# so it can't be guessed: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` gives 43.
+TELEGRAM_SECRET_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
 # backend/.env, resolved from this file so it doesn't depend on the working directory.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -69,6 +74,20 @@ class Settings(BaseSettings):
     # http://localhost; if a local browser drops it (Safari), set false in backend/.env. Production
     # refuses false.
     REFRESH_COOKIE_SECURE: bool = True
+
+    # The Telegram bot (ADR 0033): its token from BotFather and the secret Telegram sends back with
+    # every update. Both or neither: without them the channel is off (the webhook answers 404 and
+    # nothing is sent). Only ever in Render's environment, never in a file.
+    TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_WEBHOOK_SECRET: str | None = None
+    # Telegram's Bot API. Tests and the local click-through point it at a fake.
+    TELEGRAM_API_BASE: str = "https://api.telegram.org"
+    # Where Telegram reaches this API; the webhook is registered at its path. None: not registered.
+    PUBLIC_API_URL: str | None = None
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.TELEGRAM_BOT_TOKEN and self.TELEGRAM_WEBHOOK_SECRET)
 
     @property
     def jwt_secret(self) -> str:
@@ -183,9 +202,25 @@ def check_production_auth(settings: Settings) -> None:
         raise RuntimeError("Production needs its own JWT_SECRET and a Secure refresh cookie")
 
 
+def check_telegram(settings: Settings) -> None:
+    """Both Telegram values or neither, and a secret Telegram accepts that can't be guessed. In
+    production one without the other refuses to start; elsewhere the channel just stays off. The
+    messages name the settings, never their values."""
+    token, secret = settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_WEBHOOK_SECRET
+    if bool(token) != bool(secret) and settings.ENV == "production":
+        raise RuntimeError(
+            "Set both TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET, or neither (docs/deploy.md)"
+        )
+    if secret and not TELEGRAM_SECRET_PATTERN.fullmatch(secret):
+        raise RuntimeError(
+            "TELEGRAM_WEBHOOK_SECRET must be 32 to 256 characters of A-Z, a-z, 0-9, _ and -"
+        )
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Build settings once and reuse them. Tests can call `get_settings.cache_clear()`."""
     settings = Settings()
     check_production_auth(settings)
+    check_telegram(settings)
     return settings

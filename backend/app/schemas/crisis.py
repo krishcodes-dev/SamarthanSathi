@@ -18,7 +18,14 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.crisis import Availability, RequestStatus, ResourceType
+from app.models.crisis import (
+    Availability,
+    Channel,
+    MessageKind,
+    MessageState,
+    RequestStatus,
+    ResourceType,
+)
 from app.models.user import Role
 from app.services.lifecycle import Action, allowed_actions
 from app.services.masking import mask_changes, mask_phones
@@ -227,11 +234,15 @@ class MaskedRequest(BaseModel):
 REFERENCE_CODE_DESCRIPTION = "The reporter's reference code, XXXX-XXXX (ADR 0030)"
 
 
+CHANNEL_DESCRIPTION = "Where it came in: web, telegram or whatsapp"
+
+
 class CrisisRequestResponse(RequestQuantities, MaskedRequest):
     """Schema for crisis request API response. Phone numbers are masked."""
 
     id: UUID
     reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
+    channel: Channel = Field(..., description=CHANNEL_DESCRIPTION)
     raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     updated_at: datetime
@@ -270,6 +281,7 @@ class CrisisRequestQueueItem(RequestQuantities, MaskedRequest):
 
     id: UUID
     reference_code: str = Field(..., description=REFERENCE_CODE_DESCRIPTION)
+    channel: Channel = Field(..., description=CHANNEL_DESCRIPTION)
     raw_text: str = Field(..., description="The message, phone numbers masked")
     created_at: datetime
     status: RequestStatus
@@ -295,6 +307,29 @@ class StatusLookupResponse(BaseModel):
         ..., description="When that status was set (the report's arrival, if it never changed)"
     )
     merged: bool = Field(..., description="This report repeated another, whose status is shown")
+    sentence: str = Field(
+        ...,
+        description="Where it stands in plain words for the reporter, the same on every channel",
+    )
+    merged_note: str | None = Field(None, description="A merged report's explanation; else null")
+
+
+class OutboundMessageItem(BaseModel):
+    """A message to a request's reporter, for the dashboard (gameplan 8.5). Never the recipient,
+    and never the text: the kind says what it was."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: MessageKind = Field(
+        ..., description="acknowledgement, or the status it reported: in_progress, fulfilled, …"
+    )
+    channel: Channel
+    state: MessageState = Field(..., description="pending (or waiting to retry), sent or failed")
+    created_at: datetime
+    sent_at: datetime | None = None
+    attempts: int
+    last_error: str | None = Field(None, description="Why it isn't sent, in plain words")
 
 
 class ResourceMatchResponse(BaseModel):

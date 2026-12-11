@@ -35,3 +35,12 @@ services:
       # needs it (docs/deploy.md); without it the app refuses to start in production.
       - key: JWT_SECRET
         sync: false
+      # The Telegram bot, @samarthansathi_bot (ADR 0033): BotFather's token and the webhook secret,
+      # pasted in the Render dashboard. Both or neither; without them the channel is off.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      # Where Telegram reaches this API: the webhook is registered at startup under this address.
+      - key: PUBLIC_API_URL
+        value: https://api.samarthansathi.krishcodes.dev

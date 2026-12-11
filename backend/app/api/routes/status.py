@@ -2,21 +2,16 @@
 nothing else (no text, place, need or phone number)."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.policies import public
 from app.core.database import get_db
 from app.core.rate_limit import lookup_limit
-from app.models.audit import AuditEvent
-from app.models.crisis import CrisisRequest, RequestStatus
 from app.schemas.crisis import StatusLookupResponse
-from app.services.reference_codes import normalize
+from app.services import report_status
+from app.services.reporter_messages import MERGED_NOTE, NOT_FOUND, STATUS_SENTENCE
 
 router = APIRouter(tags=["Status"])
-
-# One answer for a malformed code and an unknown one, so the 404 tells a guesser nothing.
-NOT_FOUND = "No report has this code. Check it and try again."
 
 
 @router.get(
@@ -32,27 +27,15 @@ NOT_FOUND = "No report has this code. Check it and try again."
     dependencies=[Depends(public), Depends(lookup_limit)],
 )
 async def look_up_status(code: str, db: AsyncSession = Depends(get_db)) -> StatusLookupResponse:
-    stored = normalize(code)
-    report = stored and await db.scalar(
-        select(CrisisRequest).where(CrisisRequest.reference_code == stored)
-    )
-    if not report:
+    report = await report_status.by_code(db, code)
+    if report is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
-    # A duplicate's original is never itself a duplicate (the status route refuses that), so one
-    # step reaches a real status. Its code isn't shown: it belongs to another reporter.
-    shown = report
-    if report.status is RequestStatus.DUPLICATE and report.duplicate_of is not None:
-        shown = await db.get(CrisisRequest, report.duplicate_of) or report
-    # Every status change, manual or automatic, writes a status_changed event (lifecycle.py).
-    changed_at = await db.scalar(
-        select(func.max(AuditEvent.occurred_at))
-        .where(AuditEvent.entity_type == "request")
-        .where(AuditEvent.entity_id == shown.id)
-        .where(AuditEvent.action == "status_changed")
-    )
+    found = await report_status.standing(db, report)
     return StatusLookupResponse(
-        code=report.reference_code,
-        status=shown.status,
-        status_changed_at=changed_at or shown.created_at,
-        merged=shown is not report,
+        code=found.code,
+        status=found.status,
+        status_changed_at=found.changed_at,
+        merged=found.merged,
+        sentence=STATUS_SENTENCE[found.status],
+        merged_note=MERGED_NOTE if found.merged else None,
     )

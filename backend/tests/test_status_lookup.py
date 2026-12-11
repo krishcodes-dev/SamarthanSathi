@@ -7,13 +7,14 @@ import pytest
 from app.core import rate_limit
 from app.models.crisis import RequestStatus
 from app.services.lifecycle import audit_event
+from app.services.reporter_messages import MERGED_NOTE, STATUS_SENTENCE
 from tests.factories import create_request
 
 API = "/api/v1"
 CODE = "10AB-CD10"
 NOT_FOUND = {"detail": "No report has this code. Check it and try again."}
 PHONE_TEXT = "Rescue needed at Kurla West, water rising, call 9876543210"
-FIELDS = {"code", "status", "status_changed_at", "merged"}
+FIELDS = {"code", "status", "status_changed_at", "merged", "sentence", "merged_note"}
 # What duplicate maps to, and every other status as itself.
 SHOWN = [s for s in RequestStatus if s is not RequestStatus.DUPLICATE]
 
@@ -28,6 +29,8 @@ async def test_each_status_with_when_it_was_set(anon_client, db_session, status)
     body = response.json()
     assert set(body) == FIELDS
     assert body["code"] == CODE and body["status"] == status.value and body["merged"] is False
+    # The sentence comes from the API, the one wording for every channel; no merged note.
+    assert body["sentence"] == STATUS_SENTENCE[status] and body["merged_note"] is None
     # Never changed: the time it arrived.
     assert datetime.fromisoformat(body["status_changed_at"]) == request.created_at
 
@@ -62,6 +65,8 @@ async def test_a_duplicate_shows_its_original_without_the_originals_code(anon_cl
         "status": "in_progress",
         "status_changed_at": response.json()["status_changed_at"],
         "merged": True,
+        "sentence": "Help is on the way.",
+        "merged_note": MERGED_NOTE,
     }
     assert original.reference_code not in response.text
     assert datetime.fromisoformat(response.json()["status_changed_at"]) == original.created_at

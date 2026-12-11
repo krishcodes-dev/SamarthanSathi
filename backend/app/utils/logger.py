@@ -30,6 +30,9 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
+SILENCED_LOGGERS = ("httpx", "httpcore")
+
+
 def configure_logging(level: int = logging.INFO) -> None:
     """Send every log record (the app's and uvicorn's) to stdout as JSON. Safe to call twice."""
     handler = logging.StreamHandler(sys.stdout)
@@ -40,6 +43,10 @@ def configure_logging(level: int = logging.INFO) -> None:
     for name in UVICORN_LOGGERS:
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = True
+    # httpx logs every request's URL at INFO, and a Telegram Bot API URL carries the bot's token
+    # (ADR 0033). Only warnings and errors, which name no URL.
+    for name in SILENCED_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def log_request_processing(

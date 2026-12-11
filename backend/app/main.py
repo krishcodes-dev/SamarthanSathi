@@ -2,10 +2,12 @@
 FastAPI application entry point.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -14,11 +16,19 @@ from sqlalchemy import text
 from app.api import api_router
 from app.api.health import router as health_router
 from app.api.policies import public
-from app.core.config import get_settings
-from app.core.database import get_engine
+from app.core.config import Settings, get_settings
+from app.core.database import get_engine, get_sessionmaker
 from app.core.security_headers import SECURITY_HEADERS, SecurityHeadersMiddleware
+from app.models.crisis import Channel
 from app.services.auth import shutdown_hash_pool
 from app.services.extraction import nlp
+from app.services.outbox import Transport, sender
+from app.services.telegram import (
+    SEND_TIMEOUT_SECONDS,
+    TelegramTransport,
+    register_webhook,
+    webhook_url,
+)
 from app.utils.logger import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -43,11 +53,40 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError(f"Database connection failed: {e}") from e
     logger.info("spaCy model loaded and database reachable")
 
+    # The outbox's channels (ADR 0032). Telegram only when its token and secret are both set.
+    http = httpx.AsyncClient(timeout=SEND_TIMEOUT_SECONDS)
+    transports: dict[Channel, Transport] = {}
+    telegram = None
+    if settings.telegram_enabled and settings.TELEGRAM_BOT_TOKEN:
+        telegram = TelegramTransport(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_API_BASE, http)
+        transports[Channel.TELEGRAM] = telegram
+    sender.start(get_sessionmaker(), transports)
+    # In the background: neither the boot nor the health check waits for Telegram or the sweep.
+    startup = asyncio.create_task(startup_jobs(settings, telegram))
+
     yield
 
     logger.info("Shutting down")
+    startup.cancel()
+    sender.stop()  # anything still pending is sent by the next startup's sweep
+    await http.aclose()
     shutdown_hash_pool()
     await get_engine().dispose()
+
+
+async def startup_jobs(settings: Settings, telegram: TelegramTransport | None) -> None:
+    """Register the Telegram webhook, then send what the outbox still holds. Each failure is
+    logged (by type: a Bot API error could carry its URL, and so the token) and stops nothing."""
+    if telegram is not None and settings.TELEGRAM_WEBHOOK_SECRET:
+        if settings.PUBLIC_API_URL:
+            url = webhook_url(settings.PUBLIC_API_URL, settings.API_V1_PREFIX)
+            await register_webhook(telegram, url, settings.TELEGRAM_WEBHOOK_SECRET)
+        else:
+            logger.warning("Telegram webhook not registered: PUBLIC_API_URL isn't set")
+    try:
+        await sender.sweep()
+    except Exception as error:
+        logger.error("Outbox: startup sweep failed (%s)", type(error).__name__)
 
 
 # What the dashboard sends across origins: reads, writes and edits; the token and JSON bodies.

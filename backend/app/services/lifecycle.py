@@ -3,7 +3,8 @@ Request lifecycle (gameplan 6.1): the one place a request's status changes.
 
 `check_transition` holds the rules and takes plain values; `change_status` applies a checked change
 to a request and returns its audit event. Every route goes through `change_status`; none sets
-`status` itself.
+`status` itself. Each change's audit row also brings the reporter's message for it, through
+the outbox's flush listener (services/outbox.py).
 """
 
 import enum
@@ -12,6 +13,10 @@ import uuid
 from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, RequestStatus
 from app.models.user import Role
+
+# Registers the flush listener that writes a reporter's message for every status_changed row
+# (gameplan 8.5): wherever a status changes, its message comes with it.
+from app.services import outbox as _outbox  # noqa: F401
 
 S = RequestStatus
 
