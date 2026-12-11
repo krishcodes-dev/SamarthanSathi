@@ -38,6 +38,7 @@ from app.models.user import Role
 from app.services import outbox as outbox_service
 from app.services.auth import create_access_token
 from app.services.telegram import TelegramTransport
+from app.services.whatsapp import WhatsAppTransport
 
 TEST_DB_NAME = "samarthansathi_test"
 DEV_DB_NAME = "samarthansathi_dev"  # backend/.env names this one; tests swap it for TEST_DB_NAME
@@ -309,3 +310,72 @@ def outbox(db_session: AsyncSession, fake_telegram: FakeTelegram) -> FakeTelegra
         autostart=False,
     )
     return fake_telegram
+
+
+# ----- WhatsApp (ADR 0034) -----
+
+TEST_WA_TOKEN = "EAAtest-only-whatsapp-token-never-real"  # pragma: allowlist secret
+TEST_WA_APP_SECRET = "test-only-meta-app-secret"  # pragma: allowlist secret
+TEST_WA_VERIFY_TOKEN = "test-only-verify-token-for-meta"  # pragma: allowlist secret
+TEST_WA_PHONE_ID = "106540352242922"
+TEST_GRAPH_API = "https://graph.test"
+
+
+@pytest.fixture
+def whatsapp_on(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The WhatsApp channel configured, with test values."""
+    for key, value in {
+        "WHATSAPP_ACCESS_TOKEN": TEST_WA_TOKEN,
+        "WHATSAPP_APP_SECRET": TEST_WA_APP_SECRET,
+        "WHATSAPP_VERIFY_TOKEN": TEST_WA_VERIFY_TOKEN,
+        "WHATSAPP_PHONE_NUMBER_ID": TEST_WA_PHONE_ID,
+        "WHATSAPP_API_BASE": TEST_GRAPH_API,
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+class FakeGraph:
+    """Meta's Graph API, in process: records every call (url, headers, body) and answers each with
+    the next of `answers` (status, body), or 200 with a message id."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict, dict]] = []
+        self.answers: list[tuple[int, dict]] = []
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append((str(request.url), dict(request.headers), json.loads(request.content)))
+        status, body = (
+            self.answers.pop(0)
+            if self.answers
+            else (200, {"messaging_product": "whatsapp", "messages": [{"id": "wamid.out"}]})
+        )
+        return httpx.Response(status, json=body)
+
+    @property
+    def sent(self) -> list[tuple[str, str]]:
+        return [(c.get("recipient") or c["to"], c["text"]["body"]) for _, _, c in self.calls]
+
+    def transport(self) -> WhatsAppTransport:
+        return WhatsAppTransport(TEST_WA_TOKEN, TEST_WA_PHONE_ID, TEST_GRAPH_API, self.client)
+
+
+@pytest.fixture
+async def fake_graph() -> AsyncIterator[FakeGraph]:
+    fake = FakeGraph()
+    yield fake
+    await fake.client.aclose()
+
+
+@pytest.fixture
+def whatsapp_outbox(db_session: AsyncSession, fake_graph: FakeGraph) -> FakeGraph:
+    """The sender on, through a fake Graph API, in the test's session (as `outbox`)."""
+    outbox_service.sender.start(
+        borrowing(db_session),
+        {Channel.WHATSAPP: fake_graph.transport()},
+        autostart=False,
+    )
+    return fake_graph

@@ -60,7 +60,7 @@ OUTBOX_MAX_AGE = timedelta(hours=24)
 EXPIRED = "Not sent within 24 hours, so it was dropped."
 
 # The channels that message a reporter back. The web form has none: its reporter is on the page.
-REPLY_CHANNELS = frozenset({Channel.TELEGRAM})
+REPLY_CHANNELS = frozenset({Channel.TELEGRAM, Channel.WHATSAPP})
 
 _PENDING = "outbox_rows"  # the session.info key for rows waiting on the commit
 

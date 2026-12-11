@@ -141,6 +141,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channels/whatsapp/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meta's webhook verification for WhatsApp
+         * @description Meta only: hub.mode=subscribe with the right hub.verify_token gets hub.challenge back as plain text; anything else 403. 404 while the channel isn't configured. Limited per IP.
+         */
+        get: operations["whatsapp_verify_api_v1_channels_whatsapp_webhook_get"];
+        put?: never;
+        /**
+         * WhatsApp's updates for the test number
+         * @description Meta only: checks X-Hub-Signature-256 on the raw body (401 without a valid one, nothing stored). 404 while the channel isn't configured. Every message in the POST is stored before the 200; an error only when the API failed, so Meta retries then. Limited per sender, not per IP.
+         */
+        post: operations["whatsapp_webhook_api_v1_channels_whatsapp_webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback/dispatcher": {
         parameters: {
             query?: never;
@@ -1783,6 +1807,100 @@ export interface operations {
                 content?: never;
             };
             /** @description The Telegram channel isn't configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    whatsapp_verify_api_v1_channels_whatsapp_webhook_get: {
+        parameters: {
+            query?: {
+                "hub.mode"?: string | null;
+                "hub.verify_token"?: string | null;
+                "hub.challenge"?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Not subscribe, or a wrong verify token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The WhatsApp channel isn't configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    whatsapp_webhook_api_v1_channels_whatsapp_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature-256"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Missing or wrong signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The WhatsApp channel isn't configured */
             404: {
                 headers: {
                     [name: string]: unknown;

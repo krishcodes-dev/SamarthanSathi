@@ -29,6 +29,7 @@ from app.services.telegram import (
     register_webhook,
     webhook_url,
 )
+from app.services.whatsapp import WhatsAppTransport
 from app.utils.logger import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -53,13 +54,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError(f"Database connection failed: {e}") from e
     logger.info("spaCy model loaded and database reachable")
 
-    # The outbox's channels (ADR 0032). Telegram only when its token and secret are both set.
+    # The outbox's channels (ADR 0032): each only when its settings are all set.
     http = httpx.AsyncClient(timeout=SEND_TIMEOUT_SECONDS)
     transports: dict[Channel, Transport] = {}
     telegram = None
     if settings.telegram_enabled and settings.TELEGRAM_BOT_TOKEN:
         telegram = TelegramTransport(settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_API_BASE, http)
         transports[Channel.TELEGRAM] = telegram
+    if settings.whatsapp_enabled:
+        transports[Channel.WHATSAPP] = WhatsAppTransport(
+            settings.WHATSAPP_ACCESS_TOKEN or "",
+            settings.WHATSAPP_PHONE_NUMBER_ID or "",
+            settings.WHATSAPP_API_BASE,
+            http,
+        )
     sender.start(get_sessionmaker(), transports)
     # In the background: neither the boot nor the health check waits for Telegram or the sweep.
     startup = asyncio.create_task(startup_jobs(settings, telegram))
