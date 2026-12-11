@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.18 · 2026-12-11 (after the Phase 7C review)
+> Version 1.19 · 2026-12-11 (after the Phase 7C fixups)
 
 ---
 
@@ -225,6 +225,8 @@ Run as sessions: **7A** accounts, roles, login and the frontend's sign-in, so th
 
 ### Phase 8 — Intake channels (9–12 h)
 
+Run as sessions: **8A** the intake service, reference codes, the public SOS page with its status lookup, and phone masking (8.1, 8.2 and the masking in 8.6), with no accounts needed. **Krish** then creates the Telegram bot. **8B** outbound messages and the Telegram bot (8.3, 8.5 and the per-sender limits in 8.6). **Krish** then sets up Meta's WhatsApp test number. **8C** WhatsApp and the demo recording (8.4, 8.7).
+
 | Step | What |
 |---|---|
 | 8.1 | A channel-agnostic intake service. An inbound message (channel, external id, sender, text) is idempotent on (channel, external id), runs through the same pipeline, and creates a request with a short reference code. |
@@ -232,7 +234,7 @@ Run as sessions: **7A** accounts, roles, login and the frontend's sign-in, so th
 | 8.3 | Telegram bot (webhook with a secret-token check): a report returns a reference code, and the reporter gets status updates on dispatch and fulfilment. |
 | 8.4 | WhatsApp Cloud API on the test number: webhook verification, an `X-Hub-Signature-256` check, an immediate 200 with processing in the background (because of cold starts), idempotency on the message id, replies within the 24-hour window, and status updates. |
 | 8.5 | A notifier interface (`send(channel, to, text)`), so dispatches and status changes notify the reporter on whichever channel they used. |
-| 8.6 | Abuse and privacy: per-sender rate limits, phone numbers masked in the UI, and a note on data retention. |
+| 8.6 | Abuse and privacy: per-sender rate limits, phone numbers masked by the API in every response (the demo's passwords are public, so masking only on screen protects nothing), and a note on data retention. |
 | 8.7 | Demo: a screen recording of the WhatsApp and Telegram flows for the README, since recruiters can't use the test number. |
 
 **Exit:** a message on each channel creates exactly one request (retries are tested), and the reporter receives the dispatch update.
@@ -457,6 +459,14 @@ flowchart LR
 | 2026-12-11 | The live status says "Reconnecting" only after 10 s without a stream | Longer than the routine reconnect at token expiry, so that one never flashes |
 | 2026-12-11 | One stream per page stays | An app-wide stream would only remove a blank status of a few hundred ms between pages |
 | 2026-12-11 | uvicorn ends open streams 5 s after SIGTERM (`--timeout-graceful-shutdown`) | In a deploy, Render keeps the old instance for 60 s after moving traffic to the new one, then allows up to 30 s after SIGTERM. Streams on the old instance miss the new one's events until they reconnect and refetch; the flag cuts the 30 s to 5 |
+| 2026-12-11 | Phase 7C fixups reviewed and approved; #19 merged (main `44cbd71`). Phase 7 is complete | Gameplan v1.19 |
+| 2026-12-11 | On the one deploy measured, the old instance's stream ended within about 5 s of the new version taking traffic, not 60 s later | One sample; ADR 0028 keeps about 65 s as the bound |
+| 2026-12-11 | uvicorn logs one ERROR traceback for each stream it cancels at a deploy | Accepted noise, explained in ADR 0028 |
+| 2026-12-11 | Phase 8 split into 8A (intake, reference codes, SOS page, status lookup, masking), 8B (outbound messages, Telegram) and 8C (WhatsApp, the recording) | Accounts are needed only from 8B; each channel gets its own review |
+| 2026-12-11 | Every request gets a reference code: 8 random Crockford base32 characters, shown as XXXX-XXXX, unique | Easy to read out (no I, L, O or U); about 10^12 values, so a rate-limited public lookup can't find codes by guessing |
+| 2026-12-11 | The public status lookup shows only the status in plain words and when it changed. A duplicate shows its original's status, without the original's code | No personal data; another reporter's code is theirs |
+| 2026-12-11 | Intake is idempotent on (channel, external id). The web form sends its own message id, tied to its text, so a retry after a slow wake-up doesn't create a second request | One request per message, also for concurrent deliveries |
+| 2026-12-11 | The API masks phone numbers in every response that returns a stored request: the contact and any number inside the message, all but the last 2 digits. Preview isn't masked (it stores nothing and echoes the caller's own text). No reveal in the demo | The demo's passwords are public, so masking only on screen would hand real reporters' numbers to anyone. Reporters are reached through their own channel or their code |
 
 ---
 
