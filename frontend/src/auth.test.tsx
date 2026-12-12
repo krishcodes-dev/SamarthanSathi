@@ -216,6 +216,16 @@ test.each([
     ['https://evil.example', '/dashboard'],
     [null, '/dashboard'],
     ['/requests/1?x=1', '/requests/1?x=1'],
+    // What a browser reads as another host (the security audit, 9A).
+    ['/\\evil.example', '/dashboard'],
+    ['/\\/evil.example', '/dashboard'],
+    ['/\t/evil.example', '/dashboard'],
+    ['/\n/evil.example', '/dashboard'],
+    ['/.//evil.example', '/dashboard'],
+    ['javascript:alert(1)', '/dashboard'],
+    ['\\\\evil.example', '/dashboard'],
+    // Encoded slashes stay a path on this site.
+    ['/%2F%2Fevil.example', '/%2F%2Fevil.example'],
 ])('the way back after login only leads into this site (%s)', (next, expected) => {
     expect(safeNext(next)).toBe(expected);
 });
