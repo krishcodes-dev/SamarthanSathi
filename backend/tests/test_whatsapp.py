@@ -56,9 +56,16 @@ SECRETS = (TEST_WA_TOKEN, TEST_WA_APP_SECRET, TEST_WA_VERIFY_TOKEN)
 
 
 def message(
-    text: str | None = REPORT, *, id: str = "wamid.1", user: str | None = USER, **extra
+    text: str | None = REPORT,
+    *,
+    id: str = "wamid.1",
+    user: str | None = USER,
+    phone: str | None = PHONE,
+    **extra,
 ) -> dict:
-    found: dict = {"from": PHONE, "id": id, "timestamp": "1765500000", "type": "text"}
+    found: dict = {"id": id, "timestamp": "1765500000", "type": "text"}
+    if phone is not None:
+        found["from"] = phone
     if user is not None:
         found["from_user_id"] = user
     if text is not None:
@@ -243,13 +250,13 @@ async def test_a_text_makes_one_request_and_one_acknowledgement_sent_to_meta(
     request = await db_session.scalar(select(CrisisRequest))
     assert request.channel == Channel.WHATSAPP
     inbound = await db_session.scalar(select(InboundMessage))
-    assert (inbound.external_id, inbound.sender) == ("wamid.1", USER)
+    assert (inbound.external_id, inbound.sender) == ("wamid.1", PHONE)  # the number, not the BSUID
 
     (ack,) = await db_session.scalars(select(OutboundMessage))
     assert (ack.kind, ack.key, ack.recipient) == (
         MessageKind.ACKNOWLEDGEMENT,
         f"ack:{request.id}",
-        USER,
+        PHONE,
     )
     assert request.reference_code in ack.text
     assert "send status" in ack.text and "/status" not in ack.text
@@ -265,20 +272,46 @@ async def test_a_text_makes_one_request_and_one_acknowledgement_sent_to_meta(
         "recipient_type": "individual",
         "type": "text",
         "text": {"body": ack.text, "preview_url": False},
-        "recipient": USER,  # a BSUID goes in `recipient`; `to` is for a phone number
+        "to": PHONE,  # the test number refuses a BSUID recipient (131030)
     }
     await db_session.refresh(ack)
     assert ack.state == MessageState.SENT
 
 
-async def test_without_a_bsuid_the_phone_number_is_the_sender_and_goes_in_to(
+async def test_with_a_phone_number_and_a_bsuid_the_reply_goes_to_the_number(
     anon_client, db_session, whatsapp_on, whatsapp_outbox
 ):
-    await say(anon_client, message(user=None))
+    await say(anon_client, message())
     assert (await db_session.scalar(select(InboundMessage))).sender == PHONE
     await sender.run_woken()
     ((_, _, body),) = whatsapp_outbox.calls
     assert body["to"] == PHONE and "recipient" not in body
+    assert USER not in str(body)
+
+
+async def test_with_only_a_bsuid_the_reply_goes_to_it_as_recipient(
+    anon_client, db_session, whatsapp_on, whatsapp_outbox
+):
+    """A user with a username and no visible number: the BSUID is all there is."""
+    await say(anon_client, message(phone=None))
+    assert (await db_session.scalar(select(InboundMessage))).sender == USER
+    await sender.run_woken()
+    ((_, _, body),) = whatsapp_outbox.calls
+    assert body["recipient"] == USER and "to" not in body
+
+
+@pytest.mark.parametrize("phone", [PHONE, None], ids=["phone-number", "bsuid-only"])
+async def test_status_finds_the_senders_reports_either_way(
+    anon_client, db_session, whatsapp_on, phone
+):
+    await say(anon_client, message(id="wamid.1", phone=phone))
+    await say(anon_client, message("status", id="wamid.2", phone=phone))
+    request = await db_session.scalar(select(CrisisRequest))
+    (answer,) = await replies(db_session)  # the acknowledgement is another kind
+    assert answer == (
+        f"Your latest reports, newest first:\n{request.reference_code}: "
+        f"{STATUS_SENTENCE[RequestStatus.NEW]}"
+    )
 
 
 async def test_a_redelivery_sends_nothing(anon_client, db_session, whatsapp_on):
@@ -386,9 +419,10 @@ async def test_help_and_start_get_the_help(anon_client, db_session, whatsapp_on,
 async def test_status_lists_this_senders_reports(anon_client, db_session, whatsapp_on):
     await say(anon_client, message("Status", id="wamid.0"))
     await say(anon_client, message(id="wamid.1"))
-    await say(anon_client, message("Need food for 30 people at Kurla", id="wamid.2", user="IN.9"))
+    other = message("Need food for 30 people at Kurla", id="wamid.2", user="IN.9", phone="9199")
+    await say(anon_client, other)
     await say(anon_client, message("status", id="wamid.3"))
-    inbound = await db_session.scalar(select(InboundMessage).filter_by(sender=USER))
+    inbound = await db_session.scalar(select(InboundMessage).filter_by(sender=PHONE))
     code = await db_session.get(CrisisRequest, inbound.request_id)
     first, second = await replies(db_session)
     assert first.startswith("You haven't sent a report from this chat yet.")
@@ -426,7 +460,9 @@ async def test_over_the_per_sender_limit_nothing_is_stored_and_one_reply_a_windo
         await say(anon_client, message(id=f"wamid.over{n}"))
     assert (await replies(db_session))[limit:] == [too_many()]
     assert await count(db_session, CrisisRequest) == 0
-    await say(anon_client, message(id="wamid.x", user="IN.other"))  # another sender isn't limited
+    await say(
+        anon_client, message(id="wamid.x", user="IN.other", phone="9198")
+    )  # another sender isn't limited
     assert await count(db_session, CrisisRequest) == 1
     fresh_rate_limits[0] += rate_limit.WINDOW_SECONDS  # the next window
     await say(anon_client, message(id="wamid.next"))
@@ -596,8 +632,9 @@ async def test_no_secret_reaches_a_log_a_reason_or_a_response(
     for secret in SECRETS:
         assert secret not in seen
     # The reporter's id is never returned or logged.
-    assert USER not in " ".join(r.text for r in responses) and USER not in caplog.text
-    assert PHONE not in caplog.text
+    returned = " ".join(r.text for r in responses)
+    for reporter in (USER, PHONE):
+        assert reporter not in returned and reporter not in caplog.text
 
 
 async def test_the_send_url_never_carries_the_token(whatsapp_outbox):

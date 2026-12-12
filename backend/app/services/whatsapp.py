@@ -9,9 +9,10 @@ The WhatsApp channel (gameplan 8.4, ADR 0034): Meta's Cloud API on the test numb
   (a reaction, a status update about our own messages). Handled inline: the POST answers 200 only
   once every message in it is stored, and Meta retries anything else (for up to 7 days).
 
-The sender is Meta's business-scoped user id (BSUID, `from_user_id`), which Meta says to identify
-and reply to users by; the phone number (`from`) only when a payload has no BSUID. Nothing else
-about a sender is kept: no name, no username.
+The sender is the phone number (`from`) whenever a message has one, and Meta's business-scoped
+user id (BSUID, `from_user_id`) only when it doesn't (a user with a username and no visible
+number). The test number refuses replies addressed to a BSUID with 131030: its list holds phone
+numbers (ADR 0034, amendment). Nothing else about a sender is kept: no name, no username.
 """
 
 import hashlib
@@ -184,7 +185,8 @@ async def handle_payload(db: AsyncSession, payload: object, phone_number_id: str
 
 
 async def handle_message(db: AsyncSession, message: dict) -> Handled:
-    sender = message.get("from_user_id") or message.get("from")
+    # The phone number first: the test number refuses a BSUID recipient (ADR 0034, amendment).
+    sender = message.get("from") or message.get("from_user_id")
     message_id = message.get("id")
     kind = message.get("type")
     if not isinstance(sender, str) or not isinstance(message_id, str) or not sender:

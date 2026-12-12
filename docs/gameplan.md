@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.24 · 2026-12-12 (after the Phase 8C review)
+> Version 1.25 · 2026-12-12 (after WhatsApp's first live test)
 
 ---
 
@@ -505,6 +505,9 @@ flowchart LR
 | 2026-12-12 | The access log blanks `hub.verify_token` | Meta sends the verify token in the verification request's URL |
 | 2026-12-12 | `status` answers with the status only | The demo has no dispatcher contact; the 112 notice covers emergencies |
 | 2026-12-12 | The matchable-index plan test no longer depends on a cost tie | On a fresh database the planner had no statistics and could pick either index |
+| 2026-12-12 | #22 merged (main `7e414de`). WhatsApp receives live: reports from Krish's phone reached the queue with the WhatsApp badge | The first half of WhatsApp's part of the Phase 8 exit |
+| 2026-12-12 | The first token in Render had expired. Krish revoked the old tokens and put in a new one | A token from the API Setup page lasts a day at most; a system user's token set to never expire doesn't |
+| 2026-12-12 | WhatsApp replies go to the phone number whenever a message has one, and to the BSUID only when it doesn't; the stored sender is that phone number. This replaces the BSUID-first row above | The test number refused every reply addressed to a BSUID (131030, not on its list): its list holds phone numbers. The phone number is kept like the BSUID was: never returned, never logged, deleted every night |
 
 ---
 

@@ -43,7 +43,7 @@ for another phone number id, other fields and status updates about our own messa
 delivered, read, failed, played) get the 200 and are ignored.
 
 **What a message does.** The sender is the BSUID, or the phone number when a payload has none
-(`from_user_id or from`); the external id is the WhatsApp message id (`wamid.…`). A text goes to
+(`from_user_id or from`; reversed by the amendment below); the external id is the WhatsApp message id (`wamid.…`). A text goes to
 intake and gets the acknowledgement with the code and the demo notice; a redelivery sends
 nothing; a refused text gets one reply. WhatsApp has no commands, so whole messages are read as
 words, in any case: `help` or `start` gets the help; `status` lists the sender's reports;
@@ -105,5 +105,26 @@ the unit tests run without uvicorn's access log, so one now logs as uvicorn does
 - **A library (pywa, heyoo):** one endpoint and a dozen fields; httpx is already in use and the
   fake stays simple.
 - **The phone number as the sender:** Meta omits it for users with a username; the BSUID is
-  always there and isn't a phone number.
+  always there and isn't a phone number. (Chosen after all: see the amendment.)
 - **Recording delivery and read receipts:** another state per message for little value in a demo.
+
+## Amendment (2026-12-12): reply to the phone number
+
+**What the live test showed.** With the four settings on, Krish's WhatsApp reports arrived (in the
+queue, with the WhatsApp badge), but every reply failed with 131030, "This number isn't on the
+test number's list". That list holds phone numbers, and a reply addressed to a BSUID (in
+`recipient`) doesn't match it.
+
+**Decision.** The sender is the phone number (`from`) whenever a message has one, and the BSUID
+(`from_user_id`) only when it doesn't (a user with a username and no visible number). Replies
+still use `to` for a phone number and `recipient` for a BSUID. `status` looks up the same sender,
+so a reporter's `status` finds their reports either way.
+
+**Consequences.**
+- `inbound_messages.sender` and `outbound_messages.recipient` now hold a phone number for most
+  WhatsApp reporters. The rules are unchanged: never returned by any route, never logged, deleted
+  by the nightly reset.
+- Rows written before this change hold BSUIDs; the nightly reset clears them, so there is no
+  migration. Until then, a reporter's `status` doesn't find a report sent before the change.
+- A username-only user is still replied to by BSUID; whether the test number accepts that is
+  untested (no such phone on its list).

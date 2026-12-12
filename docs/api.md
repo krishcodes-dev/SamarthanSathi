@@ -172,14 +172,15 @@ and their edits, are ignored. Over 10 messages a minute from one chat (edits inc
 window.
 
 **WhatsApp** (ADR 0034). Every message in a signed POST is handled before the 200: a text goes to
-intake with the WhatsApp message id as external id and Meta's business-scoped user id
-(`from_user_id`; the phone number `from` when there is none) as sender, and gets the
+intake with the WhatsApp message id as external id and the phone number (`from`; Meta's
+business-scoped user id `from_user_id` when there is none) as sender, and gets the
 acknowledgement. A redelivery sends nothing; a refused text gets one reply. Whole messages are
 read as words, in any case: `help` or `start` (the help), `status` (the sender's newest 5
 reports), `status CODE`. Media, locations and other non-text messages get one reply asking for
 the need as text; reactions, deletes, status updates about our messages, other numbers and other
 fields get nothing. 10 messages a minute per sender, as on Telegram. A reply goes to
-`/v27.0/{phone_number_id}/messages`, the BSUID in `recipient` (a phone number in `to`).
+`/v27.0/{phone_number_id}/messages`, a phone number in `to` (a business-scoped user id in
+`recipient`): the test number refuses replies to a user id with 131030 (ADR 0034, amendment).
 "Sent" means Meta accepted it, not that it was delivered. Refused at once: outside the 24-hour
 reply window (131047), not on the test number's list (131030), a bad token, a bad parameter;
 retried: rate limits, temporary errors, 5xx, timeouts. Other codes: "WhatsApp refused it (code
