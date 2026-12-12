@@ -1,7 +1,9 @@
 """The security audit's fixes (gameplan 9.5, Phase 9A): each test fails without its fix."""
 
 import logging
+import re
 import uuid
+from pathlib import Path
 
 import pytest
 from geopy.exc import GeocoderServiceError
@@ -21,6 +23,9 @@ from tests.test_geocoding import use_fake
 from tests.test_telegram import CHAT, count, post, replies, update
 
 API = "/api/v1"
+BACKEND = Path(__file__).resolve().parents[1]
+DOCKERFILE = BACKEND / "Dockerfile"
+REQUIREMENTS = BACKEND / "requirements.txt"
 PHONE = "9876543210"
 REPORT = "Need 3 ambulances at Bandra Station"
 
@@ -222,3 +227,16 @@ async def test_feedback_text_is_bounded(client, db_session):
         f"{API}/feedback/dispatcher", json={"request_id": str(request.id), "comment": "a" * 2001}
     )
     assert (reporter.status_code, dispatcher.status_code) == (422, 422)
+
+
+# ----- what the image is built from -----
+
+
+def test_the_image_and_the_model_are_pinned_by_hash():
+    """A tag or a release URL can be moved to other bytes; a digest or a hash can't."""
+    from_line = next(
+        line for line in DOCKERFILE.read_text().splitlines() if line.startswith("FROM")
+    )
+    assert re.fullmatch(r"FROM python:3\.11-slim@sha256:[0-9a-f]{64}", from_line)
+    model = next(line for line in REQUIREMENTS.read_text().splitlines() if "en_core_web_md" in line)
+    assert re.search(r"\.whl#sha256=[0-9a-f]{64}$", model)

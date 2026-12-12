@@ -11,8 +11,9 @@ asyncpg==0.32.0
 
 # ===== NLP & TEXT PROCESSING =====
 spacy==3.7.4
-# Installed from a pinned wheel: `python -m spacy download` returns 404 for spaCy 3.7.4.
-en_core_web_md @ https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.7.1/en_core_web_md-3.7.1-py3-none-any.whl
+# Installed from a pinned wheel: `python -m spacy download` returns 404 for spaCy 3.7.4. pip checks
+# the sha256, so a changed file at that URL fails the install.
+en_core_web_md @ https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.7.1/en_core_web_md-3.7.1-py3-none-any.whl#sha256=6a0f857a2b4d219c6fa17d455f82430b365bf53171a2d919b9376e5dc9be032e
 
 # ===== PHONE & TEXT UTILITIES =====
 phonenumbers==8.13.29

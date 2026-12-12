@@ -130,6 +130,9 @@ jobs:
         run: |
           docker build -t "$IMAGE" backend
           docker image inspect "$IMAGE" --format 'Image size: {{.Size}} bytes'
+      - name: No build tools left in the image (their vendored copies carry advisories)
+        run: |
+          docker run --rm "$IMAGE" python -c "import importlib.util as u, sys; left = [m for m in ('setuptools', 'wheel') if u.find_spec(m)]; print('left:', left); sys.exit(bool(left))"
       - name: In production it refuses to start without JWT_SECRET
         run: |
           if out=$(timeout 60 docker run --rm --network host -e ENV=production -e DATABASE_URL "$IMAGE" 2>&1); then
