@@ -70,15 +70,16 @@ async def test_the_same_message_at_once_makes_one_request_and_one_message(
         return real_pipeline(text, corrections)
 
     monkeypatch.setattr(intake_module, "analyze_submission", gated)
-    user = f"IN.{uuid.uuid4().int % 10**20}"
+    # A number of its own each round: the phone number is the sender, and the rows are committed.
+    phone = f"91{uuid.uuid4().int % 10**10:010d}"
     body = payload(value(message(f"Need 3 ambulances at Bandra Station, round {round_}",
-                                 id=f"wamid.{uuid.uuid4().hex}", user=user)))  # fmt: skip
+                                 id=f"wamid.{uuid.uuid4().hex}", phone=phone)))  # fmt: skip
     raw = json.dumps(body).encode()
     try:
         responses = await asyncio.gather(
             *(client.post(WEBHOOK, content=raw, headers=signed(raw)) for _ in range(DELIVERIES))
         )
         assert [r.status_code for r in responses] == [200] * DELIVERIES
-        assert await counts(sessionmaker, user) == (1, 1, 1)
+        assert await counts(sessionmaker, phone) == (1, 1, 1)
     finally:
-        await clean_up(sessionmaker, user)
+        await clean_up(sessionmaker, phone)
