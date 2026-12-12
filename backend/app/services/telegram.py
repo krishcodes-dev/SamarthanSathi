@@ -214,6 +214,6 @@ async def handle_update(db: AsyncSession, update: object) -> Handled:
     except MessageConflict:
         # The same message id with another text: an edit Telegram sent as a new message. The first
         # text stands; nothing to say.
-        logger.warning("Telegram message %s arrived again with another text", external_id)
+        logger.warning("Telegram message arrived again with another text; the first stands")
         return "ignored"
     return "report" if created else "redelivery"

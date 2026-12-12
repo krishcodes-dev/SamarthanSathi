@@ -1,16 +1,23 @@
 """The security audit's fixes (gameplan 9.5, Phase 9A): each test fails without its fix."""
 
+import logging
+
 import pytest
+from geopy.exc import GeocoderServiceError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.body_limit import MAX_BODY_BYTES, WHATSAPP_MAX_BODY_BYTES, too_large
+from app.core.config import get_settings
 from app.core.database import get_engine
 from app.models.crisis import CrisisRequest
+from app.services import geocoding
 from app.services.audit import request_label
+from app.services.geocoding import resolve_location_smart
 from app.services.reporter_messages import not_a_need
 from tests.factories import create_request
-from tests.test_telegram import count, post, replies, update
+from tests.test_geocoding import use_fake
+from tests.test_telegram import CHAT, count, post, replies, update
 
 API = "/api/v1"
 PHONE = "9876543210"
@@ -159,3 +166,28 @@ async def test_no_phone_number_in_any_field_of_a_request(client, db_session):
 def test_a_request_label_masks_a_phone_number_in_its_place():
     """The audit log's and a resource's dispatch history's name for a request."""
     assert request_label("medical", f"Room {PHONE}") == "Medical · Room ••••••••10"
+
+
+# ----- the logs: no sender and no typed text (docs/privacy.md) -----
+
+
+def test_a_geocoder_failure_logs_neither_the_place_nor_geopys_message(monkeypatch, caplog):
+    place = f"room {PHONE}"
+    failure = GeocoderServiceError(f"https://nominatim.example/search?q={place}")
+    use_fake(monkeypatch, {f"{place}, mumbai, india": failure})
+    monkeypatch.setattr(get_settings(), "GEOCODING_EXTERNAL_ENABLED", True)
+    geocoding._geocode.cache_clear()
+    with caplog.at_level(logging.WARNING):
+        assert resolve_location_smart(place) is None
+    geocoding._geocode.cache_clear()
+    assert caplog.records, "the failure is still logged"
+    assert all(PHONE not in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.usefixtures("telegram_on")
+async def test_a_telegram_conflict_logs_no_chat_id(anon_client, caplog):
+    await post(anon_client, update(REPORT))
+    with caplog.at_level(logging.WARNING):
+        await post(anon_client, update(f"{REPORT} again"))  # the same message id, another text
+    assert any("another text" in r.getMessage() for r in caplog.records)
+    assert all(str(CHAT) not in r.getMessage() for r in caplog.records)
