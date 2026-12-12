@@ -11,7 +11,7 @@ in `backend/tests/` unless they name the frontend.
 | Reporters' message text, phone numbers and chat ids | `crisis_requests`, `inbound_messages.sender`, `outbound_messages.recipient`; never in a response unmasked, never in a log (docs/privacy.md) |
 | The demo's integrity | Requests, dispatches, stock, providers, the audit log. Anyone can sign in (the passwords are published), so the guard is the rate limits, the audit trail and the nightly reset |
 | The free tier's availability | One Render instance with 512 MB (the spaCy model takes most of it), Neon's free compute |
-| The secrets | `JWT_SECRET`, the Telegram bot token and webhook secret, the four WhatsApp settings, `DATABASE_URL`, and the GitHub secret `DEMO_DATABASE_URL`: only in Render's and GitHub's settings, never in a file |
+| The secrets | `JWT_SECRET`, the Telegram bot token and webhook secret, the four WhatsApp settings, `DATABASE_URL`, and `DEMO_DATABASE_URL` in the GitHub environment `demo`, which only main can use: only in Render's and GitHub's settings, never in a file |
 
 ## Who might attack it
 
@@ -38,7 +38,7 @@ of privilege.
 | `POST /channels/telegram/webhook` | public, secret | **S** the secret header, compared in constant time before the body is read. **T** replays and redeliveries are idempotent on the message id; an update more than 7 days old is ignored (ADR 0036). **D** 10 a minute per chat, the body limit. **I** replies are fixed texts; nothing typed is reflected |
 | `GET`/`POST /channels/whatsapp/webhook` | public, signed | **S** the verify token (constant time, 10 a minute per IP); every POST's HMAC-SHA256 over the raw body, constant time, before parsing. **T** a replayed POST is a redelivery: nothing stored or sent twice; a message more than 7 days old is ignored (ADR 0036). **D** 10 a minute per sender, a 3 MiB body limit |
 | The outbox (outbound messages) | internal | **S/T** a recipient only ever comes from the sender of an inbound message; no route takes one |
-| The nightly reset (`demo-reset.yml`) | GitHub | **I** empties every table that holds personal data. **T** `DEMO_RESET_CONFIRM=yes` required; the database URL is a secret, logged as host and database only |
+| The nightly reset (`demo-reset.yml`) | GitHub | **I** empties every table that holds personal data. **T** `DEMO_RESET_CONFIRM=yes` required; the database URL is a secret of the environment `demo` (main only, no deployment records), logged as host and database only; an empty one fails the run here |
 | CI (`ci.yml`) | GitHub | **T/E** a read-only token, checkouts that drop it, actions pinned to commit SHAs and images to digests, no `pull_request_target`, no event data in a `run:` |
 
 ## Controls and their tests
@@ -73,6 +73,7 @@ of privilege.
 | No markup or code from data in the dashboard | `frontend/eslint.config.js` | ESLint (pre-commit and CI) refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval` and `new Function` |
 | The geocoder can't be pointed elsewhere | `services/geocoding.py` | Nominatim's fixed host through geopy (parameters encoded), a 3 s timeout, one request a second; `test_geocoding.py`, and every test runs with the network blocked (`conftest.py`) |
 | Every raw SQL statement is fixed text | `main.py`, `api/health.py` (`SELECT 1`), `reset_demo.py` (`TRUNCATE` of a constant list) | review; everything else goes through SQLAlchemy's bound parameters |
+| The reset's secret comes from the environment `demo`; empty, the run fails | `.github/workflows/demo-reset.yml` | `test_deploy.py → test_the_reset_workflow_reads_its_secret_from_the_demo_environment`; zizmor (no ignore) |
 | The nightly reset empties every table | `reset_demo.py → TABLES` | `test_deploy.py → test_the_reset_empties_every_table_the_app_has`, `test_the_reset_empties_a_row_in_every_table` |
 | The image: a pinned base, a pinned model, non-root, no secrets or build tools | `backend/Dockerfile`, `.dockerignore`, `requirements.txt` | `test_security.py → test_the_image_and_the_model_are_pinned_by_hash`; CI's docker job (no setuptools or wheel left; production refuses to start without `JWT_SECRET`) |
 | Dependencies, secrets in the history, the workflows | `.github/workflows/ci.yml → security`, `.gitleaks.toml` | CI: pip-audit, `npm audit --omit=dev --audit-level=high`, gitleaks, zizmor |
