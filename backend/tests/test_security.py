@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.core.body_limit import MAX_BODY_BYTES, WHATSAPP_MAX_BODY_BYTES, too_large
 from app.core.database import get_engine
 from app.models.crisis import CrisisRequest
 from app.services.reporter_messages import not_a_need
@@ -78,3 +79,53 @@ async def test_a_chat_message_with_a_nul_is_refused_not_retried_forever(anon_cli
     assert response.status_code == 200  # handled: Telegram doesn't retry it
     assert await count(db_session, CrisisRequest) == 0
     assert (await replies(db_session))[0].startswith(not_a_need())
+
+
+# ----- the body limit (a 20 MB POST was read whole and parsed) -----
+
+
+def oversized(limit: int) -> bytes:
+    return b'{"raw_text": "' + b"a" * limit + b'"}'
+
+
+async def test_a_body_over_the_limit_is_a_413_before_it_is_read(anon_client):
+    response = await anon_client.post(
+        f"{API}/requests/preview",
+        content=oversized(MAX_BODY_BYTES),
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.json() == {"detail": too_large(MAX_BODY_BYTES)}
+    assert response.headers["x-content-type-options"] == "nosniff"  # inside the headers middleware
+
+
+async def test_a_body_without_a_length_is_counted_as_it_arrives(anon_client):
+    async def chunks():
+        for _ in range(MAX_BODY_BYTES // 1024 + 2):
+            yield b" " * 1024  # JSON whitespace: valid until the limit cuts it off
+
+    response = await anon_client.post(
+        f"{API}/auth/login", content=chunks(), headers={"content-type": "application/json"}
+    )
+    assert "content-length" not in response.request.headers
+    assert response.status_code == 413
+
+
+async def test_a_webhook_without_its_secret_is_also_capped(anon_client):
+    response = await anon_client.post(
+        f"{API}/channels/telegram/webhook", content=oversized(MAX_BODY_BYTES)
+    )
+    assert response.status_code == 413
+
+
+async def test_whatsapp_takes_metas_largest_payload_and_no_more(anon_client):
+    path = f"{API}/channels/whatsapp/webhook"
+    under = await anon_client.post(path, content=oversized(WHATSAPP_MAX_BODY_BYTES - 64))
+    over = await anon_client.post(path, content=oversized(WHATSAPP_MAX_BODY_BYTES))
+    assert under.status_code == 404  # the channel is off in tests: past the limit, to the route
+    assert over.status_code == 413
+
+
+async def test_a_body_under_the_limit_goes_through(anon_client):
+    response = await anon_client.post(f"{API}/requests/preview", json={"raw_text": REPORT})
+    assert response.status_code == 200

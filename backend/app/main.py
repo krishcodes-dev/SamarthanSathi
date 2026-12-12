@@ -16,6 +16,7 @@ from sqlalchemy import text
 from app.api import api_router
 from app.api.health import router as health_router
 from app.api.policies import public
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.database import get_engine, get_sessionmaker
 from app.core.security_headers import SECURITY_HEADERS, SecurityHeadersMiddleware
@@ -115,6 +116,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Innermost: a body over the limit is refused with CORS and the security headers on the 413.
+app.add_middleware(BodyLimitMiddleware, api_prefix=settings.API_V1_PREFIX)
 # Only the dashboard's origin (CORS_ORIGINS; production sets the deployed one), with cookies for the
 # refresh route, and only the methods and headers the dashboard sends.
 app.add_middleware(
