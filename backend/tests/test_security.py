@@ -1,5 +1,6 @@
 """The security audit's fixes (gameplan 9.5, Phase 9A): each test fails without its fix."""
 
+import json
 import logging
 import re
 import uuid
@@ -26,6 +27,7 @@ API = "/api/v1"
 BACKEND = Path(__file__).resolve().parents[1]
 DOCKERFILE = BACKEND / "Dockerfile"
 REQUIREMENTS = BACKEND / "requirements.txt"
+VERCEL_JSON = BACKEND.parent / "frontend" / "vercel.json"
 PHONE = "9876543210"
 REPORT = "Need 3 ambulances at Bandra Station"
 
@@ -240,3 +242,17 @@ def test_the_image_and_the_model_are_pinned_by_hash():
     assert re.fullmatch(r"FROM python:3\.11-slim@sha256:[0-9a-f]{64}", from_line)
     model = next(line for line in REQUIREMENTS.read_text().splitlines() if "en_core_web_md" in line)
     assert re.search(r"\.whl#sha256=[0-9a-f]{64}$", model)
+
+
+# ----- the dashboard's headers (frontend/vercel.json) -----
+
+
+def test_the_dashboard_headers_stay_strict():
+    """ZAP's baseline wanted a Permissions-Policy and COOP; the CSP must never loosen."""
+    blocks = json.loads(VERCEL_JSON.read_text())["headers"]
+    headers = {h["key"]: h["value"] for block in blocks for h in block["headers"]}
+    csp = headers["Content-Security-Policy"]
+    assert "'unsafe-inline'" not in csp and "'unsafe-eval'" not in csp
+    assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
+    assert "geolocation=()" in headers["Permissions-Policy"]
+    assert headers["Cross-Origin-Opener-Policy"] == "same-origin"
