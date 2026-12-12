@@ -35,8 +35,8 @@ of privilege.
 | `POST /auth/refresh`, `/auth/logout` | public, cookie | **S** a rotated refresh token, its reuse revoking the family; the cookie HttpOnly, Secure, SameSite=Lax, scoped to `/api/v1/auth`; the Origin must be the dashboard's (CSRF) |
 | Staff reads and writes (`/requests/…`, `/resources`, `/providers`, `/auth/me`, `/stream`) | dispatcher | **E** a valid access token (HS256 pinned, `exp` required, 15 minutes). **R** every change writes an audit event with its actor. **I** masked text everywhere it is returned. **D** per-IP write limits; at most 100 streams |
 | Provider and resource forms, `/audit` | admin | **E** the admin role, 403 for a dispatcher |
-| `POST /channels/telegram/webhook` | public, secret | **S** the secret header, compared in constant time before the body is read. **T** replays and redeliveries are idempotent on the message id. **D** 10 a minute per chat, the body limit. **I** replies are fixed texts; nothing typed is reflected |
-| `GET`/`POST /channels/whatsapp/webhook` | public, signed | **S** the verify token (constant time, 10 a minute per IP); every POST's HMAC-SHA256 over the raw body, constant time, before parsing. **T** a replayed POST is a redelivery: nothing stored or sent twice. **D** 10 a minute per sender, a 3 MiB body limit |
+| `POST /channels/telegram/webhook` | public, secret | **S** the secret header, compared in constant time before the body is read. **T** replays and redeliveries are idempotent on the message id; an update more than 7 days old is ignored (ADR 0036). **D** 10 a minute per chat, the body limit. **I** replies are fixed texts; nothing typed is reflected |
+| `GET`/`POST /channels/whatsapp/webhook` | public, signed | **S** the verify token (constant time, 10 a minute per IP); every POST's HMAC-SHA256 over the raw body, constant time, before parsing. **T** a replayed POST is a redelivery: nothing stored or sent twice; a message more than 7 days old is ignored (ADR 0036). **D** 10 a minute per sender, a 3 MiB body limit |
 | The outbox (outbound messages) | internal | **S/T** a recipient only ever comes from the sender of an inbound message; no route takes one |
 | The nightly reset (`demo-reset.yml`) | GitHub | **I** empties every table that holds personal data. **T** `DEMO_RESET_CONFIRM=yes` required; the database URL is a secret, logged as host and database only |
 | CI (`ci.yml`) | GitHub | **T/E** a read-only token, checkouts that drop it, actions pinned to commit SHAs and images to digests, no `pull_request_target`, no event data in a `run:` |
@@ -61,6 +61,7 @@ of privilege.
 | Telegram's secret, constant time, before the body | `api/routes/telegram.py` | `test_telegram.py → test_without_the_secret_it_is_401_and_nothing_is_stored` |
 | WhatsApp's signature over the raw body, constant time, before parsing; the verify token | `services/whatsapp.py → signature_ok`, `verify_ok` | `test_whatsapp.py → test_a_missing_or_wrong_signature_is_401_and_stores_nothing`, `test_a_signature_over_another_serialisation_fails`, `test_the_right_verify_token_gets_the_challenge_back` |
 | A redelivered or replayed message is stored and answered once | `services/intake.py`, `services/outbox.py → enqueue` | `test_intake.py → test_the_same_message_twice_makes_one_request`; `test_whatsapp.py → test_a_redelivery_sends_nothing`; `test_telegram.py → test_a_second_edit_or_a_redelivery_gets_no_second_reply` |
+| A message more than 7 days old is ignored: nothing stored, no reply, only the channel logged | `services/conversation.py → too_old`, `MAX_INBOUND_AGE` | `test_telegram.py → test_an_update_older_than_the_cutoff_is_ignored`, `test_an_update_just_under_the_cutoff_is_handled`; `test_whatsapp.py → test_a_message_older_than_the_cutoff_is_ignored`, `test_a_message_just_under_the_cutoff_is_handled` |
 | Per-sender limits on the chat channels | `services/conversation.py → over_limit` | `test_telegram.py → test_over_the_per_chat_limit_nothing_is_stored_and_one_reply_a_window`; `test_whatsapp.py → test_over_the_per_sender_limit_nothing_is_stored_and_one_reply_a_window` |
 | Phone numbers masked in every response: message, contact, extracted place and count, staff text, labels | `schemas/crisis.py → MaskedRequest`, `MaskedNotes`; `services/audit.py → request_label` | `test_intake.py → test_the_reads_mask_phone_numbers`; `test_staff_text_masking.py`; `test_security.py → test_no_phone_number_in_any_field_of_a_request`, `test_a_request_label_masks_a_phone_number_in_its_place` |
 | The status lookup returns nothing about the report | `api/routes/status.py` | `test_status_lookup.py → test_nothing_about_the_report_itself_is_returned`, `test_unknown_and_malformed_codes_get_one_generic_404` |
@@ -75,6 +76,21 @@ of privilege.
 | The nightly reset empties every table | `reset_demo.py → TABLES` | `test_deploy.py → test_the_reset_empties_every_table_the_app_has`, `test_the_reset_empties_a_row_in_every_table` |
 | The image: a pinned base, a pinned model, non-root, no secrets or build tools | `backend/Dockerfile`, `.dockerignore`, `requirements.txt` | `test_security.py → test_the_image_and_the_model_are_pinned_by_hash`; CI's docker job (no setuptools or wheel left; production refuses to start without `JWT_SECRET`) |
 | Dependencies, secrets in the history, the workflows | `.github/workflows/ci.yml → security`, `.gitleaks.toml` | CI: pip-audit, `npm audit --omit=dev --audit-level=high`, gitleaks, zizmor |
+
+## Replays on the chat channels: what remains
+
+A replay is only possible for someone who holds what Telegram or Meta proves itself with: the
+webhook's secret header, or a body Meta signed. Within that:
+
+- **The window that remains.** Intake makes a replayed message a redelivery, but the nightly reset
+  empties `inbound_messages`, so a replay within 7 days after a reset creates the report again.
+  The 7-day cutoff closes everything older. Full protection would need a record of message ids
+  that outlives the reset; a demo doesn't need it (ADR 0036).
+- **Telegram's secret header works like a password.** Telegram doesn't sign an update; it sends
+  the secret back in `X-Telegram-Bot-Api-Secret-Token`, so anyone holding it can forge updates
+  from any chat. It lives only in Render's settings. If it ever leaked, Krish would set a new one
+  in Render and register it with Telegram's `setWebhook` (the API also does this at startup).
+  That is the owner's step, not a session's.
 
 ## Checked at each audit, by hand
 

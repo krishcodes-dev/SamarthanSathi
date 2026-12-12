@@ -8,6 +8,8 @@ test_telegram_concurrency.py: they need committed rows.
 """
 
 import logging
+import time
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -26,6 +28,7 @@ from app.models.crisis import (
     RequestStatus,
 )
 from app.services import telegram
+from app.services.conversation import MAX_INBOUND_AGE
 from app.services.outbox import Refused, Retry, Sent, sender
 from app.services.reporter_messages import (
     DEMO_NOTICE,
@@ -54,7 +57,7 @@ REPORT = "Need 3 ambulances at Bandra Station"
 def update(text: str | None = REPORT, *, message_id: int = 1, chat: int = CHAT, **extra) -> dict:
     message: dict = {
         "message_id": message_id,
-        "date": 1_765_500_000,
+        "date": int(time.time()),
         "chat": {"id": chat, "type": extra.pop("chat_type", "private"), "first_name": "Asha"},
         "from": {"id": chat, "is_bot": False, "first_name": "Asha", "username": "asha_m"},
         **extra,
@@ -246,6 +249,62 @@ async def test_edits_count_toward_the_per_chat_limit(
         await post(anon_client, edited(message_id=n, update_id=n))
     await post(anon_client, update("/help", message_id=limit + 1))
     assert (await replies(db_session))[limit:] == [too_many()]
+
+
+# ----- old updates (the replay cutoff, ADR 0035) -----
+
+OVER_THE_CUTOFF = int((MAX_INBOUND_AGE + timedelta(minutes=1)).total_seconds())
+UNDER_THE_CUTOFF = int(timedelta(days=6, hours=23).total_seconds())
+
+
+def aged(seconds: int, edit: bool = False) -> dict:
+    """An update sent `seconds` ago; an edit carries the old date and an edit_date that old."""
+    body = update(date=int(time.time()) - seconds - (60 if edit else 0))
+    if edit:
+        body["message"]["edit_date"] = int(time.time()) - seconds
+        body = {"update_id": 60, "edited_message": body["message"]}
+    return body
+
+
+@pytest.mark.parametrize("edit", [False, True], ids=["date", "edit_date"])
+async def test_an_update_older_than_the_cutoff_is_ignored(
+    anon_client, db_session, telegram_on, caplog, edit
+):
+    caplog.set_level(logging.INFO)
+    response = await post(anon_client, aged(OVER_THE_CUTOFF, edit=edit))
+    assert response.status_code == 200 and response.json() == {"ok": True}
+    assert await count(db_session, CrisisRequest) == 0
+    assert await count(db_session, InboundMessage) == 0
+    assert await count(db_session, OutboundMessage) == 0
+    (line,) = [r.getMessage() for r in caplog.records if "older than" in r.getMessage()]
+    assert str(CHAT) not in line and REPORT not in line and "telegram" in line
+
+
+async def test_an_edit_of_an_old_message_made_recently_is_read_as_an_edit(
+    anon_client, db_session, telegram_on
+):
+    body = aged(0, edit=True)
+    body["edited_message"]["date"] = int(time.time()) - OVER_THE_CUTOFF
+    await post(anon_client, body)
+    assert await replies(db_session) == [f"{edit_not_read()}\n\n{DEMO_NOTICE}"]
+
+
+@pytest.mark.parametrize("edit", [False, True], ids=["date", "edit_date"])
+async def test_an_update_just_under_the_cutoff_is_handled(
+    anon_client, db_session, telegram_on, edit
+):
+    await post(anon_client, aged(UNDER_THE_CUTOFF, edit=edit))
+    if edit:
+        assert await replies(db_session) == [f"{edit_not_read()}\n\n{DEMO_NOTICE}"]
+    else:
+        assert await count(db_session, CrisisRequest) == 1
+
+
+async def test_an_update_without_a_date_is_handled_as_before(anon_client, db_session, telegram_on):
+    body = update()
+    del body["message"]["date"]
+    await post(anon_client, body)
+    assert await count(db_session, CrisisRequest) == 1
 
 
 # ----- commands -----

@@ -7,6 +7,10 @@ sender is the channel's reply address (a Telegram chat id, a WhatsApp user id): 
 inbound_messages.sender and outbound_messages.recipient only.
 """
 
+import logging
+import time
+from datetime import timedelta
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +19,13 @@ from app.models.crisis import Channel, CrisisRequest, InboundMessage, MessageKin
 from app.services import report_status
 from app.services.outbox import enqueue
 from app.services.reporter_messages import DEMO_NOTICE, NOT_FOUND, no_reports, status_line, too_many
+
+logger = logging.getLogger(__name__)
+
+# An inbound message sent longer ago than this is a replay, not a delivery: ignored. Meta retries a
+# webhook for at most 7 days and Telegram keeps an undelivered update for 24 hours, so no genuine
+# delivery is this old (ADR 0035).
+MAX_INBOUND_AGE = timedelta(days=7)
 
 # Reports listed by a bare status request, newest first: enough for anyone's recent reports,
 # short in a chat.
@@ -32,6 +43,15 @@ async def reply(db: AsyncSession, channel: Channel, to: str, key: str, text: str
         text = f"{text}\n\n{DEMO_NOTICE}"
     await enqueue(db, key=key, channel=channel, recipient=to, kind=MessageKind.REPLY, text=text)
     await db.commit()
+
+
+def too_old(channel: Channel, sent_at: int | None) -> bool:
+    """Whether a message sent at `sent_at` (Unix seconds) is past the cutoff. Without a time it is
+    handled as before. Logs the channel only: nothing about the sender or the text."""
+    if sent_at is None or time.time() - sent_at <= MAX_INBOUND_AGE.total_seconds():
+        return False
+    logger.info("A %s message older than the inbound cutoff was ignored", channel.value)
+    return True
 
 
 async def over_limit(

@@ -173,7 +173,8 @@ redelivery sends nothing. `/start`, `/help`; `/status` lists the chat's newest 5
 accepted; an unknown command gets the help. A refused text gets one reply. A photo, sticker or
 anything without text gets "send it as text". An edited message isn't read: it gets one answer
 per message, asking for the change as a new message, and changes nothing. Groups and channels,
-and their edits, are ignored. Over 10 messages a minute from one chat (edits included), nothing is stored and one "too many" reply goes out per
+and their edits, are ignored. An update whose `edit_date` (or `date`, when there is none) is more
+than 7 days old is ignored: nothing stored, no reply (ADR 0036). Over 10 messages a minute from one chat (edits included), nothing is stored and one "too many" reply goes out per
 window.
 
 **WhatsApp** (ADR 0034). Every message in a signed POST is handled before the 200: a text goes to
@@ -183,7 +184,8 @@ acknowledgement. A redelivery sends nothing; a refused text gets one reply. Whol
 read as words, in any case: `help` or `start` (the help), `status` (the sender's newest 5
 reports), `status CODE`. Media, locations and other non-text messages get one reply asking for
 the need as text; reactions, deletes, status updates about our messages, other numbers and other
-fields get nothing. 10 messages a minute per sender, as on Telegram. A reply goes to
+fields get nothing, and so does a message whose `timestamp` is more than 7 days old (ADR 0036).
+10 messages a minute per sender, as on Telegram. A reply goes to
 `/v27.0/{phone_number_id}/messages`, a phone number in `to` (a business-scoped user id in
 `recipient`): the test number refuses replies to a user id with 131030 (ADR 0034, amendment).
 "Sent" means Meta accepted it, not that it was delivered. Refused at once: outside the 24-hour

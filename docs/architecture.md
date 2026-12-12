@@ -127,7 +127,8 @@ flowchart LR
 
 Both webhooks answer 200 once every message is stored and its reply is an outbox row; the send
 runs as a task afterwards. Anything but a 200 makes Telegram or Meta deliver again, and intake
-makes that a redelivery.
+makes that a redelivery. A message sent more than 7 days ago is answered 200 and ignored: no genuine
+delivery is that old, only a replay (ADR 0036).
 
 ```mermaid
 sequenceDiagram
