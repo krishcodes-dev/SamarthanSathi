@@ -48,7 +48,9 @@ ZAP needs a running build.
   ignored or stored. The dashboard sends neither.
 - A WhatsApp POST over 3 MiB is refused; Meta never sends one.
 - The pins have to be moved on deliberately: the base image's digest, the actions' SHAs and the
-  postgres digest. Dependabot can open those pull requests once it is turned on (Krish's settings).
+  postgres digest. No Dependabot pull requests (they would list `dependabot[bot]` as a
+  contributor): alerts only, and a session bumps what they flag (docs/security.md, "Keeping the
+  pins current").
 - A new request body must inherit `InputModel`, and so must any model nested in one:
   `test_request_bodies.py` walks the routes and fails on one that doesn't.
 

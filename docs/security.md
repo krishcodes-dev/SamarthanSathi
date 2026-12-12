@@ -78,6 +78,21 @@ of privilege.
 | The image: a pinned base, a pinned model, non-root, no secrets or build tools | `backend/Dockerfile`, `.dockerignore`, `requirements.txt` | `test_security.py → test_the_image_and_the_model_are_pinned_by_hash`; CI's docker job (no setuptools or wheel left; production refuses to start without `JWT_SECRET`) |
 | Dependencies, secrets in the history, the workflows | `.github/workflows/ci.yml → security`, `.gitleaks.toml` | CI: pip-audit, `npm audit --omit=dev --audit-level=high`, gitleaks, zizmor |
 
+## Keeping the pins current
+
+The base image, the spaCy model, the actions and the postgres image are pinned to a digest, a
+hash or a commit SHA (ADR 0035), so nothing changes under the build by itself. They move only
+when a session moves them, on purpose:
+
+- **Debian fixes:** no `apt-get upgrade` in the Dockerfile; it would make the image depend on the
+  day it was built. When `python:3.11-slim` ships the fixes, the base image's digest is moved to
+  the new one, deliberately, and CI's docker job proves it.
+- **No `.github/dependabot.yml`:** Dependabot's pull requests would put `dependabot[bot]` in the
+  repository's Contributors list. Krish turns on Dependabot alerts only, and a session bumps
+  whatever they flag, with the tests.
+- **No hashed lock file for now:** `requirements.txt` pins every direct dependency to a version
+  and the model to a hash; pip-audit in CI checks what those resolve to.
+
 ## Replays on the chat channels: what remains
 
 A replay is only possible for someone who holds what Telegram or Meta proves itself with: the
