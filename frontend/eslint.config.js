@@ -23,6 +23,26 @@ export default defineConfig([
     rules: {
       // Debug logging was removed in Phase 3B; console.error/warn stay only where an error is swallowed.
       'no-console': ['error', { allow: ['error', 'warn'] }],
+      // Text a reporter typed only ever reaches the page as React text, never as markup or code
+      // (the security audit, Phase 9A; the CSP in vercel.json is the second line).
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'Render text as children; markup from data is an XSS sink.',
+        },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: 'Set textContent, or render with React; markup from data is an XSS sink.',
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: 'Render with React; markup from data is an XSS sink.',
+        },
+      ],
     },
   },
   {

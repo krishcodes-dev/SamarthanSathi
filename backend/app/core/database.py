@@ -38,6 +38,9 @@ def get_engine() -> AsyncEngine:
         connect_args=connect_args,
         echo=settings.DEBUG,  # Log SQL queries in debug mode
         pool_pre_ping=True,  # Verify connections before using them
+        # A database error's message leaves out the statement's values: they hold message text,
+        # phone numbers, senders and emails, and the error is logged (docs/privacy.md).
+        hide_parameters=True,
     )
 
 

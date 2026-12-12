@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import telegram_chat_limit
 from app.models.crisis import Channel
-from app.services.conversation import over_limit, reply, status_answer
+from app.services.conversation import over_limit, reply, status_answer, too_old
 from app.services.intake import InboundText, MessageConflict, intake
 from app.services.outbox import Refused, Retry, SendResult, Sent
 from app.services.pipeline import InvalidMessage
@@ -137,6 +137,8 @@ class Message(BaseModel):
     message_id: int
     chat: Chat
     text: str | None = None
+    date: int | None = None  # Unix seconds; an edit keeps the message's and adds its own
+    edit_date: int | None = None
 
 
 class Update(BaseModel):
@@ -181,6 +183,8 @@ async def handle_update(db: AsyncSession, update: object) -> Handled:
     if parsed_update is None:
         return "ignored"
     message, edited = parsed_update
+    if too_old(Channel.TELEGRAM, message.edit_date or message.date):
+        return "ignored"
     chat = str(message.chat.id)
     external_id = f"{chat}:{message.message_id}"
 
@@ -214,6 +218,6 @@ async def handle_update(db: AsyncSession, update: object) -> Handled:
     except MessageConflict:
         # The same message id with another text: an edit Telegram sent as a new message. The first
         # text stands; nothing to say.
-        logger.warning("Telegram message %s arrived again with another text", external_id)
+        logger.warning("Telegram message arrived again with another text; the first stands")
         return "ignored"
     return "report" if created else "redelivery"

@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import whatsapp_sender_limit
 from app.models.crisis import Channel
-from app.services.conversation import over_limit, reply, status_answer
+from app.services.conversation import over_limit, reply, status_answer, too_old
 from app.services.intake import InboundText, MessageConflict, intake
 from app.services.outbox import Refused, Retry, SendResult, Sent
 from app.services.pipeline import InvalidMessage
@@ -161,6 +161,11 @@ def verify_ok(mode: str | None, token: str | None, verify_token: str) -> bool:
     return hmac.compare_digest(token.encode(), verify_token.encode())
 
 
+def sent_at(timestamp: object) -> int | None:
+    """Meta's timestamp ("1765500000", Unix seconds as text) as a number; None if it isn't one."""
+    return int(timestamp) if isinstance(timestamp, str) and timestamp.isdigit() else None
+
+
 def messages_of(payload: object, phone_number_id: str) -> list[dict]:
     """Every message in one webhook POST to this number: all entries, changes and messages.
     Status updates about our own messages, other numbers and other fields are left out."""
@@ -192,6 +197,8 @@ async def handle_message(db: AsyncSession, message: dict) -> Handled:
     if not isinstance(sender, str) or not isinstance(message_id, str) or not sender:
         return "ignored"
     if kind in SILENT_TYPES:
+        return "ignored"
+    if too_old(Channel.WHATSAPP, sent_at(message.get("timestamp"))):
         return "ignored"
 
     async def answer(text: str, key: str = f"reply:whatsapp:{message_id}") -> Handled:

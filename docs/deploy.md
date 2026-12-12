@@ -54,10 +54,13 @@ the schema up to date, deletes every request, dispatch, feedback and correction,
 33 demo resources. It also creates the tables on an empty database, so it is how the Neon database
 gets its tables and data the first time.
 
-1. In the terminal, from the repository folder:
+1. Create the environment the workflow reads it from: GitHub → the repository → **Settings** →
+   **Environments** → **New environment**, named `demo`. Under **Deployment branches and tags**
+   choose **Selected branches and tags** and add `main`, so only main's workflow can read the
+   secret. Then, in the terminal, from the repository folder:
 
    ```bash
-   gh secret set DEMO_DATABASE_URL
+   gh secret set DEMO_DATABASE_URL --env demo
    ```
 
    Type exactly that, with nothing after it. It asks `? Paste your secret`. Paste the Neon string
@@ -71,7 +74,8 @@ gets its tables and data the first time.
 2. Run the reset once by hand (see section 8). The log shows `Resetting the demo database at
    host=ep-… database=neondb`, then the migrations, then `Done`.
 
-Without the secret the workflow still runs each night, prints "DEMO_DATABASE_URL is not set" and
+Without the secret the nightly run fails with "DEMO_DATABASE_URL is empty", so a lost secret shows up
+as a red run instead of a quiet one. In a fork, which has no demo database, it prints a notice and
 does nothing.
 
 ## 3. Render: the API

@@ -9,7 +9,9 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -27,6 +29,7 @@ from app.models.crisis import (
     RequestStatus,
 )
 from app.services import whatsapp
+from app.services.conversation import MAX_INBOUND_AGE
 from app.services.outbox import Refused, Retry, Sent, sender
 from app.services.reporter_messages import (
     DEMO_NOTICE,
@@ -63,7 +66,7 @@ def message(
     phone: str | None = PHONE,
     **extra,
 ) -> dict:
-    found: dict = {"id": id, "timestamp": "1765500000", "type": "text"}
+    found: dict = {"id": id, "timestamp": str(int(time.time())), "type": "text"}
     if phone is not None:
         found["from"] = phone
     if user is not None:
@@ -691,3 +694,39 @@ def test_the_access_log_never_carries_the_verify_token(capsys):
     printed = capsys.readouterr().out
     assert TEST_WA_VERIFY_TOKEN not in printed
     assert printed.count("hub.verify_token=<redacted>&hub.challenge=42") == 2
+
+
+# ----- old messages (the replay cutoff, ADR 0035) -----
+
+
+def sent_ago(delta: timedelta, **extra) -> dict:
+    return message(timestamp=str(int(time.time() - delta.total_seconds())), **extra)
+
+
+async def test_a_message_older_than_the_cutoff_is_ignored(
+    anon_client, db_session, whatsapp_on, caplog
+):
+    caplog.set_level(logging.INFO)
+    response = await say(anon_client, sent_ago(MAX_INBOUND_AGE + timedelta(minutes=1)))
+    assert response.status_code == 200
+    assert await count(db_session, CrisisRequest) == 0
+    assert await count(db_session, InboundMessage) == 0
+    assert await count(db_session, OutboundMessage) == 0
+    (line,) = [r.getMessage() for r in caplog.records if "older than" in r.getMessage()]
+    assert PHONE not in line and USER not in line and REPORT not in line and "whatsapp" in line
+
+
+async def test_a_message_just_under_the_cutoff_is_handled(anon_client, db_session, whatsapp_on):
+    await say(anon_client, sent_ago(timedelta(days=6, hours=23)))
+    assert await count(db_session, CrisisRequest) == 1
+
+
+@pytest.mark.parametrize("timestamp", [None, "", "soon"], ids=["none", "empty", "not-a-number"])
+async def test_a_message_without_a_readable_timestamp_is_handled_as_before(
+    anon_client, db_session, whatsapp_on, timestamp
+):
+    body = message(timestamp=timestamp)
+    if timestamp is None:
+        del body["timestamp"]
+    await say(anon_client, body)
+    assert await count(db_session, CrisisRequest) == 1

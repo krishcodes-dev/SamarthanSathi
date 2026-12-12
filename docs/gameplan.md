@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.25 · 2026-12-12 (after WhatsApp's first live test)
+> Version 1.26 · 2026-12-12 (Phase 8 complete; Phase 9 replanned)
 
 ---
 
@@ -239,7 +239,9 @@ Run as sessions: **8A** the intake service, reference codes, the public SOS page
 
 **Exit:** a message on each channel creates exactly one request (retries are tested), and the reporter receives the dispatch update.
 
-### Phase 9 — Final polish and interview readiness (3–4 h)
+### Phase 9 — Security, redesign, final polish and interview readiness (14–20 h)
+
+Run as sessions: **9A** a security audit and its fixes (9.5). **9B** the design foundation, branding and the public pages (9.6). **9C** the dispatcher workspace with the map (9.7). **9D** resources, admin and a polish pass (9.8). **Krish** then records the demo video (8.7), and **9E** writes README v2 and the final docs pass (9.1, 9.2). The interview drill (9.4) closes the build.
 
 | Step | What |
 |---|---|
@@ -247,6 +249,10 @@ Run as sessions: **8A** the intake service, reference codes, the public SOS page
 | 9.2 | README v2 with the channel demo video, and updated resume bullets. |
 | 9.3 | Optional: a load test on dispatch (e.g. Locust) for a measured concurrency/latency number. |
 | 9.4 | Interview drill: Claude Code quizzes Krish on the report's hotspots and every ADR. |
+| 9.5 | Security audit: a threat model of the real attack surface (published demo passwords, two webhooks, tokens, masking), the standard scanners (dependencies, static analysis, the image, secrets, CI workflows, a passive web scan of a local build), fixes with tests, and a public `SECURITY.md`. |
+| 9.6 | Design foundation and branding, dark only: tokens, self-hosted type, an accessible dialog and the shared app frame; a logo mark, favicon and social image; the landing, report and status pages. |
+| 9.7 | Dispatcher workspace: queue and detail side by side on desktop, a map of requests and resources from their stored coordinates, the mobile flow, matches and dispatch. The held feedback form survives every refresh. |
+| 9.8 | Resources, providers and the audit log redesigned; a final polish pass; responsive, keyboard and contrast checks from 320 to 1440 px. |
 
 **Totals:** v1 (Phases 0–5) takes 27–35 h. The full product (Phases 0–9) takes 52–68 h, plus 4–6 h if O1 is yes.
 
@@ -508,6 +514,15 @@ flowchart LR
 | 2026-12-12 | #22 merged (main `7e414de`). WhatsApp receives live: reports from Krish's phone reached the queue with the WhatsApp badge | The first half of WhatsApp's part of the Phase 8 exit |
 | 2026-12-12 | The first token in Render had expired. Krish revoked the old tokens and put in a new one | A token from the API Setup page lasts a day at most; a system user's token set to never expire doesn't |
 | 2026-12-12 | WhatsApp replies go to the phone number whenever a message has one, and to the BSUID only when it doesn't; the stored sender is that phone number. This replaces the BSUID-first row above | The test number refused every reply addressed to a BSUID (131030, not on its list): its list holds phone numbers. The phone number is kept like the BSUID was: never returned, never logged, deleted every night |
+| 2026-12-12 | #23 merged (main `7eb0efa`). Phase 8's exit is met: on each of Telegram and WhatsApp a report from Krish's phone made one request, got its code, answered `status`, and received "Help is on the way" after a dispatch | WhatsApp at 10:19 IST, Telegram the night before |
+| 2026-12-12 | The demo video (8.7) waits for the redesign | The video should show the finished look |
+| 2026-12-12 | Phase 9 grows: a security audit and a UI redesign come before the final docs, as sessions 9A–9E | Krish wants it to look, and hold up, like a finished product before recording |
+| 2026-12-12 | Dark theme only, for now | Half the work and contrast checks of two themes |
+| 2026-12-12 | The visual direction is the dark operator console of Masum Billah's "AI-powered Emergency Response" Dribbble concept: near-black and navy, a calm blue accent, a list beside a map, an atmospheric front page. The brand, imagery and type are our own, and nothing comes from the company shown in the concept | A close feel without copying someone's design or a real company's brand |
+| 2026-12-12 | A map of requests and resources from their stored coordinates. A dispatch never depends on it; the tile provider is chosen in 9C, with its terms checked | The data is real, so nothing on the map is invented |
+| 2026-12-12 | The frontend audit and design kit written on 2026-12-12 are the redesign's spec, with corrections: dark only, self-hosted fonts, the map, the held feedback form as a rule rather than a bug, and our own headline | Specific to this repo and checked against its code |
+| 2026-12-12 | unslop (a Claude Code plugin) is used only as a polish pass after a screen is rebuilt, never for generated images. The ui-ux-pro-max and Phoenix security skills aren't used | unslop targets AI-looking UI; the other two duplicate the design kit and Claude Code's own `/security-review` |
+| 2026-12-12 | Better NLP comes later, with a new held-out set; the rules stay frozen until then | ADR 0021 |
 
 ---
 

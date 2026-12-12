@@ -18,10 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.crisis import Channel, CrisisRequest, InboundMessage, MessageKind, RequestStatus
 from app.models.feedback import ReporterCorrection
+from app.schemas.base import has_control_characters
 from app.schemas.crisis import SubmitCorrections
 from app.services.live import EventKind, announce
 from app.services.outbox import REPLY_CHANNELS, enqueue
-from app.services.pipeline import analyze_submission
+from app.services.pipeline import InvalidMessage, analyze_submission
 from app.services.reference_codes import new_code
 from app.services.reporter_messages import acknowledgement
 from app.utils.logger import log_request_processing
@@ -84,6 +85,10 @@ async def unused_code(db: AsyncSession) -> str:
 async def intake(db: AsyncSession, message: InboundText) -> tuple[CrisisRequest, bool]:
     """The request for this message, and whether this call created it. Raises InvalidMessage (not
     a crisis message) and MessageConflict."""
+    # A chat's text skips the request schemas; Postgres refuses a NUL, so a delivery would fail on
+    # every retry.
+    if has_control_characters(message.text):
+        raise InvalidMessage(["The message contains control characters"])
     # A redelivery: answer with what the first one made, without running the pipeline again.
     existing = await _already_taken(db, message)
     if existing is not None:

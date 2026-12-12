@@ -27,10 +27,15 @@ from app.models.crisis import (
     ResourceType,
 )
 from app.models.user import Role
+from app.schemas.base import InputModel
 from app.services.lifecycle import Action, allowed_actions
 from app.services.masking import mask_changes, mask_phones
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
+# Longest message accepted, and so longest corrected text a reporter can send as feedback.
+MAX_MESSAGE_CHARS = 5000
+# Longest comment a dispatcher can leave with a rating: a paragraph.
+MAX_FEEDBACK_COMMENT_CHARS = 2000
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
 MAX_CORRECTED_LOCATION_CHARS = 200
 
@@ -131,7 +136,7 @@ class UrgencyAnalysis(BaseModel):
 # ===== CRISIS REQUEST SCHEMAS =====
 
 
-class CrisisMessage(BaseModel):
+class CrisisMessage(InputModel):
     """A crisis message to analyse: the preview body, and the base of the submit body."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -139,7 +144,7 @@ class CrisisMessage(BaseModel):
     raw_text: str = Field(
         ...,
         min_length=10,
-        max_length=5000,
+        max_length=MAX_MESSAGE_CHARS,
         description="Raw crisis message text",
         examples=[
             "Need 50 blankets urgently near Andheri station. 20 families affected. "
@@ -162,7 +167,7 @@ class CrisisRequestCreate(CrisisMessage):
     )
 
 
-class SubmitCorrections(BaseModel):
+class SubmitCorrections(InputModel):
     """
     The fields the confirmation dialog lets the reporter correct. Each one set replaces the
     extracted value; the original extraction is stored alongside (ADR 0017).
@@ -212,21 +217,30 @@ class RequestQuantities(BaseModel):
     )
 
 
+# The extraction's fields that copy words from the message, so can copy a phone number: the contact,
+# and the place or the count of people when the extraction mistakes a number for one ("rescue for
+# 9876543210 people").
+EXTRACTED_TEXT_FIELDS = ("contact", "location", "affected_count")
+
+
 class MaskedRequest(BaseModel):
-    """A stored request leaving the API: phone numbers masked in the message, the contact and the
-    reason a dispatcher gave for its status (gameplan 8.6, ADR 0031). The one place a request's
-    masking happens; preview, which stores nothing and echoes the caller's own text, doesn't use
-    it."""
+    """A stored request leaving the API: phone numbers masked in the message, the extraction's text
+    (EXTRACTED_TEXT_FIELDS) and the reason a dispatcher gave for its status (gameplan 8.6, ADR
+    0031). The one place a request's masking happens; preview, which stores nothing and echoes the
+    caller's own text, doesn't use it."""
 
     @model_validator(mode="after")
     def mask_phone_numbers(self) -> Self:
         self.raw_text = mask_phones(self.raw_text)
         if getattr(self, "status_reason", None):  # the queue item doesn't carry it
             self.status_reason = mask_phones(self.status_reason)
-        if self.extraction is not None and self.extraction.contact:
+        if self.extraction is not None:
             # A copy: pydantic reuses an EntityExtraction it is given, and that one isn't ours.
             self.extraction = self.extraction.model_copy(
-                update={"contact": mask_phones(self.extraction.contact)}
+                update={
+                    field: mask_phones(getattr(self.extraction, field))
+                    for field in EXTRACTED_TEXT_FIELDS
+                }
             )
         return self
 
@@ -453,7 +467,7 @@ class ResourceDispatchItem(MaskedNotes):
 MAX_STATUS_REASON_CHARS = 500
 
 
-class StatusChange(BaseModel):
+class StatusChange(InputModel):
     """A dispatcher's status change (the manual transitions in services/lifecycle.py)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -487,7 +501,7 @@ Reason = Annotated[
 ]
 
 
-class QuantityCorrection(BaseModel):
+class QuantityCorrection(InputModel):
     """A dispatcher's correction of how many units a request needs."""
 
     model_config = ConfigDict(extra="forbid")
@@ -499,7 +513,7 @@ class QuantityCorrection(BaseModel):
 # ===== PROVIDERS AND RESOURCES =====
 
 
-class ProviderWrite(BaseModel):
+class ProviderWrite(InputModel):
     """Create or rename a provider."""
 
     model_config = ConfigDict(extra="forbid")
@@ -527,7 +541,7 @@ def check_region(latitude: float | None, longitude: float | None) -> None:
         )
 
 
-class ResourceCreate(BaseModel):
+class ResourceCreate(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     provider_id: UUID
@@ -543,7 +557,7 @@ class ResourceCreate(BaseModel):
         return self
 
 
-class ResourceUpdate(BaseModel):
+class ResourceUpdate(InputModel):
     """The descriptive fields. The type is fixed once created and stock moves only through
     /stock, so neither is accepted here (extra="forbid": 422)."""
 
@@ -560,7 +574,7 @@ class ResourceUpdate(BaseModel):
         return self
 
 
-class StockChange(BaseModel):
+class StockChange(InputModel):
     """A signed change to a resource's stock, never an absolute value (ADR 0026)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -597,22 +611,22 @@ class ResourceResponse(BaseModel):
 # ===== FEEDBACK SCHEMAS =====
 
 
-class UserFeedbackSubmit(BaseModel):
+class UserFeedbackSubmit(InputModel):
     """Schema for user confirmation/correction feedback"""
 
     request_id: UUID
     is_correct: bool
-    corrected_text: str | None = None
+    corrected_text: str | None = Field(None, max_length=MAX_MESSAGE_CHARS)
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class DispatcherFeedbackSubmit(BaseModel):
+class DispatcherFeedbackSubmit(InputModel):
     """Schema for dispatcher performance rating feedback"""
 
     request_id: UUID
     extraction_rating: int | None = Field(None, ge=1, le=5)
     matching_rating: int | None = Field(None, ge=1, le=5)
-    comment: str | None = None
+    comment: str | None = Field(None, max_length=MAX_FEEDBACK_COMMENT_CHARS)
 
     model_config = ConfigDict(from_attributes=True)

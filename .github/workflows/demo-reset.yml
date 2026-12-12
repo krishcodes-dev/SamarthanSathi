@@ -20,20 +20,33 @@ permissions:
 jobs:
   reset:
     runs-on: ubuntu-latest
+    # The secret lives in the environment "demo", which only main can use. deployment: false, so no
+    # deployment records appear on the repository page for a nightly job.
+    environment:
+      name: demo
+      deployment: false
     env:
-      # The demo database (Neon's connection string as is). Set with `gh secret set DEMO_DATABASE_URL`.
+      # The demo database (Neon's connection string as is), the environment's DEMO_DATABASE_URL.
       DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
     defaults:
       run:
         working-directory: backend
     steps:
-      - name: Skip if DEMO_DATABASE_URL is not set
-        if: env.DATABASE_URL == ''
+      - name: Fail if DEMO_DATABASE_URL is not set (this repository has a demo database)
+        if: env.DATABASE_URL == '' && github.repository == 'krishcodes-dev/SamarthanSathi'
+        working-directory: .
+        run: |
+          echo "::error::DEMO_DATABASE_URL is empty: the environment demo is missing it, or this ref may not use it."
+          exit 1
+      - name: Skip if DEMO_DATABASE_URL is not set (a fork has no demo database)
+        if: env.DATABASE_URL == '' && github.repository != 'krishcodes-dev/SamarthanSathi'
         working-directory: .
         run: echo "::notice::DEMO_DATABASE_URL is not set, so there is no demo database to reset."
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
         if: env.DATABASE_URL != ''
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: env.DATABASE_URL != ''
         with:
           python-version: "3.11"

@@ -1,6 +1,8 @@
 # The API image for Render (ADR 0022). Build from backend/: docker build -t samarthansathi-api .
 # One stage: every dependency installs from a wheel, so there is no compiler to leave behind.
-FROM python:3.11-slim
+# Pinned by digest, so a build gets exactly the base that was scanned (Phase 9A); move it on
+# deliberately: docker pull python:3.11-slim, then copy the new digest from docker inspect.
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -15,8 +17,10 @@ WORKDIR /app
 RUN test -s /etc/ssl/certs/ca-certificates.crt
 
 # Dependencies first, so a code change doesn't reinstall them. Includes the pinned spaCy model wheel.
+# Then setuptools and wheel go: nothing runs them, and the base image's copies carry known
+# vulnerabilities (trivy, Phase 9A).
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt && pip uninstall -y setuptools wheel
 
 # The code stays owned by root: the app user can read it but not change it.
 COPY . .

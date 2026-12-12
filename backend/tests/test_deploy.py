@@ -294,6 +294,19 @@ def test_the_reset_target_is_described_without_credentials():
     assert "s3cr" not in described and "demo_owner" not in described
 
 
+def test_the_reset_workflow_reads_its_secret_from_the_demo_environment():
+    workflow = (config.ENV_FILE.parents[1] / ".github/workflows/demo-reset.yml").read_text()
+    assert "    environment:\n      name: demo\n      deployment: false\n" in workflow
+    assert "zizmor: ignore" not in workflow
+    # In this repository an empty secret fails the run; a fork only gets a notice.
+    here = "github.repository == 'krishcodes-dev/SamarthanSathi'"
+    fail = workflow.index(f"if: env.DATABASE_URL == '' && {here}")
+    assert "exit 1" in workflow[fail : workflow.index("- name:", fail)]
+    assert "if: env.DATABASE_URL == '' && github.repository != 'krishcodes-dev/SamarthanSathi'" in (
+        workflow
+    )
+
+
 def test_the_reset_empties_every_table_the_app_has():
     # A new table must be added to TABLES (or deliberately left out here).
     assert set(TABLES) == set(Base.metadata.tables)

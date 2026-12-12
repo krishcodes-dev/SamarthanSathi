@@ -91,7 +91,9 @@ def resolve_location_smart(location_text: str, default_region: str = DEFAULT_REG
             }
         return None
     except GeopyError as e:
-        logger.warning("Geocoding failed for %r: %s", location_text, e)
+        # The error's type only: the place is the reporter's text, and geopy's message can quote
+        # the request URL, which holds it too (docs/privacy.md).
+        logger.warning("Geocoding failed (%s)", type(e).__name__)
         return None
 
 

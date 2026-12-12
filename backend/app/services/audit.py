@@ -15,6 +15,7 @@ from app.models.audit import AuditEvent
 from app.models.crisis import CrisisRequest, Provider, Resource
 from app.models.user import User
 from app.schemas.crisis import AuditLogItem
+from app.services.masking import mask_phones
 
 EntityType = Literal["request", "resource", "provider"]
 
@@ -25,9 +26,10 @@ UNKNOWN_PROVIDER = "Unknown provider"  # never expected: nothing is deleted (ADR
 
 
 def request_label(need_type: str | None, location: str | None) -> str:
-    """'Water · Dadar station': the request's need and place."""
+    """'Water · Dadar station': the request's need and place. The place is the extraction's, so a
+    phone number in it is masked (ADR 0031)."""
     need = need_type.replace("_", " ").capitalize() if need_type else UNKNOWN_NEED
-    return f"{need} · {location or UNKNOWN_PLACE}"
+    return f"{need} · {mask_phones(location) or UNKNOWN_PLACE}"
 
 
 def resource_label(provider: str | None, location: str | None) -> str:

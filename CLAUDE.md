@@ -30,9 +30,9 @@ backend/
                            verification and webhook); /health is in app/api/health.py
   app/api/policies.py      the three route policies (public, require_dispatcher, require_admin)
   app/core/                config.py (get_settings, reads backend/.env; database URLs and verified TLS), database.py (get_engine,
-                           get_db), rate_limit.py, security_headers.py
+                           get_db), rate_limit.py, security_headers.py, body_limit.py
   app/models/              SQLAlchemy models: crisis.py (requests, inbound messages, providers, resources, dispatch logs), feedback.py, audit.py, user.py
-  app/schemas/crisis.py    Pydantic request/response models
+  app/schemas/crisis.py    Pydantic request/response models; every request body inherits base.py's InputModel
   app/services/            pure logic: pipeline (validate → extract → score), extraction,
                            hybrid_extraction, intent, location, geocoding, urgency, matching, validator,
                            lifecycle, auth (argon2 hashing, JWTs, refresh-token hashes), live (the SSE broker;
@@ -66,7 +66,8 @@ frontend/
   src/utils/useLiveEvents.ts  the live stream (refetch on every open; useLiveState for LiveStatus)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
 render.yaml                Render Blueprint for the API; frontend/vercel.json is the SPA rewrite
-docs/                      deploy (runbook), gameplan, architecture, api, privacy, nlp, nlp-labelling, ADRs (docs/decisions/)
+docs/                      deploy (runbook), gameplan, architecture, api, privacy, security, nlp, nlp-labelling, ADRs (docs/decisions/)
+SECURITY.md                scope and private reporting; .gitleaks.toml is CI's secret scan config
 .reports/                  local-only audit and phase reports (gitignored)
 ```
 
