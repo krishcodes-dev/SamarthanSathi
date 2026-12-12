@@ -226,8 +226,22 @@ test.each([
     ['\\\\evil.example', '/dashboard'],
     // Encoded slashes stay a path on this site.
     ['/%2F%2Fevil.example', '/%2F%2Fevil.example'],
+    // Hosts the URL parser rejects (it throws): back to the dashboard, never an error.
+    ['//[', '/dashboard'],
+    ['/\\[', '/dashboard'],
+    ['//a b', '/dashboard'],
+    ['//%zz', '/dashboard'],
+    ['//evil:99999999', '/dashboard'],
+    ['//:@', '/dashboard'],
 ])('the way back after login only leads into this site (%s)', (next, expected) => {
     expect(safeNext(next)).toBe(expected);
+});
+
+test('a next the URL parser rejects still shows the sign-in form', async () => {
+    serve(null);
+    renderAt('/login?next=//%5B');
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
 });
 
 // ----- the landing page's demo accounts -----

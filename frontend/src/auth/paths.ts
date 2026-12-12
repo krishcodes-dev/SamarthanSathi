@@ -13,7 +13,13 @@ const AFTER_SIGN_IN = '/dashboard';
 export function safeNext(next: string | null): string {
     if (!next?.startsWith('/')) return AFTER_SIGN_IN;
     const here = window.location.origin;
-    const url = new URL(next, here); // never throws: a path resolved against this origin
+    let url: URL;
+    try {
+        url = new URL(next, here);
+    } catch {
+        // '//' or '/\\' starts a host, and a host it can't parse ('//[', '//a b') throws.
+        return AFTER_SIGN_IN;
+    }
     const path = url.pathname + url.search + url.hash;
     return url.origin === here && !path.startsWith('//') ? path : AFTER_SIGN_IN;
 }
