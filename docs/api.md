@@ -23,13 +23,18 @@ Accurate to the current code. Later phases update this file when the contract ch
   422 keeps FastAPI's standard shape, `{"detail": [{"loc", "msg", "type", ...}]}`. An unexpected
   error is always `500 {"detail": "Internal server error"}`; the traceback is logged, never sent.
   A 2xx always means the action happened.
+- Request bodies (ADR 0035): every body refuses a field it doesn't define and any text holding a
+  control character (C0 or DEL; tab and line breaks are fine) with a 422. A body over 128 KiB (3 MiB
+  on the WhatsApp webhook) gets `413 {"detail": "Request body too large: …"}`, before it is read
+  when its Content-Length says so.
 - Phone numbers (ADR 0031): every response that returns a stored request (`CrisisRequestResponse`,
-  `CrisisRequestQueueItem`) masks them in `raw_text` and `extraction.contact`: each digit but the
+  `CrisisRequestQueueItem`) masks them in `raw_text` and in `extraction.contact`, `.location` and
+  `.affected_count` (the extraction can copy a number into the place or the count): each digit but the
   last 2 becomes `•` (`+91 98765 43210` → `+•• ••••• •••10`). Text staff type is masked the
   same way wherever it's returned: `status_reason`, dispatch `notes` (`DispatchResponse`,
   `DispatchLogItem`, `ResourceDispatchItem`), and the `reason` and `notes` values inside an audit
   event's `changes` (the ids beside them are untouched). Names of resources and providers are
-  returned as typed. Preview isn't masked: it stores nothing and echoes the caller's own text.
+  returned as typed, but a request's label (the audit log, a resource's dispatches) masks its place. Preview isn't masked: it stores nothing and echoes the caller's own text.
   There is no route that reveals a number.
 - Rate limits (ADR 0023): per client IP per minute, preview 30, submit 10, dispatch 30, status
   changes 30, quantity corrections 30, stock changes 30, 20 for the provider and resource forms
@@ -80,8 +85,8 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | POST | `/api/v1/channels/telegram/webhook` | public (secret header; per-chat limit) | `api/routes/telegram.py → telegram_webhook` | a Telegram `Update` | `{ok: true}` | 200, 401, 404 | Telegram's webhook (ADR 0033). 404 when the bot isn't configured. 401, storing nothing, unless `X-Telegram-Bot-Api-Secret-Token` matches `TELEGRAM_WEBHOOK_SECRET` (constant time). 200 for every update it handles or ignores, including a body that isn't an update, so Telegram doesn't redeliver it. Not limited per IP (every update comes from Telegram); 10 a minute per chat instead |
 | GET | `/api/v1/channels/whatsapp/webhook` | public (verify token) | `api/routes/whatsapp.py → whatsapp_verify` | query `hub.mode`, `hub.verify_token`, `hub.challenge` | `hub.challenge` as `text/plain` | 200, 403, 404, 429 | Meta's webhook verification (ADR 0034). 200 only for `hub.mode=subscribe` with the right verify token (constant time); 403 otherwise; 404 when WhatsApp isn't configured. 10 a minute per IP |
 | POST | `/api/v1/channels/whatsapp/webhook` | public (signature; per-sender limit) | `api/routes/whatsapp.py → whatsapp_webhook` | Meta's `whatsapp_business_account` payload | `{ok: true}` | 200, 401, 404 | WhatsApp's updates (ADR 0034). 404 when not configured. 401, storing nothing, unless `X-Hub-Signature-256` is the HMAC-SHA256 of the raw body with the app secret (constant time). 200 once every message in the POST is stored, and for everything ignored; an error only when the API failed, so Meta retries (for up to 7 days). 10 messages a minute per sender |
-| POST | `/api/v1/feedback/user` | public | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id` |
-| POST | `/api/v1/feedback/dispatcher` | dispatcher | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. The dashboard posts here after a dispatch |
+| POST | `/api/v1/feedback/user` | public | `api/routes/feedback.py → submit_user_feedback` | `UserFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | 404 for an unknown `request_id`. `corrected_text` at most 5000 characters |
+| POST | `/api/v1/feedback/dispatcher` | dispatcher | `api/routes/feedback.py → submit_dispatcher_feedback` | `DispatcherFeedbackSubmit` | `{success: true}` | 201, 404, 422, 429 | Same. `comment` at most 2000 characters. The dashboard posts here after a dispatch |
 
 ## Request lifecycle
 
@@ -260,6 +265,20 @@ data: {"kind": "resource_changed", "id": "a2b9…"}
 - At most 100 streams are open at once; one more gets `503 {"detail": "Too many live connections
   right now: refresh the page in a minute"}`.
 - Writes from outside the API (the nightly reset, a script) send no events.
+
+### Contract changes in Phase 9A
+
+The security audit (docs/security.md, ADR 0035).
+
+| Route | Before | After |
+|---|---|---|
+| every route | no body limit | 413 over 128 KiB (3 MiB on `POST /channels/whatsapp/webhook`) |
+| every route with a body | a NUL in any text was a 500; other control characters were stored | 422 for any C0 control character or DEL (tab, CR and LF allowed) |
+| `POST /requests/preview`, `/requests/submit`, `/feedback/user`, `/feedback/dispatcher` | unknown fields ignored | 422, like every other body |
+| `POST /feedback/user`, `/feedback/dispatcher` | `corrected_text` and `comment` of any length | at most 5000 and 2000 characters |
+| `CrisisRequestResponse`, `CrisisRequestQueueItem` | `extraction.location` and `.affected_count` as extracted | phone numbers masked in both |
+| `AuditLogItem.entity_label`, `ResourceDispatchItem.request_label` | the request's place as extracted | phone numbers masked in it |
+| Telegram and WhatsApp | a message with a control character failed (Telegram retried it) | answered with the "not a need" reply, nothing stored |
 
 ### Contract changes in Phase 8C
 

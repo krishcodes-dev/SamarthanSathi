@@ -47,9 +47,10 @@ is not kept. Only the 5 phones on the test number's list can reach it.
 ## Phone numbers are masked by the API
 
 ADR 0031. Every response that returns a stored request shows each phone number with all but its
-last 2 digits replaced by `•`, in the message and in the extracted contact. Text staff type is
+last 2 digits replaced by `•`, in the message and in the extracted contact, place and count of people
+(the extraction can copy a number into either). Text staff type is
 masked the same way: a status reason, dispatch notes, and the reasons in the timelines and the
-audit log. Names of resources and providers are shown as typed. It happens in the
+audit log, and the place in a request's name there. Names of resources and providers are shown as typed. It happens in the
 API's response schemas, so the dashboard, DevTools and a direct API call all get the same masked
 value. Storage keeps the real number. There is no reveal in the demo: its passwords are public.
 
@@ -64,7 +65,8 @@ window) is outside the app's control and not covered here.
 ## What's never logged
 
 The API logs one JSON line per event on stdout (Render keeps them). It never logs a message's
-text, a phone number, a sender (a chat id), the bot's token or a password. `request_processed`
+text, a phone number, a sender (a chat id), a place as typed, the bot's token or a password; a
+database error is logged without the values it was given. `request_processed`
 has only the request id, the channel, the need type, the urgency level and the message's length;
 tests check that a submitted number and the bot's token never reach the logs. Two things do appear: uvicorn's access log records each request's
 path and the address it received the request from (with Meta's verify token blanked to
