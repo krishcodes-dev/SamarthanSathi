@@ -22,7 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # The demo database (Neon's connection string as is). Set with `gh secret set DEMO_DATABASE_URL`.
-      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      # zizmor: secrets-outside-env is accepted: a GitHub environment for it is a repository
+      # setting, listed for Krish in .reports/phase-9a.md.
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }} # zizmor: ignore[secrets-outside-env]
     defaults:
       run:
         working-directory: backend
@@ -31,9 +33,11 @@ jobs:
         if: env.DATABASE_URL == ''
         working-directory: .
         run: echo "::notice::DEMO_DATABASE_URL is not set, so there is no demo database to reset."
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
         if: env.DATABASE_URL != ''
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: env.DATABASE_URL != ''
         with:
           python-version: "3.11"

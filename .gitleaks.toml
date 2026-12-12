@@ -1,0 +1,7 @@
+# gitleaks (CI's security job, Phase 9A): the default rules, with one file left out.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "detect-secrets' baseline: SHA-1 hashes of reviewed test values, not secrets"
+paths = ['''^\.secrets\.baseline$''']
