@@ -254,5 +254,8 @@ def test_the_dashboard_headers_stay_strict():
     csp = headers["Content-Security-Policy"]
     assert "'unsafe-inline'" not in csp and "'unsafe-eval'" not in csp
     assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
-    assert "geolocation=()" in headers["Permissions-Policy"]
+    # Exactly these: a feature Chrome doesn't know (interest-cohort, FLoC's) logs an error per page.
+    assert headers["Permissions-Policy"] == (
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    )
     assert headers["Cross-Origin-Opener-Policy"] == "same-origin"
