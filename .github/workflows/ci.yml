@@ -30,7 +30,11 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - name: pip-audit, both requirements files
-        run: pipx run pip-audit==2.10.1 --progress-spinner off -r backend/requirements.txt -r backend/requirements-dev.txt
+        # On the 3.11 above: pipx's own Python is the runner's newer one, where spaCy has no wheels and
+        # resolving the requirements fails while building it (run 48941967562).
+        run: >-
+          pipx run --python "$pythonLocation/bin/python" pip-audit==2.10.1 --progress-spinner off
+          -r backend/requirements.txt -r backend/requirements-dev.txt
       - name: npm audit, production dependencies (fails on high and critical)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
