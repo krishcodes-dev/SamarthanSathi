@@ -27,6 +27,7 @@ from app.models.crisis import (
     ResourceType,
 )
 from app.models.user import Role
+from app.schemas.base import InputModel
 from app.services.lifecycle import Action, allowed_actions
 from app.services.masking import mask_changes, mask_phones
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
@@ -131,7 +132,7 @@ class UrgencyAnalysis(BaseModel):
 # ===== CRISIS REQUEST SCHEMAS =====
 
 
-class CrisisMessage(BaseModel):
+class CrisisMessage(InputModel):
     """A crisis message to analyse: the preview body, and the base of the submit body."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -162,7 +163,7 @@ class CrisisRequestCreate(CrisisMessage):
     )
 
 
-class SubmitCorrections(BaseModel):
+class SubmitCorrections(InputModel):
     """
     The fields the confirmation dialog lets the reporter correct. Each one set replaces the
     extracted value; the original extraction is stored alongside (ADR 0017).
@@ -453,7 +454,7 @@ class ResourceDispatchItem(MaskedNotes):
 MAX_STATUS_REASON_CHARS = 500
 
 
-class StatusChange(BaseModel):
+class StatusChange(InputModel):
     """A dispatcher's status change (the manual transitions in services/lifecycle.py)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -487,7 +488,7 @@ Reason = Annotated[
 ]
 
 
-class QuantityCorrection(BaseModel):
+class QuantityCorrection(InputModel):
     """A dispatcher's correction of how many units a request needs."""
 
     model_config = ConfigDict(extra="forbid")
@@ -499,7 +500,7 @@ class QuantityCorrection(BaseModel):
 # ===== PROVIDERS AND RESOURCES =====
 
 
-class ProviderWrite(BaseModel):
+class ProviderWrite(InputModel):
     """Create or rename a provider."""
 
     model_config = ConfigDict(extra="forbid")
@@ -527,7 +528,7 @@ def check_region(latitude: float | None, longitude: float | None) -> None:
         )
 
 
-class ResourceCreate(BaseModel):
+class ResourceCreate(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     provider_id: UUID
@@ -543,7 +544,7 @@ class ResourceCreate(BaseModel):
         return self
 
 
-class ResourceUpdate(BaseModel):
+class ResourceUpdate(InputModel):
     """The descriptive fields. The type is fixed once created and stock moves only through
     /stock, so neither is accepted here (extra="forbid": 422)."""
 
@@ -560,7 +561,7 @@ class ResourceUpdate(BaseModel):
         return self
 
 
-class StockChange(BaseModel):
+class StockChange(InputModel):
     """A signed change to a resource's stock, never an absolute value (ADR 0026)."""
 
     model_config = ConfigDict(extra="forbid")
@@ -597,7 +598,7 @@ class ResourceResponse(BaseModel):
 # ===== FEEDBACK SCHEMAS =====
 
 
-class UserFeedbackSubmit(BaseModel):
+class UserFeedbackSubmit(InputModel):
     """Schema for user confirmation/correction feedback"""
 
     request_id: UUID
@@ -607,7 +608,7 @@ class UserFeedbackSubmit(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class DispatcherFeedbackSubmit(BaseModel):
+class DispatcherFeedbackSubmit(InputModel):
     """Schema for dispatcher performance rating feedback"""
 
     request_id: UUID

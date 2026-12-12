@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.user import Role
+from app.schemas.base import InputModel
 
 # RFC 5321's limit on an address's length.
 MAX_EMAIL_CHARS = 320
@@ -13,7 +14,7 @@ MAX_EMAIL_CHARS = 320
 MAX_PASSWORD_CHARS = 1024
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     email: Annotated[
