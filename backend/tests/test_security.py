@@ -1,6 +1,7 @@
 """The security audit's fixes (gameplan 9.5, Phase 9A): each test fails without its fix."""
 
 import logging
+import uuid
 
 import pytest
 from geopy.exc import GeocoderServiceError
@@ -191,3 +192,33 @@ async def test_a_telegram_conflict_logs_no_chat_id(anon_client, caplog):
         await post(anon_client, update(f"{REPORT} again"))  # the same message id, another text
     assert any("another text" in r.getMessage() for r in caplog.records)
     assert all(str(CHAT) not in r.getMessage() for r in caplog.records)
+
+
+# ----- unknown fields and unbounded text (the feedback forms stored any length) -----
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/requests/submit", {"raw_text": REPORT, "status": "fulfilled"}),
+        ("/requests/preview", {"raw_text": REPORT, "debug": True}),
+        ("/feedback/user", {"request_id": str(uuid.uuid4()), "is_correct": True, "extra": 1}),
+    ],
+    ids=["submit", "preview", "feedback"],
+)
+async def test_an_unknown_field_is_refused(anon_client, path, body):
+    response = await anon_client.post(f"{API}{path}", json=body)
+    assert response.status_code == 422
+    assert "extra_forbidden" in response.text
+
+
+async def test_feedback_text_is_bounded(client, db_session):
+    request = await create_request(db_session)
+    reporter = await client.post(
+        f"{API}/feedback/user",
+        json={"request_id": str(request.id), "is_correct": False, "corrected_text": "a" * 5001},
+    )
+    dispatcher = await client.post(
+        f"{API}/feedback/dispatcher", json={"request_id": str(request.id), "comment": "a" * 2001}
+    )
+    assert (reporter.status_code, dispatcher.status_code) == (422, 422)

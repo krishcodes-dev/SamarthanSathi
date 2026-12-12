@@ -32,6 +32,10 @@ from app.services.lifecycle import Action, allowed_actions
 from app.services.masking import mask_changes, mask_phones
 from app.utils.geo import MUMBAI_SERVICE_REGION, in_service_region
 
+# Longest message accepted, and so longest corrected text a reporter can send as feedback.
+MAX_MESSAGE_CHARS = 5000
+# Longest comment a dispatcher can leave with a rating: a paragraph.
+MAX_FEEDBACK_COMMENT_CHARS = 2000
 # Longest corrected place name accepted; Mumbai landmark and area names are far shorter.
 MAX_CORRECTED_LOCATION_CHARS = 200
 
@@ -140,7 +144,7 @@ class CrisisMessage(InputModel):
     raw_text: str = Field(
         ...,
         min_length=10,
-        max_length=5000,
+        max_length=MAX_MESSAGE_CHARS,
         description="Raw crisis message text",
         examples=[
             "Need 50 blankets urgently near Andheri station. 20 families affected. "
@@ -612,7 +616,7 @@ class UserFeedbackSubmit(InputModel):
 
     request_id: UUID
     is_correct: bool
-    corrected_text: str | None = None
+    corrected_text: str | None = Field(None, max_length=MAX_MESSAGE_CHARS)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -623,6 +627,6 @@ class DispatcherFeedbackSubmit(InputModel):
     request_id: UUID
     extraction_rating: int | None = Field(None, ge=1, le=5)
     matching_rating: int | None = Field(None, ge=1, le=5)
-    comment: str | None = None
+    comment: str | None = Field(None, max_length=MAX_FEEDBACK_COMMENT_CHARS)
 
     model_config = ConfigDict(from_attributes=True)
