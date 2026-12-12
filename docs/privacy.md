@@ -8,8 +8,8 @@ kept. Accurate as of Phase 8A; 8B (Telegram) and 8C (WhatsApp) extend it.
 | Where | What | Personal data |
 |---|---|---|
 | `crisis_requests` | the message as sent (`raw_text`), the extraction (need, place, quantity, the phone number found, as `contact`), the urgency analysis, the status and its reason, the reference code, the channel | the message may hold a name, an address and a phone number |
-| `inbound_messages` | the channel, the channel's message id, the sender, the request, when it arrived | the sender: none for the web form; a Telegram chat id (a number; never a name, username or phone number from Telegram); for WhatsApp, Meta's business-scoped user id (or the phone number when a message has none; never the profile name). Never the text |
-| `outbound_messages` | each message sent to a reporter: channel, recipient, the request (if any), kind, the text, its state, attempts and last error | the recipient (the Telegram chat id or the WhatsApp user id); the text holds only the reference code and fixed sentences, never a reason a dispatcher typed |
+| `inbound_messages` | the channel, the channel's message id, the sender, the request, when it arrived | the sender: none for the web form; a Telegram chat id (a number; never a name, username or phone number from Telegram); for WhatsApp, the phone number (or Meta's business-scoped user id when a message has none, for a user with a username and no visible number; never the profile name). Never the text |
+| `outbound_messages` | each message sent to a reporter: channel, recipient, the request (if any), kind, the text, its state, attempts and last error | the recipient (the Telegram chat id, or the WhatsApp phone number or user id); the text holds only the reference code and fixed sentences, never a reason a dispatcher typed |
 | `reporter_corrections` | the reporter's corrections and the original extraction | as the request |
 | `feedback_user` | whether the reporter confirmed the preview | none |
 | `audit_events` | who changed what: dispatches, status changes, quantity corrections, resource and provider edits | the dispatcher's user id; a reason a dispatcher typed. Never a message's text |
@@ -36,10 +36,12 @@ reporter who blocks the bot gets no more messages (the send fails and isn't retr
 
 Messages to and from the WhatsApp test number pass through Meta's servers. What Meta keeps (the
 messages, the phone number, delivery data) is under Meta's terms and outside the app's control;
-the nightly reset can't delete it. The API stores only the sender's identifier, Meta's
-business-scoped user id (a code like `IN.1349…`, not a phone number) or, when a message has none,
-the phone number, as `inbound_messages.sender` and `outbound_messages.recipient`: to reply and to
-answer `status`. It never returns it in a response and never logs it; the profile name Meta sends
+the nightly reset can't delete it. The API stores only the sender's identifier: for most
+WhatsApp reporters their **phone number**, since the test number accepts replies only to the phone
+numbers on its list (ADR 0034, amendment); Meta's business-scoped user id (a code like `IN.1349…`)
+only when a message has no number. It is stored as `inbound_messages.sender` and
+`outbound_messages.recipient`, to reply and to answer `status`, and deleted by the nightly reset.
+It is never returned in a response (not even masked) and never logged; the profile name Meta sends
 is not kept. Only the 5 phones on the test number's list can reach it.
 
 ## Phone numbers are masked by the API
