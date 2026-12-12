@@ -213,21 +213,30 @@ class RequestQuantities(BaseModel):
     )
 
 
+# The extraction's fields that copy words from the message, so can copy a phone number: the contact,
+# and the place or the count of people when the extraction mistakes a number for one ("rescue for
+# 9876543210 people").
+EXTRACTED_TEXT_FIELDS = ("contact", "location", "affected_count")
+
+
 class MaskedRequest(BaseModel):
-    """A stored request leaving the API: phone numbers masked in the message, the contact and the
-    reason a dispatcher gave for its status (gameplan 8.6, ADR 0031). The one place a request's
-    masking happens; preview, which stores nothing and echoes the caller's own text, doesn't use
-    it."""
+    """A stored request leaving the API: phone numbers masked in the message, the extraction's text
+    (EXTRACTED_TEXT_FIELDS) and the reason a dispatcher gave for its status (gameplan 8.6, ADR
+    0031). The one place a request's masking happens; preview, which stores nothing and echoes the
+    caller's own text, doesn't use it."""
 
     @model_validator(mode="after")
     def mask_phone_numbers(self) -> Self:
         self.raw_text = mask_phones(self.raw_text)
         if getattr(self, "status_reason", None):  # the queue item doesn't carry it
             self.status_reason = mask_phones(self.status_reason)
-        if self.extraction is not None and self.extraction.contact:
+        if self.extraction is not None:
             # A copy: pydantic reuses an EntityExtraction it is given, and that one isn't ours.
             self.extraction = self.extraction.model_copy(
-                update={"contact": mask_phones(self.extraction.contact)}
+                update={
+                    field: mask_phones(getattr(self.extraction, field))
+                    for field in EXTRACTED_TEXT_FIELDS
+                }
             )
         return self
 

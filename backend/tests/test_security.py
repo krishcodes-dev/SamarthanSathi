@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 from app.core.body_limit import MAX_BODY_BYTES, WHATSAPP_MAX_BODY_BYTES, too_large
 from app.core.database import get_engine
 from app.models.crisis import CrisisRequest
+from app.services.audit import request_label
 from app.services.reporter_messages import not_a_need
 from tests.factories import create_request
 from tests.test_telegram import count, post, replies, update
@@ -129,3 +130,32 @@ async def test_whatsapp_takes_metas_largest_payload_and_no_more(anon_client):
 async def test_a_body_under_the_limit_goes_through(anon_client):
     response = await anon_client.post(f"{API}/requests/preview", json={"raw_text": REPORT})
     assert response.status_code == 200
+
+
+# ----- masking: the extraction can copy a phone number into the place or the count -----
+
+
+async def test_no_phone_number_in_any_field_of_a_request(client, db_session):
+    """'Need rescue for 9876543210 people' made affected_count the number, unmasked."""
+    request = await create_request(
+        db_session,
+        extraction={
+            "need_type": "rescue",
+            "location": f"Room {PHONE}",
+            "affected_count": PHONE,
+            "contact": PHONE,
+        },
+    )
+    detail = await client.get(f"{API}/requests/{request.id}")
+    queue = await client.get(f"{API}/requests/queue")
+    for response in (detail, queue):
+        assert response.status_code == 200
+        assert PHONE not in response.text
+    extraction = detail.json()["extraction"]
+    assert extraction["affected_count"] == "••••••••10"
+    assert extraction["location"] == "Room ••••••••10"
+
+
+def test_a_request_label_masks_a_phone_number_in_its_place():
+    """The audit log's and a resource's dispatch history's name for a request."""
+    assert request_label("medical", f"Room {PHONE}") == "Medical · Room ••••••••10"
