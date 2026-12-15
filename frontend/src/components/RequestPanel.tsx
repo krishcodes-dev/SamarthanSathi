@@ -108,9 +108,11 @@ export default function RequestPanel({
     // Only an open request with a known need takes dispatches (6A question 4).
     const matchable = !!r && isOpen(r.status) && !!need && !met;
 
+    // After each load of the request, not on the refresh itself: a live event can arrive before a
+    // dispatch's own answer, and the request as last loaded may already be met (the API's 409).
     useEffect(() => {
         if (matchable) fetchMatches(id);
-    }, [matchable, id, refresh, fetchMatches]);
+    }, [matchable, id, r, fetchMatches]);
 
     if (!current || !r) {
         return error ? (
@@ -145,8 +147,7 @@ export default function RequestPanel({
     const handleDispatch = (result: DispatchResult) => {
         hold(id, true); // the feedback form opens, and stays through every refresh
         if (result.request_status === 'fulfilled') setJustMet(true);
-        else fetchMatches(id); // stock and the remaining need changed
-        changed();
+        changed(); // the reload refetches the matches: the stock and the remaining need changed
     };
     const finishFeedback = () => {
         hold(id, false);
@@ -259,7 +260,14 @@ export default function RequestPanel({
                 </div>
             )}
 
-            {held && <DispatchFeedback key={id} requestId={id} onComplete={finishFeedback} />}
+            {held && (
+                <DispatchFeedback
+                    key={id}
+                    requestId={id}
+                    onComplete={finishFeedback}
+                    level={level}
+                />
+            )}
 
             {(matchable || (isOpen(r.status) && !need)) && (
                 <Section title="Ranked resources" level={level}>
@@ -292,10 +300,7 @@ export default function RequestPanel({
                                             requestId={id}
                                             remainingQuantity={matchData?.remaining_quantity}
                                             onDispatch={handleDispatch}
-                                            onConflict={() => {
-                                                fetchMatches(id); // the stock
-                                                load(); // the need
-                                            }}
+                                            onConflict={load} // the need, then (after it) the matches and their stock
                                             requestLabel={`${r.reference_code} (${need})`}
                                         />
                                     </li>

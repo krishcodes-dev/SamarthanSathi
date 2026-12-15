@@ -5,10 +5,14 @@ import useStore, { EMPTY_DRAFT } from '../store/useStore';
 export default function DispatchFeedback({
     requestId,
     onComplete,
+    level = 2,
 }: {
     requestId: string;
     onComplete?: () => void;
+    /** Its heading's level: 3 under the workspace pane's h2 */
+    level?: 2 | 3;
 }) {
+    const Heading = level === 3 ? 'h3' : 'h2';
     // The answers so far live in the store (useStore's drafts), so they outlive this component.
     const draft = useStore((s) => s.drafts[requestId]) ?? EMPTY_DRAFT;
     const saveDraft = useStore((s) => s.saveDraft);
@@ -73,7 +77,7 @@ export default function DispatchFeedback({
     return (
         <section className="mt-4 rounded-lg border border-line bg-elevated p-4">
             <div className="flex items-start justify-between gap-2">
-                <h5 className="text-sm font-semibold text-fg">How was this match?</h5>
+                <Heading className="text-sm font-semibold text-fg">How was this match?</Heading>
                 <button onClick={handleSkip} className="btn-ghost -mr-2 -mt-2" aria-label="Close">
                     ✕
                 </button>
