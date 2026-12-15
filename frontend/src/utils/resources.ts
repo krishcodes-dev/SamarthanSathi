@@ -9,6 +9,10 @@ export const AVAILABILITY: Record<Availability, { label: string; chip: string }>
 
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** A request's need as a heading: "Medical", or "Need not identified". */
+export const needLabel = (need: string | null | undefined) =>
+    need ? capital(need) : 'Need not identified';
+
 /** The fields shared by create and edit: place, coordinates, provider. */
 export type Place = { provider: string; location: string; lat: string; lng: string };
 

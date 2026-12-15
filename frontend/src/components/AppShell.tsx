@@ -57,6 +57,7 @@ export default function AppShell({
     actions,
     note = true,
     narrow = false,
+    wide = false,
     children,
 }: {
     title: string;
@@ -69,6 +70,8 @@ export default function AppShell({
     note?: boolean;
     /** A reading-width column (the detail pages) */
     narrow?: boolean;
+    /** The full width, for the workspace's queue and detail side by side */
+    wide?: boolean;
     children: ReactNode;
 }) {
     const isAdmin = useSession((s) => s.user?.role === 'admin');
@@ -107,7 +110,7 @@ export default function AppShell({
                 <main
                     id="main"
                     tabIndex={-1}
-                    className={`mx-auto space-y-4 px-4 py-6 focus:outline-none ${narrow ? 'max-w-3xl' : 'max-w-5xl'}`}
+                    className={`mx-auto space-y-4 px-4 py-6 focus:outline-none ${narrow ? 'max-w-3xl' : wide ? 'max-w-[1600px]' : 'max-w-5xl'}`}
                 >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2">

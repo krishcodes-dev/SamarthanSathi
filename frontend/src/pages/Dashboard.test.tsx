@@ -29,9 +29,10 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function renderDashboard() {
+// Opened on the request, as from a link: its detail is beside the queue (the workspace, 9C).
+function renderDashboard(path = `/dashboard?request=${REQUEST_ID}`) {
     render(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>
             <Dashboard />
         </MemoryRouter>,
     );
@@ -57,8 +58,9 @@ test('the queue refreshes after a successful dispatch', async () => {
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
 
-    expect(await screen.findByText('In progress')).toBeInTheDocument();
-    expect(screen.getByText('1 of 2 sent')).toBeInTheDocument();
+    const detail = within(screen.getByRole('region', { name: `Request ${REFERENCE_CODE}` }));
+    expect(await detail.findByText('In progress')).toBeInTheDocument();
+    expect(detail.getByText('1 of 2 sent')).toBeInTheDocument();
     const urls = sent.map((s) => `${s.method} ${s.url.replace(/^.*\/api\/v1/, '')}`);
     const dispatchAt = urls.indexOf(`POST /requests/${REQUEST_ID}/dispatch/${RESOURCE_ID}`);
     expect(dispatchAt).toBeGreaterThan(-1);
@@ -90,7 +92,7 @@ test('a slow first /health shows the waking message, then the queue loads', asyn
 
     await act(async () => answer());
     expect(await screen.findByText('Online')).toBeInTheDocument();
-    expect(await screen.findByText(/Open requests \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1 of 1 requests in this list')).toBeInTheDocument();
     expect(screen.queryByText(/Waking the server/)).not.toBeInTheDocument();
 });
 
@@ -105,7 +107,7 @@ test('failed health checks are retried while the server wakes', async () => {
     renderDashboard();
     expect(await screen.findByText(/Waking the server/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2 * HEALTH_RETRY_DELAY_MS));
-    expect(await screen.findByText(/Open requests \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1 of 1 requests in this list')).toBeInTheDocument();
     expect(sent.filter(isHealth)).toHaveLength(3);
     expect(screen.queryByText('Backend unreachable.')).not.toBeInTheDocument();
 });
@@ -254,7 +256,9 @@ test('"n of m sent" shows only when the requested quantity is known', async () =
               ],
     }));
     renderDashboard();
-    const [known, unknown] = await screen.findAllByRole('article');
+    // In the queue's rows.
+    const list = await screen.findByRole('list', { name: /Open requests/ });
+    const [known, unknown] = within(list).getAllByRole('button');
     expect(within(known).getByText('1 of 4 sent')).toBeInTheDocument();
     expect(within(unknown).queryByText(/sent$/)).not.toBeInTheDocument();
 });
@@ -457,11 +461,17 @@ test('each card says which channel the request came in on', async () => {
                   queueItem({}, { id: 'c', reference_code: 'CCCC-CCCC', channel: 'whatsapp' }),
               ],
     }));
-    renderDashboard();
-    const [telegram, web, whatsapp] = await screen.findAllByRole('article');
-    expect(within(telegram).getByTitle('Reported on Telegram')).toHaveTextContent('Telegram');
-    expect(within(web).getByTitle('Reported on Web')).toHaveTextContent('Web');
-    expect(within(whatsapp).getByTitle('Reported on WhatsApp')).toHaveTextContent('WhatsApp');
+    // The open request's detail says it.
+    for (const [id, label] of [
+        ['a', 'Telegram'],
+        ['b', 'Web'],
+        ['c', 'WhatsApp'],
+    ]) {
+        renderDashboard(`/dashboard?request=${id}`);
+        const card = await screen.findByRole('article');
+        expect(within(card).getByTitle(`Reported on ${label}`)).toHaveTextContent(label);
+        cleanup();
+    }
 });
 
 function renderWithRequestPage() {

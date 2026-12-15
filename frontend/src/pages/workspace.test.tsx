@@ -60,8 +60,10 @@ const pastThrottle = () => act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS
 
 // ----- the rule this phase must not break -----
 
-/** Open the request's matches and dispatch the whole need: the feedback form opens. */
+/** Open the request, then its matches, and dispatch the whole need: the feedback form opens. */
 async function dispatchTheWholeNeed() {
+    const queue = await screen.findByRole('list', { name: /Open requests/ });
+    await userEvent.click(within(queue).getByRole('button', { name: /Medical/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
@@ -171,7 +173,7 @@ const queueList = () => screen.findByRole('list', { name: /Open requests/ });
 const row = async (name: RegExp) =>
     within(await queueList()).findByRole('button', { name, hidden: false });
 
-test.fails('selecting a row puts it in the URL and marks it by more than colour', async () => {
+test('selecting a row puts it in the URL and marks it by more than colour', async () => {
     serve(rows);
     renderWorkspace();
     const water = await row(/Water/);
@@ -181,36 +183,35 @@ test.fails('selecting a row puts it in the URL and marks it by more than colour'
     expect(within(water).getByText('Selected')).toBeInTheDocument();
 });
 
-test.fails(
-    'a refresh keeps the selection, the focus and the URL, and announces new requests once',
-    async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true });
-        let queue = rows();
-        serve(() => queue);
-        const streams = fakeStream();
-        renderWorkspace(`/dashboard?request=${OTHER_ID}`);
-        await waitFor(() => expect(streams).toHaveLength(1));
-        const water = await row(/Water/);
-        water.focus();
+test('a refresh keeps the selection, the focus and the URL, and announces new requests once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let queue = rows();
+    serve(() => queue);
+    const streams = fakeStream();
+    renderWorkspace(`/dashboard?request=${OTHER_ID}`);
+    await waitFor(() => expect(streams).toHaveLength(1));
+    const water = await row(/Water/);
+    water.focus();
 
-        queue = [...arrivals(), ...rows()]; // two new requests, ranked above
-        await pastThrottle();
-        act(() => {
-            for (const id of NEW_IDS) streams[0].send(event('request_created', id));
-        });
-        await screen.findByRole('button', { name: /Shelter.*Dadar 0/ });
-        await pastThrottle();
+    queue = [...arrivals(), ...rows()]; // two new requests, ranked above
+    await pastThrottle();
+    act(() => {
+        for (const id of NEW_IDS) streams[0].send(event('request_created', id));
+    });
+    await screen.findByRole('button', { name: /Shelter.*Dadar 0/ });
+    // The first event loaded both: one announcement for the batch.
+    const announcer = screen.getByTestId('queue-announcer');
+    expect(announcer).toHaveAttribute('role', 'status');
+    expect(announcer).toHaveTextContent(/^2 new requests$/);
+    await pastThrottle(); // the rest of the burst: one more load, nothing new in it
+    expect(announcer).toHaveTextContent(/^$/);
 
-        expect(water).toHaveFocus();
-        expect(water).toHaveAttribute('aria-current', 'true');
-        expect(location()).toBe(`/dashboard?request=${OTHER_ID}`);
-        const announcer = screen.getByTestId('queue-announcer');
-        expect(announcer).toHaveAttribute('role', 'status');
-        expect(announcer).toHaveTextContent(/^2 new requests$/);
-    },
-);
+    expect(water).toHaveFocus();
+    expect(water).toHaveAttribute('aria-current', 'true');
+    expect(location()).toBe(`/dashboard?request=${OTHER_ID}`);
+});
 
-test.fails('arrow keys move between rows; Enter opens one', async () => {
+test('arrow keys move between rows; Enter opens one', async () => {
     serve(rows);
     renderWorkspace();
     const medical = await row(/Medical/);
@@ -223,20 +224,17 @@ test.fails('arrow keys move between rows; Enter opens one', async () => {
     expect(location()).toBe(`/dashboard?request=${REQUEST_ID}`);
 });
 
-test.fails(
-    'filters, view and selection come back from the URL, labelled as over this list',
-    async () => {
-        serve(rows);
-        renderWorkspace(`/dashboard?status=new&urgency=U3&request=${OTHER_ID}`);
-        expect(await screen.findByLabelText('Status, in this list')).toHaveValue('new');
-        expect(screen.getByLabelText('Urgency, in this list')).toHaveValue('U3');
-        expect(await row(/Water/)).toHaveAttribute('aria-current', 'true');
-        expect(within(await queueList()).queryByRole('button', { name: /Medical/ })).toBeNull();
-        expect(screen.getByText('Showing 1 of 2 requests in this list')).toBeInTheDocument();
-    },
-);
+test('filters, view and selection come back from the URL, labelled as over this list', async () => {
+    serve(rows);
+    renderWorkspace(`/dashboard?status=new&urgency=U3&request=${OTHER_ID}`);
+    expect(await screen.findByLabelText('Status, in this list')).toHaveValue('new');
+    expect(screen.getByLabelText('Urgency, in this list')).toHaveValue('U3');
+    expect(await row(/Water/)).toHaveAttribute('aria-current', 'true');
+    expect(within(await queueList()).queryByRole('button', { name: /Medical/ })).toBeNull();
+    expect(screen.getByText('Showing 1 of 2 requests in this list')).toBeInTheDocument();
+});
 
-test.fails('below 768 px a row opens the request page', async () => {
+test('below 768 px a row opens the request page', async () => {
     setWidth(390);
     serve(rows);
     renderWorkspace();
