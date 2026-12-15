@@ -29,7 +29,7 @@ test.each(['/', '/dashboard', '/no-such-page'])('the public-demo notice is shown
     expect(banner).toHaveTextContent(DEMO_NOTICE);
     expect(banner).toHaveTextContent(EMERGENCY_NOTICE);
     expect(DEMO_NOTICE).toBe(
-        "Public demo · data resets every night · please don't enter real personal information",
+        "Public demo · data resets once a day · please don't enter real personal information",
     );
     expect(EMERGENCY_NOTICE).toBe('Not an emergency service. In an emergency, call 112.');
 });

@@ -29,4 +29,4 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 ];
 
 export const SESSION_NOTICE =
-    'Every session ends at the nightly demo reset, which empties the data: sign in again after it.';
+    'Every session ends at the daily demo reset, which empties the data: sign in again after it.';

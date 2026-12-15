@@ -8,8 +8,8 @@ request (need, quantity, place, contact), scores its urgency from U1 (critical) 
 resources that can meet it by distance and stock, and records the dispatch under a database row
 lock.
 
-**Live demo: https://samarthansathi.krishcodes.dev**. The demo data resets every night at
-about 03:00 IST. The free server sleeps after 15 idle minutes, so the first visit waits while it wakes:
+**Live demo: https://samarthansathi.krishcodes.dev**. The demo data resets once a day; GitHub
+sometimes runs the schedule late, so the hour varies. The free server sleeps after 15 idle minutes, so the first visit waits while it wakes:
 about 36 s from opening the dashboard to the queue, measured on 2026-12-11 (the dashboard says so
 while it waits).
 
@@ -23,7 +23,7 @@ flowchart LR
   V -- "HTTPS, JSON" --> R["Render Free, Singapore<br/>api.samarthansathi.krishcodes.dev<br/>FastAPI + spaCy, one Docker container"]
   R -- "asyncpg" --> N[("Neon Free, Singapore<br/>PostgreSQL")]
   R -. "places not in the local table" .-> O["OpenStreetMap Nominatim"]
-  G["GitHub Actions<br/>CI on every PR; nightly reset"] -. "migrate, truncate, reseed" .-> N
+  G["GitHub Actions<br/>CI on every PR; daily reset"] -. "migrate, truncate, reseed" .-> N
 ```
 
 Both addresses are subdomains of one domain, so the login cookie stays first-party
@@ -132,12 +132,12 @@ Docker build with a smoke test, on every pull request.
   measured (2026-12-11).
 - **Demo accounts are public.** Anyone can report a need; the dashboard needs a sign-in, and the
   landing page shows a dispatcher and an admin account to use. The writes are rate-limited, and
-  the nightly reset undoes them and ends every session.
+  the daily reset undoes them and ends every session.
 - **Mumbai only.** The landmark table, the seed resources and the place rules are all Mumbai.
 - **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
   above). An ML or LLM tier is planned, behind a new held-out set.
-- **Demo data resets nightly.** Requests, dispatches and audit events are deleted at about 03:00 IST,
-  and the 33 demo resources and their providers restored.
+- **Demo data resets once a day.** Requests, dispatches and audit events are deleted, and the 33
+  demo resources and their providers restored. GitHub sometimes runs the schedule late, so the hour varies.
 - Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs

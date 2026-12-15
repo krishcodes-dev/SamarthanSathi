@@ -1,7 +1,7 @@
 import { Info } from 'lucide-react';
 
 export const DEMO_NOTICE =
-    "Public demo · data resets every night · please don't enter real personal information";
+    "Public demo · data resets once a day · please don't enter real personal information";
 // A public bot and form could reach someone in real trouble (gameplan, 2026-12-12).
 export const EMERGENCY_NOTICE = 'Not an emergency service. In an emergency, call 112.';
 // The same, where a page says it in a line of its own (the landing hero, the report form and its

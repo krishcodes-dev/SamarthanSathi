@@ -231,7 +231,10 @@ const LIMITS = [
         'People decide.',
         'The reporter confirms each report, and a dispatcher chooses every dispatch.',
     ],
-    ['Reset every night.', 'All reports, dispatches and changes are wiped at about 03:00 IST.'],
+    [
+        'Reset once a day.',
+        'All reports, dispatches and changes are wiped once a day. GitHub sometimes runs the schedule late, so the hour varies.',
+    ],
     [
         'A free server.',
         'It sleeps after 15 idle minutes; waking it took about 36 s when measured on 11 December 2026.',

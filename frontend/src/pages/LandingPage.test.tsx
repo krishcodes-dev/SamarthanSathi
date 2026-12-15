@@ -95,12 +95,7 @@ test('the sample product preview and the pipeline are labelled as sample data', 
 test('Limits says what it is and links to the measured NLP results', () => {
     renderLanding();
     const limits = within(screen.getByRole('heading', { name: 'Limits' }).closest('section')!);
-    for (const lead of [
-        'Mumbai only.',
-        'People decide.',
-        'Reset every night.',
-        'Public passwords.',
-    ])
+    for (const lead of ['Mumbai only.', 'People decide.', 'Reset once a day.', 'Public passwords.'])
         expect(limits.getByText(lead)).toBeInTheDocument();
     expect(limits.getByText(/about 36 s when measured/)).toBeInTheDocument();
     expect(limits.getByRole('link', { name: /NLP results/ })).toHaveAttribute(

@@ -14,7 +14,7 @@ import Logo from './Logo';
 import useSession from '../store/useSession';
 
 export const ADMIN_NOTE =
-    'Changes here are rate-limited and undone by the nightly demo reset, like everything else in this demo.';
+    'Changes here are rate-limited and undone by the daily demo reset, like everything else in this demo.';
 
 /** The open-demo note above the admin controls; nothing for a dispatcher, who has none. */
 export function AdminNote() {
