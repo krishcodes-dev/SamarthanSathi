@@ -108,40 +108,40 @@ export default function AdminAudit() {
             </div>
 
             {error && (
-                <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                <p role="alert" className="notice notice-danger text-danger">
                     Couldn't load the audit log: {error}
                 </p>
             )}
-            {!items && !error && <p className="text-sm text-gray-600">Loading the audit log…</p>}
+            {!items && !error && <p className="text-sm text-muted">Loading the audit log…</p>}
             {items?.length === 0 && (
-                <p className="card p-6 text-center text-sm text-gray-600">Nothing recorded yet.</p>
+                <p className="card p-6 text-center text-sm text-muted">Nothing recorded yet.</p>
             )}
 
             {items && items.length > 0 && (
-                <ol className="card divide-y divide-gray-100" aria-label="Audit events">
+                <ol className="card divide-y divide-line" aria-label="Audit events">
                     {items.map((item, i) => {
                         const entry = described[i];
                         return (
                             <li key={item.id} className="space-y-1 p-3 text-sm sm:p-4">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <span className="min-w-0 break-words">
-                                        <span className="text-gray-600">
+                                        <span className="text-muted">
                                             {KIND[item.entity_type]}:
                                         </span>{' '}
                                         <Link
                                             to={subjectLink(item)}
-                                            className="text-blue-700 underline"
+                                            className="text-link underline"
                                         >
                                             {item.entity_label}
                                         </Link>
                                     </span>
                                     <RelativeTime
                                         iso={item.occurred_at}
-                                        className="text-xs text-gray-600"
+                                        className="text-xs text-muted"
                                     />
                                 </div>
-                                <p className="break-words text-gray-900">{entry.text}</p>
-                                <p className="break-words text-xs text-gray-600">
+                                <p className="break-words text-fg">{entry.text}</p>
+                                <p className="break-words text-xs text-muted">
                                     {entry.actor
                                         ? `by ${entry.actor}`
                                         : isAutomatic(item)

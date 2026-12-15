@@ -172,7 +172,7 @@ export default function ResourceControls({
     };
 
     const error = formError && (
-        <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+        <p role="alert" className="notice notice-danger text-danger">
             {formError}
         </p>
     );
@@ -209,7 +209,7 @@ export default function ResourceControls({
                         Restore
                     </button>
                 ) : (
-                    <button className="btn-ghost text-red-700" onClick={() => open('archive')}>
+                    <button className="btn-ghost text-danger" onClick={() => open('archive')}>
                         Archive
                     </button>
                 )}
@@ -220,7 +220,7 @@ export default function ResourceControls({
                 <form
                     noValidate
                     onSubmit={stock}
-                    className="mt-3 space-y-3 rounded-lg bg-gray-50 p-4"
+                    className="mt-3 space-y-3 rounded-lg bg-elevated p-4"
                 >
                     <fieldset>
                         <legend className="label">Change</legend>
@@ -228,7 +228,7 @@ export default function ResourceControls({
                             {([1, -1] as const).map((d) => (
                                 <label
                                     key={d}
-                                    className={`btn border ${direction === d ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800'} cursor-pointer`}
+                                    className={`btn border ${direction === d ? 'border-brand bg-brand text-canvas' : 'border-control bg-transparent text-fg'} cursor-pointer`}
                                 >
                                     <input
                                         type="radio"
@@ -290,7 +290,7 @@ export default function ResourceControls({
                 <form
                     noValidate
                     onSubmit={edit}
-                    className="mt-3 grid gap-3 rounded-lg bg-gray-50 p-4 sm:grid-cols-2"
+                    className="mt-3 grid gap-3 rounded-lg bg-elevated p-4 sm:grid-cols-2"
                 >
                     <PlaceFields
                         idPrefix={`edit-${r.id}`}
@@ -298,7 +298,7 @@ export default function ResourceControls({
                         onChange={setPlace}
                         providers={providers}
                     />
-                    <p className="text-xs text-gray-600 sm:col-span-2">
+                    <p className="text-xs text-muted sm:col-span-2">
                         The type and the stock aren't edited here: stock moves with Change stock,
                         and a different type is a new resource.
                     </p>
@@ -316,7 +316,7 @@ export default function ResourceControls({
 
             {panel === 'archive' && (
                 <Modal title="Archive this resource?" onClose={() => !busy && setPanel(null)}>
-                    <p className="text-sm text-gray-700">
+                    <p className="text-sm text-muted">
                         {r.provider_name} at {r.location_name} won't be matched or dispatched until
                         it's restored. Its dispatch history stays.
                     </p>
@@ -326,7 +326,7 @@ export default function ResourceControls({
                             Keep it
                         </button>
                         <button
-                            className="btn bg-red-700 text-white hover:bg-red-800"
+                            className="btn-danger"
                             disabled={busy}
                             onClick={() =>
                                 run(

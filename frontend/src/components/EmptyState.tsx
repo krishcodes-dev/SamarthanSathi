@@ -12,9 +12,9 @@ export default function EmptyState({
 }) {
     return (
         <div className="card flex flex-col items-center p-10 text-center">
-            <Inbox size={40} aria-hidden="true" className="mb-3 text-gray-400" />
-            <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-            <p className="mb-6 mt-1 text-sm text-gray-600">{message}</p>
+            <Inbox size={40} aria-hidden="true" className="mb-3 text-muted" />
+            <h2 className="text-lg font-semibold text-fg">{title}</h2>
+            <p className="mb-6 mt-1 text-sm text-muted">{message}</p>
             {action}
         </div>
     );

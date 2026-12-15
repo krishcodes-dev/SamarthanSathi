@@ -14,15 +14,15 @@ export default function RequireAuth({ role, children }: { role?: Role; children:
     if (status === 'restoring' || status === 'waking') {
         return (
             <main className="mx-auto max-w-xl px-4 py-16 text-center" aria-busy="true">
-                <Loader2 className="mx-auto mb-4 animate-spin text-gray-500" aria-hidden="true" />
+                <Loader2 className="mx-auto mb-4 animate-spin text-muted" aria-hidden="true" />
                 {status === 'waking' ? (
-                    <p role="status" className="text-gray-700">
+                    <p role="status" className="text-muted">
                         <strong>Waking the server…</strong> This demo runs on a free server that
                         sleeps when idle and takes about a minute to wake. Your page opens as soon
                         as it answers.
                     </p>
                 ) : (
-                    <p role="status" className="text-gray-600">
+                    <p role="status" className="text-muted">
                         Checking your sign-in…
                     </p>
                 )}
@@ -32,7 +32,7 @@ export default function RequireAuth({ role, children }: { role?: Role; children:
     if (status === 'unreachable') {
         return (
             <main className="mx-auto max-w-xl px-4 py-16">
-                <div role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                <div role="alert" className="notice notice-danger text-danger">
                     <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
                     <span className="flex-1">
                         <strong>Backend unreachable.</strong> The server did not answer. Try again
@@ -54,9 +54,9 @@ function Forbidden({ needs, has }: { needs: Role; has: Role }) {
     usePageTitle('Not allowed');
     return (
         <main className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
-            <ShieldX size={32} aria-hidden="true" className="mb-3 text-gray-500" />
-            <h1 className="mb-2 text-2xl font-semibold text-gray-900">Not allowed</h1>
-            <p className="mb-6 max-w-md text-gray-600">
+            <ShieldX size={32} aria-hidden="true" className="mb-3 text-muted" />
+            <h1 className="mb-2 text-2xl font-semibold text-fg">Not allowed</h1>
+            <p className="mb-6 max-w-md text-muted">
                 This page needs the {needs} role, and you're signed in as {has}. Sign in with the
                 demo {needs} account to see it.
             </p>

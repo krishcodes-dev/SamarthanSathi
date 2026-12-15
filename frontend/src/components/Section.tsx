@@ -5,7 +5,7 @@ export default function Section({ title, children }: { title: string; children: 
     const titleId = useId();
     return (
         <section className="card p-4 sm:p-5" aria-labelledby={titleId}>
-            <h2 id={titleId} className="mb-3 text-base font-semibold text-gray-900">
+            <h2 id={titleId} className="mb-3 text-base font-semibold text-fg">
                 {title}
             </h2>
             {children}

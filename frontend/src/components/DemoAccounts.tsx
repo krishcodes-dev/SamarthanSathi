@@ -13,10 +13,10 @@ export default function DemoAccounts({
         <ul className={`grid gap-3 ${columns === 2 ? 'sm:grid-cols-2' : ''}`}>
             {DEMO_ACCOUNTS.map((a) => (
                 <li key={a.role} className="card p-4 text-left text-sm">
-                    <p className="font-semibold text-gray-900">{a.label}</p>
-                    <p className="mt-1 text-gray-700">{a.can}</p>
-                    <p className="mt-1 break-all text-gray-700">{a.email}</p>
-                    <p className="text-gray-700">
+                    <p className="font-semibold text-fg">{a.label}</p>
+                    <p className="mt-1 text-muted">{a.can}</p>
+                    <p className="mt-1 break-all text-muted">{a.email}</p>
+                    <p className="text-muted">
                         Password: <code>{a.password}</code>
                     </p>
                     <button onClick={() => onPick(a)} className="btn-secondary mt-3 w-full">

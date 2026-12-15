@@ -175,7 +175,7 @@ export default function Resources() {
                                     </option>
                                 ))}
                             </select>
-                            <p className="mt-1 text-xs text-gray-600">
+                            <p className="mt-1 text-xs text-muted">
                                 Fixed once added: for another type, add another resource.
                             </p>
                         </div>
@@ -196,7 +196,7 @@ export default function Resources() {
                         {formError && (
                             <p
                                 role="alert"
-                                className="notice border-red-200 bg-red-50 text-red-700 sm:col-span-2"
+                                className="notice notice-danger text-danger sm:col-span-2"
                             >
                                 {formError}
                             </p>
@@ -218,7 +218,7 @@ export default function Resources() {
             )}
 
             {done && (
-                <p role="status" className="notice border-green-200 bg-green-50 text-green-800">
+                <p role="status" className="notice notice-success text-success">
                     {done}
                 </p>
             )}
@@ -230,7 +230,7 @@ export default function Resources() {
                 {loadError && (
                     <div
                         role="alert"
-                        className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice flex-wrap items-center notice-danger text-danger"
                     >
                         <span className="flex-1">Couldn't load the resources: {loadError}</span>
                         <button onClick={load} className="btn-secondary">
@@ -239,12 +239,12 @@ export default function Resources() {
                     </div>
                 )}
                 {!resources && !loadError && (
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-muted">
                         Loading resources… (a sleeping server takes about a minute to wake)
                     </p>
                 )}
                 {resources?.length === 0 && (
-                    <p className="card p-6 text-center text-sm text-gray-600">
+                    <p className="card p-6 text-center text-sm text-muted">
                         No resources {type ? `of type ${type} ` : ''}
                         {showArchived ? '' : '(archived ones are hidden)'}.
                     </p>
@@ -259,12 +259,12 @@ export default function Resources() {
                                         <h3 className="break-words text-sm font-semibold">
                                             <Link
                                                 to={`/resources/${r.id}`}
-                                                className="text-blue-700 underline"
+                                                className="text-link underline"
                                             >
                                                 {r.provider_name}
                                             </Link>
                                         </h3>
-                                        <p className="break-words text-sm text-gray-700">
+                                        <p className="break-words text-sm text-muted">
                                             {capital(r.resource_type)} · {r.location_name}
                                         </p>
                                     </div>

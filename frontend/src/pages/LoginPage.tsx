@@ -55,8 +55,8 @@ export default function LoginPage() {
             <Link to="/" className="btn-ghost -ml-3 px-3">
                 <ArrowLeft size={18} aria-hidden="true" /> Home
             </Link>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-900">Sign in</h1>
-            <p className="mb-6 mt-1 text-sm text-gray-600">
+            <h1 className="mt-2 text-2xl font-semibold text-fg">Sign in</h1>
+            <p className="mb-6 mt-1 text-sm text-muted">
                 The dispatcher dashboard needs an account. Use one of the demo accounts below.
             </p>
 
@@ -90,12 +90,12 @@ export default function LoginPage() {
                     />
                 </div>
                 {error && (
-                    <p role="alert" className="text-sm text-red-700">
+                    <p role="alert" className="text-sm text-danger">
                         {error}
                     </p>
                 )}
                 {slow && (
-                    <p role="status" className="text-sm text-gray-700">
+                    <p role="status" className="text-sm text-muted">
                         <strong>Waking the server…</strong> It sleeps when idle and takes about a
                         minute to wake.
                     </p>
@@ -111,11 +111,11 @@ export default function LoginPage() {
             </form>
 
             <section aria-labelledby="demo-title" className="mt-6">
-                <h2 id="demo-title" className="mb-2 text-sm font-semibold text-gray-900">
+                <h2 id="demo-title" className="mb-2 text-sm font-semibold text-fg">
                     Demo accounts
                 </h2>
                 <DemoAccounts onPick={fill} columns={1} />
-                <p className="notice mt-4 border-amber-200 bg-amber-50 text-amber-900">
+                <p className="notice mt-4 notice-warning text-fg">
                     <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                     {SESSION_NOTICE}
                 </p>

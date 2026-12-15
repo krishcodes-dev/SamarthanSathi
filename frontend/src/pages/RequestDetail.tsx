@@ -94,7 +94,7 @@ export default function RequestDetail() {
                     {error ? (
                         <div
                             role="alert"
-                            className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                            className="notice flex-wrap items-center notice-danger text-danger"
                         >
                             <span className="flex-1">
                                 <strong>Couldn't load this request.</strong> {error}
@@ -133,7 +133,7 @@ export default function RequestDetail() {
             />
             <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
                 {error && (
-                    <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                    <p role="alert" className="notice notice-danger text-danger">
                         Couldn't refresh: {error}
                     </p>
                 )}
@@ -144,44 +144,41 @@ export default function RequestDetail() {
                         <span className={`chip ${status.chip}`}>{status.label}</span>
                         <ChannelBadge channel={r.channel} />
                         {r.requested_quantity != null && (
-                            <span className="chip bg-gray-100 text-gray-700">
+                            <span className="chip bg-elevated text-muted">
                                 {r.fulfilled_quantity} of {r.requested_quantity} sent
                             </span>
                         )}
                         {r.requested_quantity == null && (
-                            <span className="chip bg-gray-100 text-gray-700">
+                            <span className="chip bg-elevated text-muted">
                                 {r.fulfilled_quantity} sent · quantity unknown
                             </span>
                         )}
-                        <RelativeTime
-                            iso={r.created_at}
-                            className="ml-auto text-xs text-gray-600"
-                        />
+                        <RelativeTime iso={r.created_at} className="ml-auto text-xs text-muted" />
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
                         <span className="flex items-center gap-1">
-                            <MapPin size={14} aria-hidden="true" className="text-gray-500" />
+                            <MapPin size={14} aria-hidden="true" className="text-muted" />
                             {extraction?.location || 'Location not identified'}
                         </span>
                         {extraction?.contact && (
                             <span className="flex items-center gap-1">
-                                <Phone size={14} aria-hidden="true" className="text-gray-500" />
+                                <Phone size={14} aria-hidden="true" className="text-muted" />
                                 {extraction.contact}
                             </span>
                         )}
                     </div>
-                    <p className="mt-3 text-sm text-gray-600 break-words">“{r.raw_text}”</p>
+                    <p className="mt-3 text-sm text-muted break-words">“{r.raw_text}”</p>
                     {r.status_reason && (
-                        <p className="mt-3 text-sm text-gray-800">
+                        <p className="mt-3 text-sm text-fg">
                             <strong>{status.label}:</strong> {r.status_reason}
                         </p>
                     )}
                     {r.duplicate_of && (
-                        <p className="mt-3 text-sm text-gray-800">
+                        <p className="mt-3 text-sm text-fg">
                             Duplicate of{' '}
                             <Link
                                 to={`/requests/${r.duplicate_of}`}
-                                className="text-blue-700 underline"
+                                className="text-link underline"
                             >
                                 request #{shortId(r.duplicate_of)}
                             </Link>
@@ -199,9 +196,9 @@ export default function RequestDetail() {
 
                 <Section title="Dispatches">
                     {dispatches.length === 0 ? (
-                        <p className="text-sm text-gray-600">Nothing sent yet.</p>
+                        <p className="text-sm text-muted">Nothing sent yet.</p>
                     ) : (
-                        <ul className="divide-y divide-gray-100">
+                        <ul className="divide-y divide-line">
                             {dispatches.map((d) => (
                                 <li
                                     key={d.dispatch_id}
@@ -215,14 +212,14 @@ export default function RequestDetail() {
                                         from{' '}
                                         <Link
                                             to={`/resources/${d.resource_id}`}
-                                            className="text-blue-700 underline"
+                                            className="text-link underline"
                                         >
                                             {d.resource_provider}
                                         </Link>
                                     </span>
                                     <RelativeTime
                                         iso={d.dispatched_at}
-                                        className="text-xs text-gray-600"
+                                        className="text-xs text-muted"
                                     />
                                 </li>
                             ))}

@@ -31,14 +31,11 @@ export default function PipelineVisualizer() {
             color: 'blue',
             visual: (isActive: boolean) => (
                 <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-blue-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
+                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-surface border-2 transition-all duration-500 ${isActive ? 'border-brand shadow-xl scale-110' : 'border-line grayscale opacity-50'}`}
                 >
-                    <MessageSquare
-                        size={32}
-                        className={isActive ? 'text-blue-600' : 'text-gray-400'}
-                    />
+                    <MessageSquare size={32} className={isActive ? 'text-brand' : 'text-muted'} />
                     {isActive && (
-                        <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full animate-bounce">
+                        <div className="absolute -top-2 -right-2 bg-danger text-canvas text-[10px] font-bold px-1.5 py-0.5 rounded-full animate-bounce">
                             SOS
                         </div>
                     )}
@@ -53,19 +50,16 @@ export default function PipelineVisualizer() {
             color: 'purple',
             visual: (isActive: boolean) => (
                 <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-purple-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
+                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-surface border-2 transition-all duration-500 ${isActive ? 'border-brand shadow-xl scale-110' : 'border-line grayscale opacity-50'}`}
                 >
-                    <BrainCircuit
-                        size={32}
-                        className={isActive ? 'text-purple-600' : 'text-gray-400'}
-                    />
+                    <BrainCircuit size={32} className={isActive ? 'text-brand' : 'text-muted'} />
                     {isActive && (
                         <>
                             <ScanLine
                                 size={48}
-                                className="absolute text-purple-400 animate-ping opacity-20"
+                                className="absolute text-brand animate-ping opacity-20"
                             />
-                            <div className="absolute top-0 w-full h-1 bg-purple-500/20 animate-scan"></div>
+                            <div className="absolute top-0 w-full h-1 bg-brand/10 animate-scan"></div>
                         </>
                     )}
                 </div>
@@ -79,14 +73,11 @@ export default function PipelineVisualizer() {
             color: 'orange',
             visual: (isActive: boolean) => (
                 <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-orange-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
+                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-surface border-2 transition-all duration-500 ${isActive ? 'border-brand shadow-xl scale-110' : 'border-line grayscale opacity-50'}`}
                 >
-                    <Database
-                        size={32}
-                        className={isActive ? 'text-orange-600' : 'text-gray-400'}
-                    />
+                    <Database size={32} className={isActive ? 'text-brand' : 'text-muted'} />
                     {isActive && (
-                        <div className="absolute inset-0 border-2 border-orange-400 rounded-full animate-[ping_1.5s_ease-in-out_infinite]"></div>
+                        <div className="absolute inset-0 border-2 border-brand rounded-full animate-[ping_1.5s_ease-in-out_infinite]"></div>
                     )}
                 </div>
             ),
@@ -99,14 +90,11 @@ export default function PipelineVisualizer() {
             color: 'green',
             visual: (isActive: boolean) => (
                 <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-green-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
+                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-surface border-2 transition-all duration-500 ${isActive ? 'border-brand shadow-xl scale-110' : 'border-line grayscale opacity-50'}`}
                 >
-                    <CheckCircle
-                        size={32}
-                        className={isActive ? 'text-green-600' : 'text-gray-400'}
-                    />
+                    <CheckCircle size={32} className={isActive ? 'text-brand' : 'text-muted'} />
                     {isActive && (
-                        <div className="absolute -bottom-2 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
+                        <div className="absolute -bottom-2 px-2 py-0.5 bg-success/15 text-success text-[10px] font-bold rounded-full">
                             SENT
                         </div>
                     )}
@@ -116,11 +104,11 @@ export default function PipelineVisualizer() {
     ];
 
     return (
-        <div className="py-12 bg-gray-50/50 rounded-3xl border border-gray-100 overflow-hidden relative">
+        <div className="py-12 bg-surface rounded-3xl border border-line overflow-hidden relative">
             {/* Background Grid Accent */}
             <div className="absolute inset-0 grid grid-cols-[repeat(20,minmax(0,1fr))] opacity-[0.02] pointer-events-none">
                 {[...Array(400)].map((_, i) => (
-                    <div key={i} className="border border-gray-900/10"></div>
+                    <div key={i} className="border border-fg/10"></div>
                 ))}
             </div>
 
@@ -128,9 +116,9 @@ export default function PipelineVisualizer() {
                 {/* Desktop Horizontal Layout */}
                 <div className="hidden md:flex items-center justify-between relative">
                     {/* Connecting Line */}
-                    <div className="absolute top-8 left-0 w-full h-1 bg-gray-200 -z-10 rounded-full overflow-hidden">
+                    <div className="absolute top-8 left-0 w-full h-1 bg-line -z-10 rounded-full overflow-hidden">
                         <div
-                            className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-green-500 transition-all duration-500 ease-linear"
+                            className="h-full bg-gradient-to-r from-ring to-brand transition-all duration-500 ease-linear"
                             style={{
                                 width: `${Math.min((activeStep / 3) * 100, 100)}%`,
                                 opacity: activeStep === 4 ? 0 : 1,
@@ -151,11 +139,11 @@ export default function PipelineVisualizer() {
 
                                 <div className="mt-6">
                                     <h4
-                                        className={`text-lg font-semibold ${isActive ? 'text-gray-900' : 'text-gray-700'}`}
+                                        className={`text-lg font-semibold ${isActive ? 'text-fg' : 'text-fg'}`}
                                     >
                                         {step.title}
                                     </h4>
-                                    <p className="text-sm text-gray-600 mt-1 max-w-[180px]">
+                                    <p className="text-sm text-muted mt-1 max-w-[180px]">
                                         {step.description}
                                     </p>
                                 </div>
@@ -166,9 +154,9 @@ export default function PipelineVisualizer() {
 
                 {/* Mobile Vertical Layout */}
                 <div className="md:hidden space-y-8 relative">
-                    <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-200 -z-10">
+                    <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-line -z-10">
                         <div
-                            className="w-full bg-gradient-to-b from-blue-500 to-green-500 transition-all duration-500"
+                            className="w-full bg-gradient-to-b from-ring to-brand transition-all duration-500"
                             style={{
                                 height: `${Math.min((activeStep / 3) * 100, 100)}%`,
                                 opacity: activeStep === 4 ? 0 : 1,
@@ -180,10 +168,8 @@ export default function PipelineVisualizer() {
                         <div key={step.id} className="flex items-center gap-6">
                             {step.visual(idx <= activeStep && activeStep !== 4)}
                             <div className="">
-                                <h4 className="text-lg font-semibold text-gray-900">
-                                    {step.title}
-                                </h4>
-                                <p className="text-sm text-gray-600">{step.description}</p>
+                                <h4 className="text-lg font-semibold text-fg">{step.title}</h4>
+                                <p className="text-sm text-muted">{step.description}</p>
                             </div>
                         </div>
                     ))}

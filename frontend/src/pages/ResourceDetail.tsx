@@ -87,7 +87,7 @@ export default function ResourceDetail() {
                     {error ? (
                         <div
                             role="alert"
-                            className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                            className="notice flex-wrap items-center notice-danger text-danger"
                         >
                             <span className="flex-1">
                                 <strong>Couldn't load this resource.</strong> {error}
@@ -111,12 +111,12 @@ export default function ResourceDetail() {
             <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
                 <AdminNote />
                 {error && (
-                    <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                    <p role="alert" className="notice notice-danger text-danger">
                         Couldn't refresh: {error}
                     </p>
                 )}
                 {done && (
-                    <p role="status" className="notice border-green-200 bg-green-50 text-green-800">
+                    <p role="status" className="notice notice-success text-success">
                         {done}
                     </p>
                 )}
@@ -124,21 +124,21 @@ export default function ResourceDetail() {
                 <section className="card p-4 sm:p-5" aria-label="Summary">
                     <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
                         <div>
-                            <dt className="text-xs text-gray-600">Type</dt>
+                            <dt className="text-xs text-muted">Type</dt>
                             <dd>{capital(r.resource_type)}</dd>
                         </div>
                         <div>
-                            <dt className="text-xs text-gray-600">Provider</dt>
+                            <dt className="text-xs text-muted">Provider</dt>
                             <dd className="break-words">{r.provider_name}</dd>
                         </div>
                         <div>
-                            <dt className="text-xs text-gray-600">Place</dt>
+                            <dt className="text-xs text-muted">Place</dt>
                             <dd className="break-words">
                                 {r.location_name} ({r.latitude}, {r.longitude})
                             </dd>
                         </div>
                         <div>
-                            <dt className="text-xs text-gray-600">Stock</dt>
+                            <dt className="text-xs text-muted">Stock</dt>
                             <dd className="flex items-center gap-2">
                                 <span className="font-medium">{r.quantity_available} units</span>
                                 <span className={`chip ${availability.chip}`}>
@@ -161,9 +161,9 @@ export default function ResourceDetail() {
 
                 <Section title="Dispatches">
                     {current.dispatches.length === 0 ? (
-                        <p className="text-sm text-gray-600">Nothing sent from here yet.</p>
+                        <p className="text-sm text-muted">Nothing sent from here yet.</p>
                     ) : (
-                        <ul className="divide-y divide-gray-100">
+                        <ul className="divide-y divide-line">
                             {current.dispatches.map((d) => (
                                 <li key={d.dispatch_id} className="py-2 text-sm">
                                     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -175,20 +175,18 @@ export default function ResourceDetail() {
                                             to{' '}
                                             <Link
                                                 to={`/requests/${d.request_id}`}
-                                                className="text-blue-700 underline"
+                                                className="text-link underline"
                                             >
                                                 {d.request_label}
                                             </Link>
                                         </span>
                                         <RelativeTime
                                             iso={d.dispatched_at}
-                                            className="text-xs text-gray-600"
+                                            className="text-xs text-muted"
                                         />
                                     </div>
                                     {d.notes && (
-                                        <p className="break-words text-xs text-gray-600">
-                                            {d.notes}
-                                        </p>
+                                        <p className="break-words text-xs text-muted">{d.notes}</p>
                                     )}
                                 </li>
                             ))}

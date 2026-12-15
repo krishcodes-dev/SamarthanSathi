@@ -72,27 +72,25 @@ export default function Dashboard() {
     }, [showDemoForm]);
 
     const status = {
-        checking: ['bg-amber-400', 'Connecting'],
-        waking: ['bg-amber-400', 'Connecting'],
-        online: ['bg-green-600', 'Online'],
-        offline: ['bg-red-600', 'Offline'],
+        checking: ['bg-warning', 'Connecting'],
+        waking: ['bg-warning', 'Connecting'],
+        online: ['bg-success', 'Online'],
+        offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
     return (
         <ErrorBoundary>
             <NotificationToast />
 
-            <header className="border-b border-gray-200 bg-white">
+            <header className="border-b border-line bg-surface">
                 <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <div className="flex items-center gap-2">
                         <Link to="/" className="btn-ghost -ml-3 px-3" aria-label="Home">
                             <ArrowLeft size={20} aria-hidden="true" />
                         </Link>
                         <div>
-                            <h1 className="text-lg font-semibold text-gray-900">
-                                Dispatcher dashboard
-                            </h1>
-                            <p className="flex items-center gap-1.5 text-xs text-gray-600">
+                            <h1 className="text-lg font-semibold text-fg">Dispatcher dashboard</h1>
+                            <p className="flex items-center gap-1.5 text-xs text-muted">
                                 <span
                                     className={`h-2 w-2 rounded-full ${status[0]}`}
                                     aria-hidden="true"
@@ -129,7 +127,7 @@ export default function Dashboard() {
                 </div>
 
                 {showDemoForm && (
-                    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
+                    <div className="fixed inset-0 z-40 flex items-center justify-center bg-canvas/80 p-4">
                         <div
                             role="dialog"
                             aria-modal="true"
@@ -148,7 +146,7 @@ export default function Dashboard() {
                                     <X size={20} aria-hidden="true" />
                                 </button>
                             </div>
-                            <p className="notice mb-4 border-blue-100 bg-blue-50 text-blue-900">
+                            <p className="notice mb-4 notice-info text-fg">
                                 <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                                 Stands in for a citizen's SOS message: the text goes through the
                                 same pipeline.
@@ -161,10 +159,7 @@ export default function Dashboard() {
 
                 {/* The free server is asleep: say so calmly while it wakes */}
                 {backendStatus === 'waking' && (
-                    <div
-                        role="status"
-                        className="notice mb-6 border-blue-100 bg-blue-50 text-blue-900"
-                    >
+                    <div role="status" className="notice mb-6 notice-info text-fg">
                         <Loader2
                             size={18}
                             className="mt-0.5 shrink-0 animate-spin"
@@ -182,7 +177,7 @@ export default function Dashboard() {
                 {backendStatus === 'offline' && (
                     <div
                         role="alert"
-                        className="notice mb-6 flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
                     >
                         <AlertTriangle size={18} aria-hidden="true" />
                         <span className="flex-1">
@@ -198,7 +193,7 @@ export default function Dashboard() {
                 {error.queue && (
                     <div
                         role="alert"
-                        className="notice mb-6 flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
                     >
                         <span className="flex-1">
                             <strong>Couldn't load the queue.</strong> {error.queue}
@@ -233,10 +228,10 @@ export default function Dashboard() {
                 {requests.length > 0 && (
                     <section aria-labelledby="queue-title">
                         <div className="mb-3 flex items-baseline justify-between">
-                            <h2 id="queue-title" className="text-lg font-semibold text-gray-900">
+                            <h2 id="queue-title" className="text-lg font-semibold text-fg">
                                 Open requests ({requests.length})
                             </h2>
-                            <span className="text-xs text-gray-600">Most urgent first</span>
+                            <span className="text-xs text-muted">Most urgent first</span>
                         </div>
                         <div className="space-y-4">
                             {requests.map((request) => (

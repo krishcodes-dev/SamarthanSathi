@@ -88,7 +88,7 @@ export default function DispatchButton({
                     </button>
                 </div>
                 {dispatchError && (
-                    <p role="alert" className="mt-2 text-sm text-red-700">
+                    <p role="alert" className="mt-2 text-sm text-danger">
                         {dispatchError}
                     </p>
                 )}
@@ -103,7 +103,7 @@ export default function DispatchButton({
                 Dispatch Resource
             </button>
             {dispatchError && (
-                <p role="alert" className="mt-2 text-sm text-red-700">
+                <p role="alert" className="mt-2 text-sm text-danger">
                     {dispatchError}
                 </p>
             )}

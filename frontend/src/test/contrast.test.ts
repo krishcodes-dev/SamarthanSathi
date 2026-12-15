@@ -51,14 +51,25 @@ const used = (re: RegExp) => [...new Set([...code.matchAll(re)].map((m) => m.sli
 // Text on a surface or a tint. text-canvas is navy on a solid fill (the primary button), below.
 const TEXT = used(new RegExp(`\\btext-(${names})\\b(?!/)`, 'g')).filter((t) => t !== 'canvas');
 const ALL_TINTS = used(new RegExp(`\\bbg-(${names})/(\\d+)\\b`, 'g'));
-const TINTS = ALL_TINTS.filter((t) => Number(t.split('/')[1]) < FILL_ALPHA);
-const FILL_TINTS = ALL_TINTS.filter((t) => Number(t.split('/')[1]) >= FILL_ALPHA);
-// Links in a tinted notice take the notice's text colour (index.css, .notice .link): #6E9BFF
-// falls just under 4.5:1 on a tint over elevated.
-const TINT_TEXT = TEXT.filter((t) => t !== 'link');
-const FILLS = used(new RegExp(`\\bbg-(${names})\\b(?!/)`, 'g')).filter(
-    (t) => !SURFACES.includes(t),
+// Neutral tints (a backdrop, a hover wash) carry the ordinary text, fg and muted. Decorative
+// tokens (dividers, the ring) never sit behind text.
+const NEUTRAL = [...SURFACES, 'fg'];
+const DECORATIVE = ['line', 'control', 'ring'];
+const hueOf = (tint: string) => tint.split('/')[0];
+const alphaOf = (tint: string) => Number(tint.split('/')[1]) / 100;
+const HUE_TINTS = ALL_TINTS.filter(
+    (t) => !NEUTRAL.includes(hueOf(t)) && !DECORATIVE.includes(hueOf(t)),
 );
+const NEUTRAL_TINTS = ALL_TINTS.filter((t) => NEUTRAL.includes(hueOf(t)));
+// A hue tint below this alpha is a wash behind text of its own hue or fg (a chip, a notice); at
+// it or above, a fill (a button's hover) with navy text.
+const WASHES = HUE_TINTS.filter((t) => alphaOf(t) * 100 < FILL_ALPHA);
+const FILL_TINTS = HUE_TINTS.filter((t) => alphaOf(t) * 100 >= FILL_ALPHA);
+const FILLS = used(new RegExp(`\\bbg-(${names})\\b(?!/)`, 'g')).filter(
+    (t) => !SURFACES.includes(t) && !DECORATIVE.includes(t),
+);
+const onTint = (text: string, tint: string, surface: string) =>
+    ratio(T[text], over(T[hueOf(tint)], alphaOf(tint), T[surface]));
 
 describe('the token values', () => {
     test('index.css defines every token', () => {
@@ -80,13 +91,21 @@ describe('text on the three surfaces', () => {
 });
 
 describe('text on every tint the code uses, composited over each surface', () => {
-    const cases = TINTS.flatMap((tint) =>
-        TINT_TEXT.flatMap((t) => SURFACES.map((s) => [t, tint, s] as const)),
+    // A wash carries its own hue as text (a chip), and fg and muted (a notice). Link blue is fg in a
+    // notice (index.css, .notice .link): #6E9BFF falls just under 4.5:1 on a tint over elevated.
+    const washes = WASHES.flatMap((tint) =>
+        [hueOf(tint), 'fg', 'muted']
+            .filter((t) => TEXT.includes(t))
+            .flatMap((t) => SURFACES.map((s) => [t, tint, s] as const)),
     );
-    test.each(cases)('text-%s on bg-%s over %s', (t, tint, s) => {
-        const [hue, alpha] = tint.split('/');
-        const bg = over(T[hue], Number(alpha) / 100, T[s]);
-        expect(ratio(T[t], bg)).toBeGreaterThanOrEqual(TEXT_MIN);
+    test.each(washes)('text-%s on bg-%s over %s', (t, tint, s) => {
+        expect(onTint(t, tint, s)).toBeGreaterThanOrEqual(TEXT_MIN);
+    });
+    const neutral = NEUTRAL_TINTS.flatMap((tint) =>
+        ['fg', 'muted'].flatMap((t) => SURFACES.map((s) => [t, tint, s] as const)),
+    );
+    test.each(neutral)('text-%s on bg-%s over %s', (t, tint, s) => {
+        expect(onTint(t, tint, s)).toBeGreaterThanOrEqual(TEXT_MIN);
     });
 });
 
@@ -100,9 +119,7 @@ describe('navy text on a fill at hover strength, composited over each surface', 
     test.each(FILL_TINTS.flatMap((tint) => SURFACES.map((s) => [tint, s])))(
         'text-canvas on bg-%s over %s',
         (tint, s) => {
-            const [hue, alpha] = tint.split('/');
-            const bg = over(T[hue], Number(alpha) / 100, T[s]);
-            expect(ratio(T.canvas, bg)).toBeGreaterThanOrEqual(TEXT_MIN);
+            expect(onTint('canvas', tint, s)).toBeGreaterThanOrEqual(TEXT_MIN);
         },
     );
 });

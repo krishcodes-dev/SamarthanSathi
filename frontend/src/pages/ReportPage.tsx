@@ -14,23 +14,23 @@ export default function ReportPage() {
             <Link to="/" className="btn-ghost -ml-3 px-3">
                 <ArrowLeft size={18} aria-hidden="true" /> Home
             </Link>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-900">Report a need</h1>
-            <p className="mt-1 text-sm text-gray-600">
+            <h1 className="mt-2 text-2xl font-semibold text-fg">Report a need</h1>
+            <p className="mt-1 text-sm text-muted">
                 Describe what is needed and where, in your own words. You'll see what was understood
                 before anything is sent. This is a demo: please use made-up details.
             </p>
             <p
                 role="note"
-                className="notice mb-6 mt-3 border-red-200 bg-red-50 text-sm font-medium text-red-800"
+                className="notice mb-6 mt-3 notice-danger text-sm font-medium text-danger"
             >
                 {EMERGENCY_NOTICE}
             </p>
             <div className="card p-4 sm:p-6">
                 <CreateRequestForm />
             </div>
-            <p className="mt-4 text-sm text-gray-700">
+            <p className="mt-4 text-sm text-muted">
                 Already sent one?{' '}
-                <Link to="/status" className="font-medium text-blue-700 underline">
+                <Link to="/status" className="font-medium text-link underline">
                     Check a report
                 </Link>
             </p>

@@ -14,13 +14,13 @@ const KIND: Record<MessageKind, string> = {
 
 function state(m: OutboundMessage) {
     if (m.state === 'sent') {
-        return <span className="text-green-700">Sent</span>;
+        return <span className="text-success">Sent</span>;
     }
     if (m.state === 'failed') {
-        return <span className="text-red-700">Not sent: {m.last_error ?? 'unknown reason'}</span>;
+        return <span className="text-danger">Not sent: {m.last_error ?? 'unknown reason'}</span>;
     }
     return (
-        <span className="text-amber-800">
+        <span className="text-warning">
             {m.attempts > 0 && m.last_error
                 ? `Waiting to retry: ${m.last_error}`
                 : 'Waiting to send'}
@@ -32,13 +32,13 @@ function state(m: OutboundMessage) {
 export default function ReporterMessages({ messages }: { messages: OutboundMessage[] }) {
     if (messages.length === 0) {
         return (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted">
                 None: this reporter used the web form, or nothing has been sent yet.
             </p>
         );
     }
     return (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-line">
             {messages.map((m) => (
                 <li
                     key={m.id}
@@ -47,10 +47,7 @@ export default function ReporterMessages({ messages }: { messages: OutboundMessa
                     <span>
                         <strong>{KIND[m.kind]}</strong> · {state(m)}
                     </span>
-                    <RelativeTime
-                        iso={m.sent_at ?? m.created_at}
-                        className="text-xs text-gray-600"
-                    />
+                    <RelativeTime iso={m.sent_at ?? m.created_at} className="text-xs text-muted" />
                 </li>
             ))}
         </ul>

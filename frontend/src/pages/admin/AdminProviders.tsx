@@ -91,14 +91,14 @@ export default function AdminProviders() {
                     </button>
                 </form>
                 {createError && (
-                    <p role="alert" className="mt-2 text-sm text-red-700">
+                    <p role="alert" className="mt-2 text-sm text-danger">
                         {createError}
                     </p>
                 )}
             </section>
 
             {done && (
-                <p role="status" className="notice border-green-200 bg-green-50 text-green-800">
+                <p role="status" className="notice notice-success text-success">
                     {done}
                 </p>
             )}
@@ -110,7 +110,7 @@ export default function AdminProviders() {
                 {loadError && (
                     <div
                         role="alert"
-                        className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice flex-wrap items-center notice-danger text-danger"
                     >
                         <span className="flex-1">Couldn't load the providers: {loadError}</span>
                         <button onClick={load} className="btn-secondary">
@@ -119,12 +119,12 @@ export default function AdminProviders() {
                     </div>
                 )}
                 {!providers && !loadError && (
-                    <p className="text-sm text-gray-600">Loading providers…</p>
+                    <p className="text-sm text-muted">Loading providers…</p>
                 )}
                 {providers?.length === 0 && (
-                    <p className="text-sm text-gray-600">No providers yet. Add the first above.</p>
+                    <p className="text-sm text-muted">No providers yet. Add the first above.</p>
                 )}
-                <ul className="divide-y divide-gray-100">
+                <ul className="divide-y divide-line">
                     {providers?.map((p) => (
                         <li key={p.id} className="py-2">
                             {renaming === p.id ? (
@@ -156,7 +156,7 @@ export default function AdminProviders() {
                                         Cancel
                                     </button>
                                     {renameError && (
-                                        <p role="alert" className="w-full text-sm text-red-700">
+                                        <p role="alert" className="w-full text-sm text-danger">
                                             {renameError}
                                         </p>
                                     )}

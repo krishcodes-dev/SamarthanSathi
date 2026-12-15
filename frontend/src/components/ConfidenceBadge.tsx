@@ -2,7 +2,7 @@
 // urgency label.
 export default function ConfidenceBadge({ confidence }: { confidence: number }) {
     return (
-        <span className="chip bg-gray-100 text-gray-700">
+        <span className="chip bg-elevated text-muted">
             {(confidence * 100).toFixed(0)}% confident
         </span>
     );

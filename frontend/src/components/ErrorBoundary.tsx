@@ -21,10 +21,8 @@ class ErrorBoundary extends React.Component<Props, State> {
         if (this.state.hasError) {
             return (
                 <div role="alert" className="mx-auto max-w-lg p-6">
-                    <h1 className="mb-2 text-lg font-semibold text-gray-900">
-                        Something went wrong
-                    </h1>
-                    <p className="mb-4 text-sm text-gray-600">
+                    <h1 className="mb-2 text-lg font-semibold text-fg">Something went wrong</h1>
+                    <p className="mb-4 text-sm text-muted">
                         {this.state.error?.message || 'Unknown error occurred'}
                     </p>
                     <button onClick={() => window.location.reload()} className="btn-primary">

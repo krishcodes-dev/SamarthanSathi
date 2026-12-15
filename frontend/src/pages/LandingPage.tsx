@@ -27,11 +27,11 @@ export default function LandingPage() {
     const navigate = useNavigate();
     const signedIn = useSession((s) => s.user !== null);
     return (
-        <div className="bg-white">
-            <header className="border-b border-gray-100">
+        <div className="bg-surface">
+            <header className="border-b border-line">
                 <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
                     <span className="flex items-center gap-2 text-lg font-semibold">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-900 text-white">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-canvas">
                             <Zap size={18} aria-hidden="true" />
                         </span>
                         SamarthanSathi
@@ -44,13 +44,11 @@ export default function LandingPage() {
 
             <main>
                 <section className="mx-auto max-w-3xl px-4 py-16 text-center sm:py-24">
-                    <p className="chip mb-6 bg-blue-50 text-blue-800">
-                        Crisis request triage for Mumbai
-                    </p>
-                    <h1 className="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl">
+                    <p className="chip mb-6 bg-info/10 text-fg">Crisis request triage for Mumbai</p>
+                    <h1 className="text-3xl font-bold tracking-tight text-fg sm:text-5xl">
                         From an SOS message to help on its way
                     </h1>
-                    <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
+                    <p className="mx-auto mt-6 max-w-2xl text-lg text-muted">
                         SamarthanSathi reads free-text crisis messages, scores how urgent each one
                         is, and ranks the nearest supplies so a dispatcher can send them.
                     </p>
@@ -62,9 +60,9 @@ export default function LandingPage() {
                             Open the dispatcher dashboard
                         </Link>
                     </div>
-                    <p className="mt-4 text-sm text-gray-600">
+                    <p className="mt-4 text-sm text-muted">
                         Sent a report already?{' '}
-                        <Link to="/status" className="font-medium text-blue-700 underline">
+                        <Link to="/status" className="font-medium text-link underline">
                             Check a report
                         </Link>
                     </p>
@@ -76,26 +74,26 @@ export default function LandingPage() {
                         <h2 id="demo-title" className="mb-2 text-2xl font-semibold">
                             Try it with a demo account
                         </h2>
-                        <p className="mb-6 text-gray-600">
+                        <p className="mb-6 text-muted">
                             A dispatcher works the queue; an admin also manages providers and
                             resources. Pick one to fill in the sign-in form.
                         </p>
                         <DemoAccounts
                             onPick={(account) => navigate('/login', { state: { demo: account } })}
                         />
-                        <p className="mt-4 flex items-start justify-center gap-2 text-sm text-gray-600">
+                        <p className="mt-4 flex items-start justify-center gap-2 text-sm text-muted">
                             <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                             {SESSION_NOTICE}
                         </p>
                     </div>
                 </section>
 
-                <section aria-labelledby="how-title" className="bg-gray-50 py-16">
+                <section aria-labelledby="how-title" className="bg-elevated py-16">
                     <div className="mx-auto max-w-5xl px-4">
                         <h2 id="how-title" className="mb-2 text-center text-2xl font-semibold">
                             How it works
                         </h2>
-                        <p className="mx-auto mb-12 max-w-xl text-center text-gray-600">
+                        <p className="mx-auto mb-12 max-w-xl text-center text-muted">
                             From a free-text message to a ranked list of nearby resources and a
                             dispatch.
                         </p>
@@ -105,8 +103,8 @@ export default function LandingPage() {
                         <div className="grid gap-4 md:grid-cols-3">
                             {FEATURES.map((f) => (
                                 <div key={f.title} className="card p-5">
-                                    <h3 className="mb-2 font-semibold text-gray-900">{f.title}</h3>
-                                    <p className="text-sm text-gray-600">{f.text}</p>
+                                    <h3 className="mb-2 font-semibold text-fg">{f.title}</h3>
+                                    <p className="text-sm text-muted">{f.text}</p>
                                 </div>
                             ))}
                         </div>
@@ -118,7 +116,7 @@ export default function LandingPage() {
                         <h2 id="today-title" className="mb-6 text-2xl font-semibold">
                             What it is today
                         </h2>
-                        <ul className="flex flex-col items-center justify-center gap-4 text-gray-700 sm:flex-row sm:gap-10">
+                        <ul className="flex flex-col items-center justify-center gap-4 text-muted sm:flex-row sm:gap-10">
                             <li className="flex items-center gap-2">
                                 <ShieldCheck size={18} aria-hidden="true" /> Rule-based, explainable
                                 scores

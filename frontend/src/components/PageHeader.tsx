@@ -17,7 +17,7 @@ export default function PageHeader({
     subtitle?: ReactNode;
 }) {
     return (
-        <header className="border-b border-gray-200 bg-white">
+        <header className="border-b border-line bg-surface">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
                     <Link
@@ -28,8 +28,8 @@ export default function PageHeader({
                         <ArrowLeft size={20} aria-hidden="true" />
                     </Link>
                     <div className="min-w-0">
-                        <h1 className="truncate text-lg font-semibold text-gray-900">{title}</h1>
-                        {subtitle && <p className="text-xs text-gray-600">{subtitle}</p>}
+                        <h1 className="truncate text-lg font-semibold text-fg">{title}</h1>
+                        {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">

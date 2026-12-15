@@ -25,14 +25,14 @@ export default function ReportConfirmation({
         <section role="status" aria-labelledby="sent-title" className="space-y-4">
             <h2
                 id="sent-title"
-                className="flex items-center gap-2 text-lg font-semibold text-green-800"
+                className="flex items-center gap-2 text-lg font-semibold text-success"
             >
                 <CheckCircle size={20} aria-hidden="true" /> Report sent
             </h2>
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-center">
-                <p className="text-sm text-gray-600">Your reference code</p>
+            <div className="rounded-lg border border-line bg-elevated p-4 text-center">
+                <p className="text-sm text-muted">Your reference code</p>
                 <p
-                    className="mt-1 font-mono text-4xl font-bold tracking-widest text-gray-900"
+                    className="mt-1 font-mono text-3xl font-bold tracking-widest text-fg"
                     data-testid="reference-code"
                 >
                     {code}
@@ -41,12 +41,12 @@ export default function ReportConfirmation({
                     <Copy size={16} aria-hidden="true" /> {copied ? 'Copied' : 'Copy code'}
                 </button>
                 {copied === false && (
-                    <p className="mt-2 text-sm text-gray-700">
+                    <p className="mt-2 text-sm text-muted">
                         Couldn't copy it: please write the code down.
                     </p>
                 )}
             </div>
-            <p className="text-sm text-gray-700">{NEXT_STEP}</p>
+            <p className="text-sm text-muted">{NEXT_STEP}</p>
             <div className="flex flex-wrap gap-2">
                 <Link to={`/status/${code}`} className="btn-primary">
                     Check its status

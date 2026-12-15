@@ -9,7 +9,7 @@ import useSession from '../store/useSession';
 export default function ScreenNav() {
     const isAdmin = useSession((s) => s.user?.role === 'admin');
     const link = ({ isActive }: { isActive: boolean }) =>
-        `btn-ghost px-3 ${isActive ? 'bg-gray-100 text-gray-900' : ''}`;
+        `btn-ghost px-3 ${isActive ? 'bg-elevated text-fg' : ''}`;
     return (
         <nav aria-label="Screens" className="flex flex-wrap gap-1">
             <NavLink to="/dashboard" end className={link}>

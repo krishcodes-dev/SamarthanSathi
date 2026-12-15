@@ -103,7 +103,7 @@ export default function CreateRequestForm({
             )}
 
             {error && (
-                <div role="alert" className="notice mb-4 border-red-200 bg-red-50 text-red-700">
+                <div role="alert" className="notice mb-4 notice-danger text-danger">
                     <XCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                     <span>
                         <strong>Submission Failed.</strong> {error}
@@ -126,16 +126,16 @@ export default function CreateRequestForm({
                 />
                 <div
                     id="report-message-hint"
-                    className="mt-1 flex justify-between text-xs text-gray-600"
+                    className="mt-1 flex justify-between text-xs text-muted"
                 >
-                    <span className={message.length > 500 ? 'text-red-700' : undefined}>
+                    <span className={message.length > 500 ? 'text-danger' : undefined}>
                         {message.length} characters
                     </span>
                     <span>At least 10</span>
                 </div>
 
                 {slow && (
-                    <p role="status" className="mt-3 text-sm text-gray-600">
+                    <p role="status" className="mt-3 text-sm text-muted">
                         Still working: this can take up to a minute after the server has been idle.
                     </p>
                 )}

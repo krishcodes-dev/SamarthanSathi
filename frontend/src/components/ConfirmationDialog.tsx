@@ -45,30 +45,30 @@ export default function ConfirmationDialog({
 
     const row = (Icon: typeof MapPin, name: string, value: ReactNode) => (
         <div className="flex items-start gap-3">
-            <Icon size={18} aria-hidden="true" className="mt-0.5 text-gray-500" />
+            <Icon size={18} aria-hidden="true" className="mt-0.5 text-muted" />
             <div>
-                <div className="text-xs text-gray-600">{name}</div>
-                <div className="text-base font-semibold text-gray-900">{value}</div>
+                <div className="text-xs text-muted">{name}</div>
+                <div className="text-base font-semibold text-fg">{value}</div>
             </div>
         </div>
     );
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-4">
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="confirm-title"
                 className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
             >
-                <h2 id="confirm-title" className="text-lg font-semibold text-gray-900">
+                <h2 id="confirm-title" className="text-lg font-semibold text-fg">
                     Is this what you meant?
                 </h2>
-                <p className="mt-1 text-sm text-gray-600">
+                <p className="mt-1 text-sm text-muted">
                     Check what was understood before the report is sent.
                 </p>
 
-                <div className="my-5 space-y-3 rounded-lg bg-gray-50 p-4">
+                <div className="my-5 space-y-3 rounded-lg bg-elevated p-4">
                     {row(
                         Package,
                         'Need',
@@ -84,9 +84,7 @@ export default function ConfirmationDialog({
                             >
                                 {levelCode(urgency_analysis?.level) || 'N/A'}
                             </span>
-                            <span className="text-sm font-medium text-gray-700">
-                                ({urgency.name})
-                            </span>
+                            <span className="text-sm font-medium text-muted">({urgency.name})</span>
                         </span>,
                     )}
                 </div>

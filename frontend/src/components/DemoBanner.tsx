@@ -10,7 +10,7 @@ export default function DemoBanner() {
     return (
         <div
             role="note"
-            className="flex items-center justify-center gap-2 bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-sm text-amber-900"
+            className="flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/30 px-4 py-2 text-center text-sm text-fg"
         >
             <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>

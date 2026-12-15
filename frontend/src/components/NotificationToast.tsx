@@ -35,24 +35,24 @@ function ToastItem({
     > = {
         success: {
             icon: CheckCircle,
-            bg: 'bg-white',
-            border: 'border-l-4 border-l-green-500',
-            text: 'text-gray-800',
-            iconColor: 'text-green-500',
+            bg: 'bg-surface',
+            border: 'border-l-4 border-l-success',
+            text: 'text-fg',
+            iconColor: 'text-success',
         },
         error: {
             icon: AlertCircle,
-            bg: 'bg-white',
-            border: 'border-l-4 border-l-red-500',
-            text: 'text-gray-800',
-            iconColor: 'text-red-500',
+            bg: 'bg-surface',
+            border: 'border-l-4 border-l-danger',
+            text: 'text-fg',
+            iconColor: 'text-danger',
         },
         info: {
             icon: Info,
-            bg: 'bg-white',
-            border: 'border-l-4 border-l-blue-500',
-            text: 'text-gray-800',
-            iconColor: 'text-blue-500',
+            bg: 'bg-surface',
+            border: 'border-l-4 border-l-info',
+            text: 'text-fg',
+            iconColor: 'text-info',
         },
     };
 
@@ -61,7 +61,7 @@ function ToastItem({
 
     return (
         <div
-            className={`pointer-events-auto w-full max-w-sm p-4 rounded-lg shadow-lg border border-gray-100 ${style.bg} ${style.border} flex items-start gap-3`}
+            className={`pointer-events-auto w-full max-w-sm p-4 rounded-lg shadow-lg border border-line ${style.bg} ${style.border} flex items-start gap-3`}
         >
             <div className={`mt-0.5 ${style.iconColor}`}>
                 <Icon size={20} />
@@ -71,7 +71,7 @@ function ToastItem({
             </div>
             <button
                 onClick={onClose}
-                className="-m-3 p-3 text-gray-500 hover:text-gray-700"
+                className="-m-3 p-3 text-muted hover:text-fg"
                 aria-label="Close notification"
             >
                 <X size={16} />

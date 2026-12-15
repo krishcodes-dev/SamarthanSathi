@@ -11,7 +11,7 @@ export default function AccountMenu() {
     return (
         <div className="flex items-center gap-2">
             <LiveStatus />
-            <span className="hidden text-xs text-gray-600 sm:inline">
+            <span className="hidden text-xs text-muted sm:inline">
                 {user.email} · {user.role}
             </span>
             <button

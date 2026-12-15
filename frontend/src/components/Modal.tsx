@@ -20,7 +20,7 @@ export default function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-4"
             onClick={(e) => e.target === e.currentTarget && onClose()}
         >
             <div
@@ -29,7 +29,7 @@ export default function Modal({
                 aria-labelledby={titleId}
                 className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
             >
-                <h2 id={titleId} className="mb-3 text-lg font-semibold text-gray-900">
+                <h2 id={titleId} className="mb-3 text-lg font-semibold text-fg">
                     {title}
                 </h2>
                 {children}

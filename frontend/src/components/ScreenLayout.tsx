@@ -11,7 +11,7 @@ export function AdminNote() {
     const isAdmin = useSession((s) => s.user?.role === 'admin');
     if (!isAdmin) return null;
     return (
-        <p role="note" className="notice border-amber-200 bg-amber-50 text-amber-900">
+        <p role="note" className="notice notice-warning text-fg">
             <ShieldAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
             {ADMIN_NOTE}
         </p>

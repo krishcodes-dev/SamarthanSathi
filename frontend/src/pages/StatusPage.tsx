@@ -39,10 +39,7 @@ function ReportStatus({ code }: { code: string }) {
     }
     if (current.error) {
         return (
-            <div
-                role="alert"
-                className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
-            >
+            <div role="alert" className="notice flex-wrap items-center notice-danger text-danger">
                 <span className="flex-1">{current.error}</span>
                 <button onClick={refresh} disabled={refreshing} className="btn-secondary">
                     Try again
@@ -54,18 +51,14 @@ function ReportStatus({ code }: { code: string }) {
     if (!data) return null;
     return (
         <section className="card p-5" aria-labelledby="status-sentence">
-            <p className="text-sm text-gray-600">
-                Report <span className="font-mono font-semibold text-gray-900">{data.code}</span>
+            <p className="text-sm text-muted">
+                Report <span className="font-mono font-semibold text-fg">{data.code}</span>
             </p>
-            {data.merged_note && <p className="mt-3 text-sm text-gray-700">{data.merged_note}</p>}
-            <p
-                id="status-sentence"
-                role="status"
-                className="mt-2 text-2xl font-semibold text-gray-900"
-            >
+            {data.merged_note && <p className="mt-3 text-sm text-muted">{data.merged_note}</p>}
+            <p id="status-sentence" role="status" className="mt-2 text-2xl font-semibold text-fg">
                 {data.sentence}
             </p>
-            <p className="mt-1 text-sm text-gray-600">
+            <p className="mt-1 text-sm text-muted">
                 Last changed <RelativeTime iso={data.status_changed_at} />
             </p>
             <button onClick={refresh} disabled={refreshing} className="btn-secondary mt-4">
@@ -101,8 +94,8 @@ export default function StatusPage() {
                 <Link to="/" className="btn-ghost -ml-3 px-3">
                     <ArrowLeft size={18} aria-hidden="true" /> Home
                 </Link>
-                <h1 className="mt-2 text-2xl font-semibold text-gray-900">Check a report</h1>
-                <p className="mt-1 text-sm text-gray-600">
+                <h1 className="mt-2 text-2xl font-semibold text-fg">Check a report</h1>
+                <p className="mt-1 text-sm text-muted">
                     Enter the reference code you were given when you sent your report.
                 </p>
             </div>
@@ -130,9 +123,9 @@ export default function StatusPage() {
                 </button>
             </form>
 
-            <p className="text-sm text-gray-700">
+            <p className="text-sm text-muted">
                 Need help?{' '}
-                <Link to="/report" className="font-medium text-blue-700 underline">
+                <Link to="/report" className="font-medium text-link underline">
                     Report a need
                 </Link>
             </p>
