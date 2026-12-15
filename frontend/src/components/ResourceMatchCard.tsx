@@ -16,6 +16,8 @@ export default function ResourceMatchCard({
     requestId,
     remainingQuantity,
     onDispatch,
+    onConflict,
+    requestLabel,
     rank,
     sample = false,
 }: {
@@ -23,6 +25,10 @@ export default function ResourceMatchCard({
     requestId: string;
     remainingQuantity?: number | null;
     onDispatch?: (result: DispatchResult) => void;
+    /** A dispatch was refused with a 409: refetch the stock and the need */
+    onConflict?: () => void;
+    /** How the dispatch confirmation names the request */
+    requestLabel?: string;
     /** Its place in the ranking (1 is the best), as on the map's numbered pins */
     rank?: number;
     /** The landing page's labelled sample: no dispatch button. */
@@ -75,6 +81,9 @@ export default function ResourceMatchCard({
                             resourceId={match.resource_id}
                             suggestedQuantity={remainingQuantity ?? undefined}
                             maxQuantity={quantity_available}
+                            requestLabel={requestLabel}
+                            resourceName={provider_name}
+                            onConflict={onConflict}
                             onSuccess={(result) => {
                                 setDispatched(true);
                                 onDispatch?.(result);

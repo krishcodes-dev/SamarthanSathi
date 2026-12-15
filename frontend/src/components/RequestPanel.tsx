@@ -289,6 +289,11 @@ export default function RequestPanel({
                                         requestId={id}
                                         remainingQuantity={matchData?.remaining_quantity}
                                         onDispatch={handleDispatch}
+                                        onConflict={() => {
+                                            fetchMatches(id); // the stock
+                                            load(); // the need
+                                        }}
+                                        requestLabel={`${r.reference_code} (${need})`}
                                     />
                                 </li>
                             ))}

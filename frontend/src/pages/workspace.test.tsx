@@ -331,3 +331,57 @@ test('the feedback form keeps its answers through opening another request and co
     await userEvent.click(await row(/Medical/)); // back: it is, with what was typed
     expect(await screen.findByLabelText('Comment')).toHaveValue(COMMENT);
 });
+
+// ----- dispatch (step 4) -----
+
+test('a 409 in the pane refetches the stock and the need; nothing changes before the server says so', async () => {
+    let stock = 5;
+    let refuse = true;
+    const sent = fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: rows() };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(stock)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            if (refuse) {
+                refuse = false;
+                stock = 1; // someone else took 4 meanwhile
+                return { status: 409, data: { detail: 'Not enough stock' } };
+            }
+            return { status: 201, data: dispatched(1) };
+        }
+        return { status: 200, data: {} };
+    });
+    renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
+    expect(await screen.findByText('5 units available')).toBeInTheDocument();
+    const calls = (end: string) => sent.filter((s) => s.url.endsWith(end)).length;
+    const matchesBefore = calls('/matches');
+    const requestBefore = calls(`/requests/${REQUEST_ID}`);
+
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Not enough stock/);
+    await waitFor(() => expect(calls('/matches')).toBe(matchesBefore + 1));
+    expect(calls(`/requests/${REQUEST_ID}`)).toBe(requestBefore + 1);
+    // The new stock, from the server; the form asks again with it.
+    expect(await screen.findByText('1 units available')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton')).toHaveValue(1);
+});
+
+test('a dispatch shows the stock the server reports, not a guess', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: rows() };
+        // The server still reports 5 (another delivery came in meanwhile): so does the page.
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) return { status: 201, data: dispatched(2) };
+        return { status: 200, data: {} };
+    });
+    renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.clear(screen.getByRole('spinbutton'));
+    await userEvent.type(screen.getByRole('spinbutton'), '2');
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await screen.findByLabelText('Comment'); // dispatched: the feedback form opens
+    expect(screen.getByText('5 units available')).toBeInTheDocument();
+    expect(screen.queryByText('3 units available')).toBeNull();
+});
