@@ -3,51 +3,111 @@
 @tailwind utilities;
 
 /*
- * The visual system, defined once. Components use these classes, not one-off styles.
- * Colours: gray for text and surfaces; gray-900 for primary actions; blue-700 for links and the
- * focus ring; green-700 success, red-700 errors, amber notices; the five urgency colours live in
- * src/utils/urgency.ts and always sit next to a U1–U5 label.
+ * The visual system, defined once (docs/design/README.md). Dark only. Components use these
+ * classes and the colour tokens below, never raw palette classes (src/test/palette.test.ts).
+ * Every text/background pair is checked for WCAG contrast in src/test/contrast.test.ts.
  * Type: text-xs meta, text-sm body, text-base card titles, text-lg section titles, text-2xl and
- * up page titles. Spacing: Tailwind steps 1, 2, 3, 4, 6, 8, 12.
+ * up page titles. Spacing: Tailwind steps 1, 2, 3, 4, 6, 8, 12, 16, 24.
  */
 
 @layer base {
-    body {
-        @apply bg-gray-50 text-gray-900 antialiased;
+    /* The tokens, as "R G B" so Tailwind's opacity modifiers work (tailwind.config.js). */
+    :root {
+        color-scheme: dark;
+        --c-canvas: 11 17 27; /* #0B111B Midnight Navy: the page */
+        --c-surface: 20 31 46; /* #141F2E cards, panels, the nav */
+        --c-elevated: 27 41 59; /* #1B293B dialogs, menus, inputs */
+        --c-fg: 245 247 250; /* #F5F7FA text */
+        --c-muted: 163 176 194; /* #A3B0C2 secondary text */
+        --c-line: 52 68 90; /* #34445A dividers and card edges (decorative, 1.5–1.9:1) */
+        --c-control: 107 124 147; /* #6B7C93 input borders: at least 3:1 on every surface */
+        --c-brand: 84 214 190; /* #54D6BE teal: primary buttons and highlights, never a status */
+        --c-ring: 64 123 255; /* #407BFF Electric Blue: focus ring and non-text accents only */
+        --c-link: 110 155 255; /* #6E9BFF link text (Electric Blue fails as text on elevated) */
+        --c-u1: 255 119 125; /* #FF777D U1 Critical */
+        --c-u2: 255 174 112; /* #FFAE70 U2 High */
+        --c-u3: 244 212 119; /* #F4D477 U3 Medium */
+        --c-u4: 131 184 255; /* #83B8FF U4 Low */
+        --c-u5: 163 176 194; /* #A3B0C2 U5 Minimal */
+        --c-success: 134 217 122; /* #86D97A leaf green, kept apart from the teal brand */
+        --c-warning: 242 184 97; /* #F2B861 */
+        --c-danger: 255 138 138; /* #FF8A8A */
+        --c-info: 141 184 255; /* #8DB8FF */
     }
-    /* Visible keyboard focus everywhere, the same ring. */
+    body {
+        @apply bg-canvas font-sans text-fg antialiased;
+    }
+    /* Visible keyboard focus everywhere, the same ring: an outline, so the 2 px gap shows
+       whatever surface is beneath. */
     :focus-visible {
-        @apply outline-none ring-2 ring-blue-700 ring-offset-2;
+        outline: 3px solid rgb(var(--c-ring));
+        outline-offset: 2px;
+    }
+    /* Asked for less motion: no animation or transition anywhere, spinners and the loader
+       included (they always sit beside text that says the same). */
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation: none !important;
+            transition: none !important;
+            scroll-behavior: auto !important;
+        }
     }
 }
 
 @layer components {
     /* min-h-11: 44 px, the smallest comfortable tap target. */
     .btn {
-        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
     }
+    /* Teal with navy text, 10.6:1 (BRAND.md): never white on blue. */
     .btn-primary {
-        @apply btn bg-gray-900 text-white hover:bg-gray-700;
+        @apply btn bg-brand text-canvas hover:bg-brand/85;
     }
     .btn-secondary {
-        @apply btn border border-gray-300 bg-white text-gray-800 hover:bg-gray-100;
+        @apply btn border border-control bg-transparent text-fg hover:bg-fg/10;
     }
     .btn-ghost {
-        @apply btn text-gray-700 hover:bg-gray-100;
+        @apply btn text-fg hover:bg-fg/10;
+    }
+    .btn-danger {
+        @apply btn bg-danger text-canvas hover:bg-danger/85;
     }
     .card {
-        @apply rounded-xl border border-gray-200 bg-white shadow-sm;
+        @apply rounded-xl border border-line bg-surface;
     }
     .chip {
         @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium;
     }
+    /* 16 px text below 640 px, so phones don't zoom into a field. */
     .field {
-        @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500;
+        @apply w-full rounded-lg border border-control bg-elevated px-3 py-2 text-base text-fg placeholder:text-muted sm:text-sm;
     }
     .label {
-        @apply mb-1 block text-sm font-medium text-gray-800;
+        @apply mb-1 block text-sm font-medium text-fg;
+    }
+    .link {
+        @apply font-medium text-link underline underline-offset-2 hover:text-fg;
     }
     .notice {
-        @apply flex items-start gap-2 rounded-lg border px-4 py-3 text-sm;
+        @apply flex items-start gap-2 rounded-lg border px-4 py-3 text-sm text-fg;
+    }
+    /* A notice's tone: a tint and an edge of the hue; the text stays fg, the icon takes the hue. */
+    .notice-info {
+        @apply border-info/30 bg-info/10;
+    }
+    .notice-warning {
+        @apply border-warning/30 bg-warning/10;
+    }
+    .notice-danger {
+        @apply border-danger/40 bg-danger/10;
+    }
+    .notice-success {
+        @apply border-success/30 bg-success/10;
+    }
+    /* Link blue falls just under 4.5:1 on a tint over elevated: in a notice, links are fg. */
+    .notice .link {
+        @apply text-fg;
     }
 }

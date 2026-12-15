@@ -10,6 +10,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts'],
+    // index.css as text, for the contrast test (src/test/contrast.test.ts) to read the tokens.
+    css: { include: [/index\.css/] },
     coverage: { include: ['src/**/*.{ts,tsx}'], exclude: ['src/api/schema.ts', 'src/test/**'] },
   },
 })
