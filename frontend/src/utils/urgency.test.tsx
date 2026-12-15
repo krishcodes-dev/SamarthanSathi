@@ -37,10 +37,10 @@ const preview = (level: string): PreviewResponse => ({
 });
 
 test.each([
-    ['U1 - Critical', 'U1', '(Critical)', 'bg-u1/10'],
-    ['U2 - High', 'U2', '(High)', 'bg-u2/10'],
-    ['U5 - Minimal', 'U5', '(Minimal)', 'bg-u5/10'],
-])('the confirmation dialog shows %s as its code and name', (level, code, name, bg) => {
+    ['U1 - Critical', 'U1 Critical', 'bg-u1/10'],
+    ['U2 - High', 'U2 High', 'bg-u2/10'],
+    ['U5 - Minimal', 'U5 Minimal', 'bg-u5/10'],
+])('the confirmation dialog shows %s as its code and name', (level, label, bg) => {
     render(
         <ConfirmationDialog
             requestData={preview(level)}
@@ -49,6 +49,7 @@ test.each([
             onClose={() => {}}
         />,
     );
-    expect(screen.getByText(code)).toHaveClass(bg);
-    expect(screen.getByText(name)).toBeInTheDocument();
+    // The badge: the code, the exact label and the icon, on its tint.
+    expect(screen.getByText(label).parentElement).toHaveClass(bg);
+    expect(screen.getByText(label).parentElement!.querySelector('svg')).not.toBeNull();
 });

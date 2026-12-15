@@ -27,6 +27,8 @@ export default function CreateRequestForm({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [previewData, setPreviewData] = useState<PreviewResponse | null>(null); // Stores preview response
     const [error, setError] = useState<string | null>(null);
+    // Why the last send failed: shown in the review dialog, which stays open with its answers.
+    const [sendError, setSendError] = useState<string | null>(null);
     const [sent, setSent] = useState<CrisisRequest | null>(null);
     const [slow, setSlow] = useState(false);
     // The id of what is being sent (ADR 0030). The same text and corrections again, a retry after a
@@ -49,6 +51,7 @@ export default function CreateRequestForm({
         e.preventDefault();
         setIsSubmitting(true);
         setError(null);
+        setSendError(null);
         setPreviewData(null);
 
         try {
@@ -65,8 +68,10 @@ export default function CreateRequestForm({
     };
 
     // STEP 2: store it, with the reporter's corrections if any (ADR 0017). A preview confirmed as
-    // correct is also recorded as feedback.
+    // correct is also recorded as feedback. A failure keeps the preview and the corrections (the
+    // dialog stays open), so sending again is one click, with the same message id.
     const send = async (confirmed: boolean, corrections?: SubmitCorrections) => {
+        setSendError(null);
         try {
             const request = await api.submitRequest(
                 message,
@@ -82,8 +87,7 @@ export default function CreateRequestForm({
             setSent(request);
             onSuccess?.(request);
         } catch (err) {
-            setPreviewData(null);
-            setError((err as Error).message);
+            setSendError((err as Error).message);
         }
     };
 
@@ -99,7 +103,11 @@ export default function CreateRequestForm({
                     requestData={previewData}
                     onConfirm={() => send(true)}
                     onCorrect={(corrections) => send(false, toSubmitCorrections(corrections))}
-                    onClose={() => setPreviewData(null)}
+                    onClose={() => {
+                        setPreviewData(null);
+                        setSendError(null);
+                    }}
+                    error={sendError}
                 />
             )}
 
@@ -107,7 +115,7 @@ export default function CreateRequestForm({
                 <div role="alert" className="notice mb-4 notice-danger text-danger">
                     <XCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                     <span>
-                        <strong>Submission Failed.</strong> {error}
+                        <strong>Couldn't review it.</strong> {error}
                     </span>
                 </div>
             )}
@@ -154,7 +162,7 @@ export default function CreateRequestForm({
                             </>
                         ) : (
                             <>
-                                <Send size={16} aria-hidden="true" /> Submit Report
+                                <Send size={16} aria-hidden="true" /> Review report
                             </>
                         )}
                     </button>

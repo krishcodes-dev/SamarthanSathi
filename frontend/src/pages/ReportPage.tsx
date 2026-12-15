@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import CreateRequestForm from '../components/CreateRequestForm';
-import { EMERGENCY_NOTICE } from '../components/DemoBanner';
+import { EMERGENCY_LINE } from '../components/DemoBanner';
+import PublicLayout from '../components/PublicLayout';
 import TelegramLink from '../components/TelegramLink';
 import usePageTitle from '../utils/usePageTitle';
 
@@ -10,31 +11,26 @@ import usePageTitle from '../utils/usePageTitle';
 export default function ReportPage() {
     usePageTitle('Report a need');
     return (
-        <main className="mx-auto max-w-xl px-4 py-6">
-            <Link to="/" className="btn-ghost -ml-3 px-3">
-                <ArrowLeft size={18} aria-hidden="true" /> Home
-            </Link>
-            <h1 className="mt-2 text-2xl font-semibold text-fg">Report a need</h1>
-            <p className="mt-1 text-sm text-muted">
+        <PublicLayout>
+            <h1 className="text-3xl font-bold text-fg">Report a need</h1>
+            <p className="mt-2 text-muted">
                 Describe what is needed and where, in your own words. You'll see what was understood
                 before anything is sent. This is a demo: please use made-up details.
             </p>
-            <p
-                role="note"
-                className="notice mb-6 mt-3 notice-danger text-sm font-medium text-danger"
-            >
-                {EMERGENCY_NOTICE}
+            <p role="note" className="notice notice-danger mb-6 mt-4 font-medium">
+                <Phone size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-danger" />
+                {EMERGENCY_LINE}
             </p>
             <div className="card p-4 sm:p-6">
                 <CreateRequestForm />
             </div>
-            <p className="mt-4 text-sm text-muted">
+            <p className="mt-6 text-sm text-fg">
                 Already sent one?{' '}
-                <Link to="/status" className="font-medium text-link underline">
+                <Link to="/status" className="link">
                     Check a report
                 </Link>
             </p>
             <TelegramLink className="mt-2" />
-        </main>
+        </PublicLayout>
     );
 }

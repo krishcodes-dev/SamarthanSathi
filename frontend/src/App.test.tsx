@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { AppRoutes } from './App';
-import { DEMO_NOTICE, EMERGENCY_NOTICE } from './components/DemoBanner';
+import { DEMO_NOTICE, EMERGENCY_LINE, EMERGENCY_NOTICE } from './components/DemoBanner';
 import { fakeApi } from './test/fakeApi';
 import { session } from './test/data';
 
@@ -36,7 +36,7 @@ test('the report page says it is not an emergency service and links to the bot',
     renderAt('/report');
     const notes = screen.getAllByRole('note');
     expect(notes).toHaveLength(2); // the banner, and the page's own notice above the form
-    expect(notes[1]).toHaveTextContent(EMERGENCY_NOTICE);
+    expect(notes[1]).toHaveTextContent(EMERGENCY_LINE);
     expect(screen.getByRole('link', { name: '@samarthansathi_bot' })).toHaveAttribute(
         'href',
         'https://t.me/samarthansathi_bot',

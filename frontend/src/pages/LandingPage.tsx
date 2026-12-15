@@ -11,6 +11,7 @@ import {
     Send,
 } from 'lucide-react';
 import { SESSION_NOTICE } from '../auth/demoAccounts';
+import { EMERGENCY_LINE } from '../components/DemoBanner';
 import DemoAccounts from '../components/DemoAccounts';
 import EntityPanel from '../components/EntityPanel';
 import Logo from '../components/Logo';
@@ -335,9 +336,7 @@ export default function LandingPage() {
                                 <Search size={18} aria-hidden="true" /> Check a report
                             </Link>
                         </div>
-                        <p className="mt-6 text-sm font-medium text-fg">
-                            Public demo, not monitored. In an emergency in India, call 112.
-                        </p>
+                        <p className="mt-6 text-sm font-medium text-fg">{EMERGENCY_LINE}</p>
                     </div>
                 </section>
 
