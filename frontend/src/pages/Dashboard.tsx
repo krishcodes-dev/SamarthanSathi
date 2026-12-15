@@ -8,14 +8,12 @@ import EmptyState from '../components/EmptyState';
 import FindByCode from '../components/FindByCode';
 import Dialog from '../components/Dialog';
 import useStore from '../store/useStore';
-import AccountMenu from '../components/AccountMenu';
-import ScreenNav from '../components/ScreenNav';
-import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw } from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { Info, AlertTriangle, Loader2, Plus, RefreshCw } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
 import throttle from '../utils/throttle';
-import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
@@ -75,25 +73,18 @@ export default function Dashboard() {
         <ErrorBoundary>
             <NotificationToast />
 
-            <header className="border-b border-line bg-surface">
-                <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                        <Link to="/" className="btn-ghost -ml-3 px-3" aria-label="Home">
-                            <ArrowLeft size={20} aria-hidden="true" />
-                        </Link>
-                        <div>
-                            <h1 className="text-lg font-semibold text-fg">Dispatcher dashboard</h1>
-                            <p className="flex items-center gap-1.5 text-xs text-muted">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${status[0]}`}
-                                    aria-hidden="true"
-                                />
-                                {status[1]}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <ScreenNav />
+            <AppShell
+                title="Dispatcher dashboard"
+                note={false}
+                subtitle={
+                    // The API's reachability, apart from the live stream (LiveStatus, in the nav).
+                    <span className="flex items-center gap-1.5">
+                        <span className={`h-2 w-2 rounded-full ${status[0]}`} aria-hidden="true" />
+                        {status[1]}
+                    </span>
+                }
+                actions={
+                    <>
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
@@ -109,12 +100,9 @@ export default function Dashboard() {
                             />
                             Refresh
                         </button>
-                        <AccountMenu />
-                    </div>
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-5xl px-4 py-6">
+                    </>
+                }
+            >
                 <div className="mb-6">
                     <FindByCode />
                 </div>
@@ -218,7 +206,7 @@ export default function Dashboard() {
                         </div>
                     </section>
                 )}
-            </main>
+            </AppShell>
         </ErrorBoundary>
     );
 }

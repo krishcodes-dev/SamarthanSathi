@@ -6,7 +6,7 @@ import type { AuditLogItem } from '../../api/client';
 import { fakeApi, type Sent } from '../../test/fakeApi';
 import { REQUEST_ID, RESOURCE_ID, signInAs } from '../../test/data';
 import AdminAudit, { AUDIT_PAGE_SIZE } from './AdminAudit';
-import { ADMIN_NOTE } from '../../components/ScreenLayout';
+import { ADMIN_NOTE } from '../../components/AppShell';
 
 const item = (id: number, overrides: Partial<AuditLogItem> = {}): AuditLogItem => ({
     id,

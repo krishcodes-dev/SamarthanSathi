@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import api, { type Provider } from '../../api/client';
-import ScreenLayout from '../../components/ScreenLayout';
+import AppShell from '../../components/AppShell';
 import { checkName, MAX_NAME_CHARS } from '../../utils/forms';
 import usePageTitle from '../../utils/usePageTitle';
 
@@ -67,7 +67,7 @@ export default function AdminProviders() {
     };
 
     return (
-        <ScreenLayout title="Providers">
+        <AppShell title="Providers">
             <section className="card p-4 sm:p-5" aria-labelledby="add-provider">
                 <h2 id="add-provider" className="mb-3 text-base font-semibold">
                     Add a provider
@@ -183,6 +183,6 @@ export default function AdminProviders() {
                     ))}
                 </ul>
             </section>
-        </ScreenLayout>
+        </AppShell>
     );
 }

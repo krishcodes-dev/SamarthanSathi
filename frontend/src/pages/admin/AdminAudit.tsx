@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import api, { type AuditEntityType, type AuditLogItem } from '../../api/client';
 import RelativeTime from '../../components/RelativeTime';
-import ScreenLayout from '../../components/ScreenLayout';
+import AppShell from '../../components/AppShell';
 import { describeEvents, isAutomatic } from '../../utils/events';
 import usePageTitle from '../../utils/usePageTitle';
 
@@ -74,7 +74,7 @@ export default function AdminAudit() {
     const described = describeEvents(items ?? [], resources);
 
     return (
-        <ScreenLayout title="Audit log" note={false}>
+        <AppShell title="Audit log" note={false}>
             <div className="flex flex-wrap items-end gap-3">
                 <div>
                     <label htmlFor="audit-type" className="label">
@@ -163,6 +163,6 @@ export default function AdminAudit() {
                     Load older
                 </button>
             )}
-        </ScreenLayout>
+        </AppShell>
     );
 }

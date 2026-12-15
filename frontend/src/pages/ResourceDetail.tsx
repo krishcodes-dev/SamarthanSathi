@@ -7,13 +7,12 @@ import api, {
     type ResourceDispatch,
 } from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
-import PageHeader from '../components/PageHeader';
 import RelativeTime from '../components/RelativeTime';
 import ResourceControls from '../components/ResourceControls';
 import { AVAILABILITY, capital } from '../utils/resources';
 import Section from '../components/Section';
 import Timeline from '../components/Timeline';
-import { AdminNote } from '../components/ScreenLayout';
+import AppShell from '../components/AppShell';
 import useSession from '../store/useSession';
 import { describeEvents } from '../utils/events';
 import useLiveEvents from '../utils/useLiveEvents';
@@ -81,126 +80,125 @@ export default function ResourceDetail() {
 
     if (!current || !r) {
         return (
-            <>
-                <PageHeader title="Resource" back="/resources" backLabel="Back to the resources" />
-                <main className="mx-auto max-w-3xl px-4 py-6">
-                    {error ? (
-                        <div
-                            role="alert"
-                            className="notice flex-wrap items-center notice-danger text-danger"
-                        >
-                            <span className="flex-1">
-                                <strong>Couldn't load this resource.</strong> {error}
-                            </span>
-                            <button onClick={load} className="btn-secondary">
-                                Try again
-                            </button>
-                        </div>
-                    ) : (
-                        <LoadingSpinner text="Loading the resource… (a sleeping server takes about a minute to wake)" />
-                    )}
-                </main>
-            </>
+            <AppShell
+                title="Resource"
+                narrow
+                note={false}
+                back="/resources"
+                backLabel="Back to the resources"
+            >
+                {error ? (
+                    <div
+                        role="alert"
+                        className="notice flex-wrap items-center notice-danger text-danger"
+                    >
+                        <span className="flex-1">
+                            <strong>Couldn't load this resource.</strong> {error}
+                        </span>
+                        <button onClick={load} className="btn-secondary">
+                            Try again
+                        </button>
+                    </div>
+                ) : (
+                    <LoadingSpinner text="Loading the resource… (a sleeping server takes about a minute to wake)" />
+                )}
+            </AppShell>
         );
     }
 
     const availability = AVAILABILITY[r.availability];
     return (
-        <>
-            <PageHeader title={title} back="/resources" backLabel="Back to the resources" />
-            <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
-                <AdminNote />
-                {error && (
-                    <p role="alert" className="notice notice-danger text-danger">
-                        Couldn't refresh: {error}
-                    </p>
-                )}
-                {done && (
-                    <p role="status" className="notice notice-success text-success">
-                        {done}
-                    </p>
-                )}
+        <AppShell title={title} narrow back="/resources" backLabel="Back to the resources">
+            {error && (
+                <p role="alert" className="notice notice-danger text-danger">
+                    Couldn't refresh: {error}
+                </p>
+            )}
+            {done && (
+                <p role="status" className="notice notice-success text-success">
+                    {done}
+                </p>
+            )}
 
-                <section className="card p-4 sm:p-5" aria-label="Summary">
-                    <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-                        <div>
-                            <dt className="text-xs text-muted">Type</dt>
-                            <dd>{capital(r.resource_type)}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-xs text-muted">Provider</dt>
-                            <dd className="break-words">{r.provider_name}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-xs text-muted">Place</dt>
-                            <dd className="break-words">
-                                {r.location_name} ({r.latitude}, {r.longitude})
-                            </dd>
-                        </div>
-                        <div>
-                            <dt className="text-xs text-muted">Stock</dt>
-                            <dd className="flex items-center gap-2">
-                                <span className="font-medium">{r.quantity_available} units</span>
-                                <span className={`chip ${availability.chip}`}>
-                                    {availability.label}
-                                </span>
-                            </dd>
-                        </div>
-                    </dl>
-                    {isAdmin && (
-                        <ResourceControls
-                            resource={r}
-                            providers={current.providers}
-                            onDone={async (message) => {
-                                setDone(message);
-                                await load();
-                            }}
-                        />
-                    )}
-                </section>
-
-                <Section title="Dispatches">
-                    {current.dispatches.length === 0 ? (
-                        <p className="text-sm text-muted">Nothing sent from here yet.</p>
-                    ) : (
-                        <ul className="divide-y divide-line">
-                            {current.dispatches.map((d) => (
-                                <li key={d.dispatch_id} className="py-2 text-sm">
-                                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                        <span>
-                                            <strong>
-                                                {d.quantity_dispatched} unit
-                                                {d.quantity_dispatched === 1 ? '' : 's'}
-                                            </strong>{' '}
-                                            to{' '}
-                                            <Link
-                                                to={`/requests/${d.request_id}`}
-                                                className="text-link underline"
-                                            >
-                                                {d.request_label}
-                                            </Link>
-                                        </span>
-                                        <RelativeTime
-                                            iso={d.dispatched_at}
-                                            className="text-xs text-muted"
-                                        />
-                                    </div>
-                                    {d.notes && (
-                                        <p className="break-words text-xs text-muted">{d.notes}</p>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Section>
-
-                <Section title="Timeline">
-                    <Timeline
-                        entries={describeEvents(current.events)}
-                        empty="No changes recorded yet."
+            <section className="card p-4 sm:p-5" aria-label="Summary">
+                <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt className="text-xs text-muted">Type</dt>
+                        <dd>{capital(r.resource_type)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted">Provider</dt>
+                        <dd className="break-words">{r.provider_name}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted">Place</dt>
+                        <dd className="break-words">
+                            {r.location_name} ({r.latitude}, {r.longitude})
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted">Stock</dt>
+                        <dd className="flex items-center gap-2">
+                            <span className="font-medium">{r.quantity_available} units</span>
+                            <span className={`chip ${availability.chip}`}>
+                                {availability.label}
+                            </span>
+                        </dd>
+                    </div>
+                </dl>
+                {isAdmin && (
+                    <ResourceControls
+                        resource={r}
+                        providers={current.providers}
+                        onDone={async (message) => {
+                            setDone(message);
+                            await load();
+                        }}
                     />
-                </Section>
-            </main>
-        </>
+                )}
+            </section>
+
+            <Section title="Dispatches">
+                {current.dispatches.length === 0 ? (
+                    <p className="text-sm text-muted">Nothing sent from here yet.</p>
+                ) : (
+                    <ul className="divide-y divide-line">
+                        {current.dispatches.map((d) => (
+                            <li key={d.dispatch_id} className="py-2 text-sm">
+                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span>
+                                        <strong>
+                                            {d.quantity_dispatched} unit
+                                            {d.quantity_dispatched === 1 ? '' : 's'}
+                                        </strong>{' '}
+                                        to{' '}
+                                        <Link
+                                            to={`/requests/${d.request_id}`}
+                                            className="text-link underline"
+                                        >
+                                            {d.request_label}
+                                        </Link>
+                                    </span>
+                                    <RelativeTime
+                                        iso={d.dispatched_at}
+                                        className="text-xs text-muted"
+                                    />
+                                </div>
+                                {d.notes && (
+                                    <p className="break-words text-xs text-muted">{d.notes}</p>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Section>
+
+            <Section title="Timeline">
+                <Timeline
+                    entries={describeEvents(current.events)}
+                    empty="No changes recorded yet."
+                />
+            </Section>
+        </AppShell>
     );
 }

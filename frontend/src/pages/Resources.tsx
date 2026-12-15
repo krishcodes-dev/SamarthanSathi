@@ -4,7 +4,7 @@ import api, { type Provider, type Resource, type ResourceType } from '../api/cli
 import { resourceTypeValues } from '../api/schema';
 import ResourceControls, { PlaceFields } from '../components/ResourceControls';
 import { AVAILABILITY, capital, checkPlace, type Place } from '../utils/resources';
-import ScreenLayout from '../components/ScreenLayout';
+import AppShell from '../components/AppShell';
 import useSession from '../store/useSession';
 import { checkUnits } from '../utils/forms';
 import throttle from '../utils/throttle';
@@ -102,7 +102,7 @@ export default function Resources() {
     };
 
     return (
-        <ScreenLayout title="Resources">
+        <AppShell title="Resources">
             <div className="flex flex-wrap items-end gap-3">
                 <div>
                     <label htmlFor="type-filter" className="label">
@@ -289,6 +289,6 @@ export default function Resources() {
                     })}
                 </ul>
             </section>
-        </ScreenLayout>
+        </AppShell>
     );
 }
