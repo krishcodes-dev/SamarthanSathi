@@ -3,6 +3,11 @@ import api, { type QueueItem, type RequestMatches } from '../api/client';
 import { playAlertSound } from '../utils/SoundManager';
 
 type ByRequest<T> = Record<string, T>;
+/** What a dispatcher has put in a feedback form so far: kept in the store, so the form keeps it
+ * through anything that remounts it (a refetch, a resize across a breakpoint, another request
+ * opened and this one opened again). */
+export type FeedbackDraft = { extraction: number; matching: number; comment: string };
+export const EMPTY_DRAFT: FeedbackDraft = { extraction: 0, matching: 0, comment: '' };
 // checking: the first /health call is out. waking: it is slow or failing, so the free server is
 // probably asleep and is being retried. offline: every retry failed.
 export type BackendStatus = 'checking' | 'waking' | 'online' | 'offline';
@@ -30,9 +35,13 @@ type State = {
     arrivals: number;
     /** When the queue last loaded (Date.now()), for "Updated 14:05"; null before the first. */
     queueLoadedAt: number | null;
-    /** Requests whose card has an open feedback form: a queue refresh keeps them. */
+    /** Requests with an open feedback form: a queue refresh keeps them, until it is sent or
+     * dismissed. */
     held: string[];
+    drafts: ByRequest<FeedbackDraft>;
+    /** Open (on) or finish (off) a request's feedback form; finishing drops its draft. */
     hold: (requestId: string, on: boolean) => void;
+    saveDraft: (requestId: string, draft: FeedbackDraft) => void;
     fetchQueue: (limit?: number) => Promise<void>;
     fetchMatches: (requestId: string) => Promise<void>;
     connectBackend: () => Promise<boolean>;
@@ -72,15 +81,20 @@ const useStore = create<State>((set, get) => ({
     arrivals: 0,
     queueLoadedAt: null,
     held: [],
+    drafts: {},
 
     // ===== ACTIONS =====
 
     hold: (requestId, on) =>
-        set((state) => ({
-            held: on
-                ? [...new Set([...state.held, requestId])]
-                : state.held.filter((id) => id !== requestId),
-        })),
+        set((state) => {
+            if (on) return { held: [...new Set([...state.held, requestId])] };
+            const drafts = { ...state.drafts };
+            delete drafts[requestId];
+            return { held: state.held.filter((id) => id !== requestId), drafts };
+        }),
+
+    saveDraft: (requestId, draft) =>
+        set((state) => ({ drafts: { ...state.drafts, [requestId]: draft } })),
 
     fetchQueue: async (limit = 50) => {
         set((state) => ({

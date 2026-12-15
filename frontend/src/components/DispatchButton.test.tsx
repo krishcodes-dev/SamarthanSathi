@@ -1,23 +1,19 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
-import useStore from '../store/useStore';
-import { match, matches, queueItem, REQUEST_ID } from '../test/data';
-import RequestCard from './RequestCard';
+import { match, REQUEST_ID } from '../test/data';
+import ResourceMatchCard from './ResourceMatchCard';
 
+// The Units field starts at the request's remaining need (from the matches response), or 1 when
+// it is unknown, but never more than the resource has.
 async function suggestedQuantity(remaining: number | null, available: number): Promise<string> {
-    // The matches response carries the remaining need; the queue item's own quantity is stale on
-    // purpose here, to show the field follows the API's remaining need.
-    useStore.setState({
-        resourceMatches: { [REQUEST_ID]: matches([match(available)], remaining) },
-    });
     render(
-        <MemoryRouter>
-            <RequestCard request={queueItem({ quantity: 50 })} />
-        </MemoryRouter>,
+        <ResourceMatchCard
+            match={match(available)}
+            requestId={REQUEST_ID}
+            remainingQuantity={remaining}
+        />,
     );
-    await userEvent.click(screen.getByRole('button', { name: /Find Resources/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
     return (screen.getByRole('spinbutton') as HTMLInputElement).value;
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import client from '../api/client';
+import useStore, { EMPTY_DRAFT } from '../store/useStore';
 
 export default function DispatchFeedback({
     requestId,
@@ -8,9 +9,13 @@ export default function DispatchFeedback({
     requestId: string;
     onComplete?: () => void;
 }) {
-    const [extractionRating, setExtractionRating] = useState(0);
-    const [matchingRating, setMatchingRating] = useState(0);
-    const [comments, setComments] = useState('');
+    // The answers so far live in the store (useStore's drafts), so they outlive this component.
+    const draft = useStore((s) => s.drafts[requestId]) ?? EMPTY_DRAFT;
+    const saveDraft = useStore((s) => s.saveDraft);
+    const { extraction: extractionRating, matching: matchingRating, comment: comments } = draft;
+    const setExtractionRating = (n: number) => saveDraft(requestId, { ...draft, extraction: n });
+    const setMatchingRating = (n: number) => saveDraft(requestId, { ...draft, matching: n });
+    const setComments = (text: string) => saveDraft(requestId, { ...draft, comment: text });
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
 

@@ -175,7 +175,7 @@ test('every stream that opens calls onOpen: the first, and each after a reconnec
 test('the dashboard refetches the queue when its stream reopens after the token expiry', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    useStore.setState({ requests: [], backendStatus: 'checking', held: [] });
+    useStore.setState({ requests: [], backendStatus: 'checking', held: [], drafts: {} });
     const sent = fakeApi((s) => {
         if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') };
         if (s.url.endsWith('/health')) return { status: 200, data: { status: 'healthy' } };
@@ -251,7 +251,7 @@ test('throttle runs at once, then at most once per wait, with one run for a burs
 
 test('the dashboard refetches the queue for request events, at most once every 2 s', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    useStore.setState({ requests: [], backendStatus: 'checking', held: [] });
+    useStore.setState({ requests: [], backendStatus: 'checking', held: [], drafts: {} });
     const sent = fakeApi((s) => {
         if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('dispatcher') }; // the restore on load
         if (s.url.endsWith('/health')) return { status: 200, data: { status: 'healthy' } };

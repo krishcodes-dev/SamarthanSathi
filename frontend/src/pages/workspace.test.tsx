@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { QueueItem } from '../api/client';
 import useStore from '../store/useStore';
-import { fakeApi, type Sent } from '../test/fakeApi';
+import { fakeApi as fakeServer, type Reply, type Sent } from '../test/fakeApi';
 import { fakeStream } from '../test/fakeStream';
 import {
     dispatched,
@@ -15,10 +15,15 @@ import {
     queueItem,
     REQUEST_ID,
     signInAs,
+    withRequestPages,
 } from '../test/data';
 import { setWidth } from '../test/media';
 import { LIVE_REFETCH_MS, LIVE_RETRY_BASE_MS } from '../utils/useLiveEvents';
 import Dashboard from './Dashboard';
+
+// The request panel loads the open request by id: the fake server answers that from its queue.
+const fakeApi = (reply: (sent: Sent) => Reply | Promise<Reply>) =>
+    fakeServer(withRequestPages(reply));
 
 const OTHER_ID = '44444444-4444-4444-4444-444444444444';
 const NEW_IDS = ['55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666'];
@@ -27,7 +32,13 @@ const COMMENT = 'The road by the station was blocked; we went round by the flyov
 const event = (kind: string, id: string) => `data: ${JSON.stringify({ kind, id })}\n\n`;
 
 beforeEach(() => {
-    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking', held: [] });
+    useStore.setState({
+        requests: [],
+        resourceMatches: {},
+        backendStatus: 'checking',
+        held: [],
+        drafts: {},
+    });
     vi.spyOn(Math, 'random').mockReturnValue(0); // reconnects after exactly LIVE_RETRY_BASE_MS
     setWidth(1440);
 });
@@ -64,7 +75,6 @@ const pastThrottle = () => act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS
 async function dispatchTheWholeNeed() {
     const queue = await screen.findByRole('list', { name: /Open requests/ });
     await userEvent.click(within(queue).getByRole('button', { name: /Medical/ }));
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
     return screen.findByLabelText('Comment');
@@ -240,4 +250,84 @@ test('below 768 px a row opens the request page', async () => {
     renderWorkspace();
     await userEvent.click(await row(/Water/));
     expect(location()).toBe(`/requests/${OTHER_ID}`);
+});
+
+// ----- the detail pane (step 3) -----
+
+test('the reasons show without their emoji, and the scores sit behind one disclosure', async () => {
+    const reasoned = queueItem(
+        { quantity: 3 },
+        {
+            urgency_analysis: {
+                score: 90,
+                level: 'U1 - Critical',
+                confidence: 1,
+                reasoning: [
+                    '🎯 Final urgency score: 90/100',
+                    "⚠️ Life-threatening keyword: 'rising' (+70)",
+                ],
+            },
+        },
+    );
+    const ranked = {
+        ...match(5),
+        match_score: 0.8,
+        reasoning: ['📍 Distance: 5.0km (Score: 74, Weight: 80%)'],
+    };
+    const other = { ...match(9), resource_id: 'second', provider_name: 'Second Hospital' };
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: [reasoned] };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([ranked, other], 3) };
+        return { status: 200, data: {} };
+    });
+    renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
+    const pane = within(await screen.findByRole('region', { name: /^Request / }));
+    const why = within(await pane.findByRole('region', { name: 'Why this urgency' }));
+    expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+        'Final urgency score: 90/100',
+        "Life-threatening keyword: 'rising' (+70)",
+    ]);
+
+    // Numbered as on the map: 1, 2.
+    const ranking = within(await pane.findByRole('list', { name: 'Ranked resources' }));
+    const [first, second] = ranking.getAllByRole('listitem');
+    expect(first).toHaveTextContent(/^1Rank 1: Lilavati Hospital/);
+    expect(second).toHaveTextContent(/^2Rank 2: Second Hospital/);
+
+    // One disclosure, and the match score called what it is.
+    const disclosures = screen
+        .getByRole('region', { name: /^Request / })
+        .querySelectorAll('details');
+    expect(disclosures).toHaveLength(1);
+    const scored = within(disclosures[0]);
+    expect(scored.getByText(/It is not a probability/)).toBeInTheDocument();
+    expect(scored.getByText(/Lilavati Hospital: ranking score/)).toHaveTextContent('0.80');
+    expect(scored.getByText('Distance: 5.0km (Score: 74, Weight: 80%)')).toBeInTheDocument();
+    expect(screen.queryByText(/% match/)).toBeNull();
+    expect(document.body).not.toHaveTextContent(/[🎯⚠📍]/u);
+});
+
+test('the feedback form keeps its answers through opening another request and coming back', async () => {
+    let fulfilled = false;
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: rows() };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            fulfilled = true;
+            return { status: 201, data: dispatched(3, 'fulfilled') };
+        }
+        return { status: 200, data: {} };
+    });
+    renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.type(await screen.findByLabelText('Comment'), COMMENT);
+    expect(fulfilled).toBe(true);
+
+    await userEvent.click(await row(/Water/)); // another request: the form isn't shown
+    await waitFor(() => expect(screen.queryByLabelText('Comment')).toBeNull());
+    await userEvent.click(await row(/Medical/)); // back: it is, with what was typed
+    expect(await screen.findByLabelText('Comment')).toHaveValue(COMMENT);
 });

@@ -11,7 +11,7 @@ export type Sent = {
     /** Whether cookies go along (only the auth routes send them) */
     withCredentials?: boolean;
 };
-type Reply = { status: number; data: unknown };
+export type Reply = { status: number; data: unknown };
 
 /** Route every request through `reply` instead of the network; returns what was sent. */
 /** `reply` may return a promise, to hold a request open (a server waking up). */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import type { CrisisRequest } from '../api/client';
 import { AlertTriangle, ArrowLeft, Info, Plus, RefreshCw } from 'lucide-react';
 import type { QueueItem, RequestStatus } from '../api/client';
 import AppShell from '../components/AppShell';
@@ -10,7 +11,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import FindByCode from '../components/FindByCode';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import QueueList from '../components/QueueList';
-import RequestCard from '../components/RequestCard';
+import RequestPanel from '../components/RequestPanel';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
 import { statusStyle } from '../utils/status';
@@ -53,6 +54,9 @@ export default function Dashboard() {
     const urgencyFilter = params.get('urgency') as LevelCode | null;
 
     const [showDemoForm, setShowDemoForm] = useState(false);
+    // The open request's panel reloads when this changes: the page's one live stream drives it.
+    const [panelRefresh, setPanelRefresh] = useState(0);
+    const [loadedRequest, setLoadedRequest] = useState<CrisisRequest | null>(null);
     usePageTitle('Dispatcher dashboard');
 
     const connect = async () => {
@@ -71,6 +75,7 @@ export default function Dashboard() {
     useRefetchOnReturn(
         useCallback(() => {
             if (useStore.getState().backendStatus === 'online') fetchQueue();
+            setPanelRefresh((n) => n + 1);
         }, [fetchQueue]),
     );
 
@@ -85,14 +90,25 @@ export default function Dashboard() {
         [fetchQueue],
     );
     useEffect(() => liveRefetch.cancel, [liveRefetch]);
+    // The open request reloads when an event names it, or a resource changes (its matches' stock),
+    // throttled the same way.
+    const panelReload = useMemo(
+        () => throttle(() => setPanelRefresh((n) => n + 1), LIVE_REFETCH_MS),
+        [],
+    );
+    useEffect(() => panelReload.cancel, [panelReload]);
     useLiveEvents(
         useCallback(
             (event) => {
                 if (event.kind !== 'resource_changed') liveRefetch();
+                if (event.kind === 'resource_changed' || event.id === selectedId) panelReload();
             },
-            [liveRefetch],
+            [liveRefetch, panelReload, selectedId],
         ),
-        liveRefetch,
+        useCallback(() => {
+            liveRefetch();
+            panelReload();
+        }, [liveRefetch, panelReload]),
     );
 
     /** Change some URL parameters, keeping the rest. `push` makes it a step Back can undo. */
@@ -124,7 +140,9 @@ export default function Dashboard() {
     );
     const statuses = [...new Set([...requests.map((r) => r.status), statusFilter ?? 'new'])];
     const count = (match: (r: QueueItem) => boolean) => requests.filter(match).length;
-    const selected = requests.find((r) => r.id === selectedId) ?? null;
+    const code =
+        requests.find((r) => r.id === selectedId)?.reference_code ??
+        (loadedRequest?.id === selectedId ? loadedRequest?.reference_code : undefined);
     const stale = paused || !!error.queue || backendStatus === 'offline';
 
     const status = {
@@ -227,23 +245,28 @@ export default function Dashboard() {
             >
                 <ArrowLeft size={18} aria-hidden="true" /> Back to the queue
             </button>
-            <h2 id="detail-title" tabIndex={-1} className="text-lg font-semibold text-fg">
-                {selected ? `Request ${selected.reference_code}` : 'Request'}
-            </h2>
-            {selected ? (
-                <RequestCard key={selected.id} request={selected} />
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="detail-title" tabIndex={-1} className="text-lg font-semibold text-fg">
+                    {code ? `Request ${code}` : 'Request'}
+                </h2>
+                {selectedId && (
+                    <Link to={`/requests/${selectedId}`} className="link text-sm">
+                        Open its page
+                    </Link>
+                )}
+            </div>
+            {selectedId ? (
+                <RequestPanel
+                    key={selectedId}
+                    id={selectedId}
+                    nested
+                    refresh={panelRefresh}
+                    onLoaded={setLoadedRequest}
+                    onChanged={() => fetchQueue()}
+                />
             ) : (
                 <p className="rounded-lg bg-elevated p-4 text-sm text-muted">
-                    {selectedId ? (
-                        <>
-                            This request isn't in the loaded list.{' '}
-                            <Link to={`/requests/${selectedId}`} className="link">
-                                Open its page
-                            </Link>
-                        </>
-                    ) : (
-                        'Select a request in the queue to see it here.'
-                    )}
+                    Select a request in the queue to see it here.
                 </p>
             )}
         </section>
@@ -357,7 +380,9 @@ export default function Dashboard() {
                     <div className="xl:grid xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:items-start xl:gap-6">
                         {/* One view at a time below WIDE_PX: the queue, or the open request */}
                         <div className={selectedId ? 'max-xl:hidden' : undefined}>{queue}</div>
-                        <div className={`xl:sticky xl:top-4 ${selectedId ? '' : 'max-xl:hidden'}`}>
+                        <div
+                            className={`xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1 ${selectedId ? '' : 'max-xl:hidden'}`}
+                        >
                             {detail}
                         </div>
                     </div>

@@ -12,6 +12,8 @@ import {
     type User,
 } from '../api/client';
 import useSession from '../store/useSession';
+import { isOpen } from '../utils/lifecycle';
+import type { Reply, Sent } from './fakeApi';
 
 export const REQUEST_ID = '11111111-1111-1111-1111-111111111111';
 export const RESOURCE_ID = '22222222-2222-2222-2222-222222222222';
@@ -154,5 +156,84 @@ export function resource(overrides: Partial<Resource> = {}): Resource {
         created_at: '2026-12-11T10:00:00Z',
         last_updated: '2026-12-11T10:00:00Z',
         ...overrides,
+    };
+}
+
+/** A queue row as GET /requests/{id} would return that request (what the request panel loads). */
+export function asRequest(item: QueueItem): CrisisRequest {
+    return crisisRequest({
+        id: item.id,
+        reference_code: item.reference_code,
+        channel: item.channel,
+        raw_text: item.raw_text,
+        created_at: item.created_at,
+        status: item.status,
+        requested_quantity: item.requested_quantity,
+        fulfilled_quantity: item.fulfilled_quantity,
+        remaining_quantity: item.remaining_quantity,
+        extraction: item.extraction,
+        urgency_analysis: item.urgency_analysis,
+        allowed_actions: isOpen(item.status) ? ['correct_quantity', 'cancel', 'duplicate'] : [],
+    });
+}
+
+/**
+ * Wrap a fake server that answers the queue, so it also answers what the request panel loads:
+ * GET /requests/{id} from the rows it served (with its dispatches and status changes applied, as
+ * the real server would), and empty dispatches, events and messages. Anything else, and a request
+ * it never served, goes to `reply`.
+ */
+export function withRequestPages(
+    reply: (sent: Sent) => Reply | Promise<Reply>,
+): (sent: Sent) => Promise<Reply> {
+    const known = new Map<string, QueueItem>();
+    // The panel can ask before the queue has loaded: the real server knows the request anyway.
+    let queueServed!: () => void;
+    const served = new Promise<void>((resolve) => (queueServed = resolve));
+    return async (sent) => {
+        const path = sent.url.replace(/^.*\/api\/v1/, '');
+        const detail = path === '/requests/queue' ? null : /^\/requests\/([^/]+)$/.exec(path);
+        if (sent.method === 'GET' && detail && known.has(detail[1]))
+            return { status: 200, data: asRequest(known.get(detail[1])!) };
+        if (sent.method === 'GET' && /^\/requests\/[^/]+\/(dispatches|events|messages)$/.test(path))
+            return { status: 200, data: [] };
+        const answer = await reply(sent);
+        if (answer.status >= 400) return answer;
+        if (sent.method === 'GET' && detail) {
+            const id = detail[1];
+            if ((answer.data as { id?: string })?.id === id) return answer; // the test's own
+            // A catch-all fake answers every URL with the queue: find the request in it.
+            const rows = Array.isArray(answer.data) ? (answer.data as QueueItem[]) : [];
+            const item = rows.find((r) => r.id === id);
+            if (item) known.set(id, item);
+            else await served;
+            const found = known.get(id);
+            return found ? { status: 200, data: asRequest(found) } : { status: 404, data: {} };
+        }
+        if (path === '/requests/queue' && Array.isArray(answer.data)) {
+            for (const item of answer.data as QueueItem[]) known.set(item.id, item);
+            queueServed();
+        }
+        const dispatch = /^\/requests\/([^/]+)\/dispatch\//.exec(path);
+        const item = dispatch && known.get(dispatch[1]);
+        if (item) {
+            const result = answer.data as DispatchResult;
+            const fulfilled = item.fulfilled_quantity + result.quantity_dispatched;
+            known.set(item.id, {
+                ...item,
+                status: result.request_status,
+                fulfilled_quantity: fulfilled,
+                remaining_quantity:
+                    item.requested_quantity == null ? null : item.requested_quantity - fulfilled,
+            });
+        }
+        const change = /^\/requests\/([^/]+)\/status$/.exec(path);
+        const changed = change && known.get(change[1]);
+        if (changed)
+            known.set(changed.id, {
+                ...changed,
+                status: (sent.body as { status: RequestStatus }).status,
+            });
+        return answer;
     };
 }

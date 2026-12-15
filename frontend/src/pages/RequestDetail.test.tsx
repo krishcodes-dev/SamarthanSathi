@@ -86,7 +86,8 @@ test('it shows the need, place, quantities, history and timeline', async () => {
     await waitFor(() => expect(document.title).toBe('Food request · SamarthanSathi'));
     expect(screen.getByText('15 of 40 sent')).toBeInTheDocument();
     expect(screen.getByText('In progress')).toBeInTheDocument();
-    expect(screen.getByText('Dharavi')).toBeInTheDocument();
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Dharavi')).toBeInTheDocument();
     expect(screen.getByText('Food need: +20')).toBeInTheDocument(); // the urgency reasoning
     const history = screen.getByRole('region', { name: 'Dispatches' });
     expect(within(history).getByText('15 units')).toBeInTheDocument();

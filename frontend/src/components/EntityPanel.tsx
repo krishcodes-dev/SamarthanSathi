@@ -4,9 +4,6 @@ import type { EntityExtraction } from '../api/client';
 // Boundary: location_alternatives is list[dict[str, Any]] on the backend; this is the shape it renders.
 type LocationAlternative = { value?: string; lat?: number; lng?: number; confidence: number };
 
-const percent = (value?: number | null) =>
-    value != null ? ` (${(value * 100).toFixed(0)}% confident)` : '';
-
 // Everything the extraction found, for a dispatcher who wants to check it.
 export default function EntityPanel({
     extraction,
@@ -21,9 +18,10 @@ export default function EntityPanel({
     const alternatives = (e.location_alternatives ?? []) as LocationAlternative[];
 
     const rows: [string, ReactNode][] = [
-        ['Need', e.need_type ? `${e.need_type}${percent(e.need_type_confidence)}` : missing],
-        ['Quantity', e.quantity ? `${e.quantity}${percent(e.quantity_confidence)}` : missing],
-        ['Location', e.location ? `${e.location}${percent(e.location_confidence)}` : missing],
+        // The confidences are secondary: the request panel's "How it was scored" has them.
+        ['Need', e.need_type || missing],
+        ['Quantity', e.quantity || missing],
+        ['Location', e.location || missing],
         [
             'Coordinates',
             e.latitude && e.longitude
