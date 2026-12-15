@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # An inbound message sent longer ago than this is a replay, not a delivery: ignored. Meta retries a
 # webhook for at most 7 days and Telegram keeps an undelivered update for 24 hours, so no genuine
-# delivery is this old (ADR 0035).
+# delivery is this old (ADR 0036).
 MAX_INBOUND_AGE = timedelta(days=7)
 
 # Reports listed by a bare status request, newest first: enough for anyone's recent reports,
