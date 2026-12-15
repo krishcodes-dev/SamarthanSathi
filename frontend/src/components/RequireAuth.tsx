@@ -5,6 +5,7 @@ import type { Role } from '../api/client';
 import { loginPath } from '../auth/paths';
 import useSession from '../store/useSession';
 import usePageTitle from '../utils/usePageTitle';
+import WakingNotice from './WakingNotice';
 
 /** A page for signed-in users only; `role` narrows it to one role (a 403 page for the rest). */
 export default function RequireAuth({ role, children }: { role?: Role; children: ReactNode }) {
@@ -13,16 +14,12 @@ export default function RequireAuth({ role, children }: { role?: Role; children:
 
     if (status === 'restoring' || status === 'waking') {
         return (
-            <main className="mx-auto max-w-xl px-4 py-16 text-center" aria-busy="true">
-                <Loader2 className="mx-auto mb-4 animate-spin text-muted" aria-hidden="true" />
+            <main className="mx-auto max-w-xl px-4 py-16" aria-busy="true">
                 {status === 'waking' ? (
-                    <p role="status" className="text-muted">
-                        <strong>Waking the server…</strong> This demo runs on a free server that
-                        sleeps when idle and takes about a minute to wake. Your page opens as soon
-                        as it answers.
-                    </p>
+                    <WakingNotice then="Your page opens as soon as it answers." />
                 ) : (
-                    <p role="status" className="text-muted">
+                    <p role="status" className="flex items-center justify-center gap-2 text-muted">
+                        <Loader2 className="animate-spin" aria-hidden="true" />
                         Checking your sign-in…
                     </p>
                 )}

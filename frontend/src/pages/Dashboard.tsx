@@ -7,9 +7,10 @@ import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import FindByCode from '../components/FindByCode';
 import Dialog from '../components/Dialog';
+import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
 import AppShell from '../components/AppShell';
-import { Info, AlertTriangle, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { Info, AlertTriangle, Plus, RefreshCw } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
@@ -125,17 +126,8 @@ export default function Dashboard() {
 
                 {/* The free server is asleep: say so calmly while it wakes */}
                 {backendStatus === 'waking' && (
-                    <div role="status" className="notice mb-6 notice-info text-fg">
-                        <Loader2
-                            size={18}
-                            className="mt-0.5 shrink-0 animate-spin"
-                            aria-hidden="true"
-                        />
-                        <span>
-                            <strong>Waking the server…</strong> This demo runs on a free server that
-                            sleeps when idle and takes about a minute to wake. The queue loads as
-                            soon as it answers.
-                        </span>
+                    <div className="card p-4">
+                        <WakingNotice then="The queue loads as soon as it answers." />
                     </div>
                 )}
 

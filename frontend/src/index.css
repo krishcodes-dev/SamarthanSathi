@@ -56,6 +56,43 @@
     }
 }
 
+/* The brand loader's two halves drawing together (BrandLoader.tsx, from docs/brand/loader). Here,
+   not in the SVG: the CSP blocks inline <style>. The reduced-motion rule above stops it. */
+.loader-top,
+.loader-body {
+    animation: 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.loader-top {
+    animation-name: loader-top;
+}
+.loader-body {
+    animation-name: loader-body;
+}
+@keyframes loader-top {
+    0%,
+    100% {
+        transform: translate(40px, -40px);
+        opacity: 0.25;
+    }
+    45%,
+    70% {
+        transform: none;
+        opacity: 1;
+    }
+}
+@keyframes loader-body {
+    0%,
+    100% {
+        transform: translate(-40px, 40px);
+        opacity: 0.25;
+    }
+    45%,
+    70% {
+        transform: none;
+        opacity: 1;
+    }
+}
+
 @layer components {
     /* min-h-11: 44 px, the smallest comfortable tap target. */
     .btn {
