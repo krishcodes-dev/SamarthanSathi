@@ -99,6 +99,7 @@ export default function CreateRequestForm({
                     requestData={previewData}
                     onConfirm={() => send(true)}
                     onCorrect={(corrections) => send(false, toSubmitCorrections(corrections))}
+                    onClose={() => setPreviewData(null)}
                 />
             )}
 

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import api, { type Provider, type Resource } from '../api/client';
-import Modal from './Modal';
+import Dialog from './Dialog';
 import { checkPlace, type Place } from '../utils/resources';
 import { checkReason, checkUnits, MAX_NAME_CHARS, MAX_REASON_CHARS } from '../utils/forms';
 
@@ -315,7 +315,11 @@ export default function ResourceControls({
             )}
 
             {panel === 'archive' && (
-                <Modal title="Archive this resource?" onClose={() => !busy && setPanel(null)}>
+                <Dialog
+                    title="Archive this resource?"
+                    onClose={() => !busy && setPanel(null)}
+                    busy={busy}
+                >
                     <p className="text-sm text-muted">
                         {r.provider_name} at {r.location_name} won't be matched or dispatched until
                         it's restored. Its dispatch history stays.
@@ -339,7 +343,7 @@ export default function ResourceControls({
                             Archive
                         </button>
                     </div>
-                </Modal>
+                </Dialog>
             )}
         </>
     );

@@ -3,6 +3,7 @@ import { levelCode, urgencyStyle } from '../utils/urgency';
 import type { PreviewResponse, ResourceType } from '../api/client';
 import { resourceTypeValues } from '../api/schema';
 import { Package, MapPin, Gauge, Check, X, Loader2 } from 'lucide-react';
+import Dialog from './Dialog';
 
 export type Corrections = { need_type?: ResourceType; location?: string };
 
@@ -10,10 +11,13 @@ export default function ConfirmationDialog({
     requestData,
     onConfirm,
     onCorrect,
+    onClose,
 }: {
     requestData: PreviewResponse | null;
     onConfirm: () => Promise<void>;
     onCorrect: (corrections: Corrections) => Promise<void>;
+    /** Back to the message, nothing sent. */
+    onClose: () => void;
 }) {
     const [showCorrection, setShowCorrection] = useState(false);
     const [corrections, setCorrections] = useState<Corrections>({});
@@ -54,123 +58,111 @@ export default function ConfirmationDialog({
     );
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-4">
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="confirm-title"
-                className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
-            >
-                <h2 id="confirm-title" className="text-lg font-semibold text-fg">
-                    Is this what you meant?
-                </h2>
-                <p className="mt-1 text-sm text-muted">
-                    Check what was understood before the report is sent.
-                </p>
+        <Dialog title="Is this what you meant?" onClose={onClose} busy={isSubmitting}>
+            <p className="text-sm text-muted">
+                Check what was understood before the report is sent.
+            </p>
 
-                <div className="my-5 space-y-3 rounded-lg bg-elevated p-4">
-                    {row(
-                        Package,
-                        'Need',
-                        <span className="capitalize">{extraction.need_type || 'Unknown'}</span>,
-                    )}
-                    {row(MapPin, 'Place', extraction.location || 'Unknown')}
-                    {row(
-                        Gauge,
-                        'Urgency',
-                        <span className="flex items-center gap-2">
-                            <span
-                                className={`chip text-sm font-bold ${urgency.bg} ${urgency.text}`}
-                            >
-                                {levelCode(urgency_analysis?.level) || 'N/A'}
-                            </span>
-                            <span className="text-sm font-medium text-muted">({urgency.name})</span>
-                        </span>,
-                    )}
-                </div>
-
-                {!showCorrection ? (
-                    <div className="flex gap-3">
-                        <button
-                            onClick={handleConfirm}
-                            disabled={isSubmitting}
-                            className="btn-primary flex-1"
-                            autoFocus
-                        >
-                            {isSubmitting ? (
-                                <Loader2 size={18} className="animate-spin" aria-label="Sending" />
-                            ) : (
-                                <>
-                                    <Check size={18} aria-hidden="true" /> Correct
-                                </>
-                            )}
-                        </button>
-                        <button
-                            onClick={() => setShowCorrection(true)}
-                            disabled={isSubmitting}
-                            className="btn-secondary flex-1"
-                        >
-                            <X size={18} aria-hidden="true" /> Incorrect
-                        </button>
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        <div>
-                            <label htmlFor="correct-need" className="label">
-                                Correct need
-                            </label>
-                            <select
-                                id="correct-need"
-                                className="field min-h-11"
-                                onChange={(e) =>
-                                    setCorrections({
-                                        ...corrections,
-                                        // The options below are exactly resourceTypeValues.
-                                        need_type: (e.target.value || undefined) as
-                                            ResourceType | undefined,
-                                    })
-                                }
-                            >
-                                <option value="">Keep as it is</option>
-                                {resourceTypeValues.map((type) => (
-                                    <option key={type} value={type}>
-                                        {type[0].toUpperCase() + type.slice(1)}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label htmlFor="correct-place" className="label">
-                                Correct place
-                            </label>
-                            <input
-                                id="correct-place"
-                                type="text"
-                                placeholder="E.g., Andheri West"
-                                className="field min-h-11"
-                                onChange={(e) =>
-                                    setCorrections({ ...corrections, location: e.target.value })
-                                }
-                            />
-                        </div>
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setShowCorrection(false)}
-                                className="btn-ghost flex-1"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleCorrect}
-                                disabled={isSubmitting}
-                                className="btn-primary flex-1"
-                            >
-                                {isSubmitting ? 'Submitting...' : 'Submit Correction'}
-                            </button>
-                        </div>
-                    </div>
+            <div className="my-5 space-y-3 rounded-lg border border-line bg-surface p-4">
+                {row(
+                    Package,
+                    'Need',
+                    <span className="capitalize">{extraction.need_type || 'Unknown'}</span>,
+                )}
+                {row(MapPin, 'Place', extraction.location || 'Unknown')}
+                {row(
+                    Gauge,
+                    'Urgency',
+                    <span className="flex items-center gap-2">
+                        <span className={`chip text-sm font-bold ${urgency.bg} ${urgency.text}`}>
+                            {levelCode(urgency_analysis?.level) || 'N/A'}
+                        </span>
+                        <span className="text-sm font-medium text-muted">({urgency.name})</span>
+                    </span>,
                 )}
             </div>
-        </div>
+
+            {!showCorrection ? (
+                <div className="flex gap-3">
+                    <button
+                        onClick={handleConfirm}
+                        disabled={isSubmitting}
+                        className="btn-primary flex-1"
+                        autoFocus
+                    >
+                        {isSubmitting ? (
+                            <Loader2 size={18} className="animate-spin" aria-label="Sending" />
+                        ) : (
+                            <>
+                                <Check size={18} aria-hidden="true" /> Correct
+                            </>
+                        )}
+                    </button>
+                    <button
+                        onClick={() => setShowCorrection(true)}
+                        disabled={isSubmitting}
+                        className="btn-secondary flex-1"
+                    >
+                        <X size={18} aria-hidden="true" /> Incorrect
+                    </button>
+                </div>
+            ) : (
+                <div className="space-y-4">
+                    <div>
+                        <label htmlFor="correct-need" className="label">
+                            Correct need
+                        </label>
+                        <select
+                            id="correct-need"
+                            className="field min-h-11"
+                            onChange={(e) =>
+                                setCorrections({
+                                    ...corrections,
+                                    // The options below are exactly resourceTypeValues.
+                                    need_type: (e.target.value || undefined) as
+                                        ResourceType | undefined,
+                                })
+                            }
+                        >
+                            <option value="">Keep as it is</option>
+                            {resourceTypeValues.map((type) => (
+                                <option key={type} value={type}>
+                                    {type[0].toUpperCase() + type.slice(1)}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="correct-place" className="label">
+                            Correct place
+                        </label>
+                        <input
+                            id="correct-place"
+                            type="text"
+                            placeholder="E.g., Andheri West"
+                            className="field min-h-11"
+                            onChange={(e) =>
+                                setCorrections({ ...corrections, location: e.target.value })
+                            }
+                        />
+                    </div>
+                    <div className="flex gap-3">
+                        <button
+                            onClick={() => setShowCorrection(false)}
+                            className="btn-ghost flex-1"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleCorrect}
+                            disabled={isSubmitting}
+                            className="btn-primary flex-1"
+                        >
+                            {isSubmitting ? 'Submitting...' : 'Submit Correction'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </Dialog>
     );
 }

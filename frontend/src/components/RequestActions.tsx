@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import api, { type CrisisRequest, type QueueItem } from '../api/client';
-import Modal from './Modal';
+import Dialog from './Dialog';
 import { duplicateCandidates } from '../utils/lifecycle';
 import { checkReason, checkUnits, MAX_REASON_CHARS } from '../utils/forms';
 import { timeAgo } from '../utils/time';
@@ -204,7 +204,7 @@ export default function RequestActions({
             )}
 
             {panel === 'cancel' && (
-                <Modal title="Cancel this request?" onClose={close}>
+                <Dialog title="Cancel this request?" onClose={close} busy={busy}>
                     <form noValidate onSubmit={submitCancel} className="space-y-3">
                         <p className="text-sm text-muted">
                             A cancelled request leaves the queue for good and takes no more
@@ -234,11 +234,11 @@ export default function RequestActions({
                             </button>
                         </div>
                     </form>
-                </Modal>
+                </Dialog>
             )}
 
             {panel === 'duplicate' && (
-                <Modal title="Mark as a duplicate?" onClose={close}>
+                <Dialog title="Mark as a duplicate?" onClose={close} busy={busy}>
                     <form noValidate onSubmit={submitDuplicate} className="space-y-3">
                         <p className="text-sm text-muted">
                             Pick the open request this one repeats. This one then leaves the queue
@@ -294,7 +294,7 @@ export default function RequestActions({
                             </button>
                         </div>
                     </form>
-                </Modal>
+                </Dialog>
             )}
         </div>
     );

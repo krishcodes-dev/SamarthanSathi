@@ -46,6 +46,7 @@ test.each([
             requestData={preview(level)}
             onConfirm={async () => {}}
             onCorrect={async () => {}}
+            onClose={() => {}}
         />,
     );
     expect(screen.getByText(code)).toHaveClass(bg);

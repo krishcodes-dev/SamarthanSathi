@@ -6,10 +6,11 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import FindByCode from '../components/FindByCode';
+import Dialog from '../components/Dialog';
 import useStore from '../store/useStore';
 import AccountMenu from '../components/AccountMenu';
 import ScreenNav from '../components/ScreenNav';
-import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
@@ -62,14 +63,6 @@ export default function Dashboard() {
         ),
         liveRefetch,
     );
-
-    // Escape closes the report form.
-    useEffect(() => {
-        if (!showDemoForm) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowDemoForm(false);
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [showDemoForm]);
 
     const status = {
         checking: ['bg-warning', 'Connecting'],
@@ -127,34 +120,19 @@ export default function Dashboard() {
                 </div>
 
                 {showDemoForm && (
-                    <div className="fixed inset-0 z-40 flex items-center justify-center bg-canvas/80 p-4">
-                        <div
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="report-title"
-                            className="card max-h-[90vh] w-full max-w-lg overflow-y-auto p-6"
-                        >
-                            <div className="mb-4 flex items-center justify-between">
-                                <h2 id="report-title" className="text-lg font-semibold">
-                                    New report
-                                </h2>
-                                <button
-                                    onClick={() => setShowDemoForm(false)}
-                                    className="btn-ghost -mr-3"
-                                    aria-label="Close"
-                                >
-                                    <X size={20} aria-hidden="true" />
-                                </button>
-                            </div>
-                            <p className="notice mb-4 notice-info text-fg">
-                                <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-                                Stands in for a citizen's SOS message: the text goes through the
-                                same pipeline.
-                            </p>
-                            {/* Stays open once sent, to show the report's code. */}
-                            <CreateRequestForm onSuccess={() => fetchQueue()} />
-                        </div>
-                    </div>
+                    <Dialog title="New report" wide onClose={() => setShowDemoForm(false)}>
+                        <p className="notice notice-info mb-4">
+                            <Info
+                                size={16}
+                                aria-hidden="true"
+                                className="mt-0.5 shrink-0 text-info"
+                            />
+                            Stands in for a citizen's SOS message: the text goes through the same
+                            pipeline.
+                        </p>
+                        {/* Stays open once sent, to show the report's code. */}
+                        <CreateRequestForm onSuccess={() => fetchQueue()} />
+                    </Dialog>
                 )}
 
                 {/* The free server is asleep: say so calmly while it wakes */}
