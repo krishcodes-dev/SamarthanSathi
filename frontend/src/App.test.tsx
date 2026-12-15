@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { AppRoutes } from './App';
@@ -14,10 +14,12 @@ function renderAt(path: string) {
     );
 }
 
-test('an unknown URL shows the 404 page with links back', () => {
+test('an unknown URL shows the 404 page with links home and to check a report', () => {
     renderAt('/no-such-page');
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(main.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+    expect(main.getByRole('link', { name: /Check a report/ })).toHaveAttribute('href', '/status');
 });
 
 test.each(['/', '/dashboard', '/no-such-page'])('the public-demo notice is shown on %s', (path) => {
@@ -46,6 +48,9 @@ test('the report page says it is not an emergency service and links to the bot',
 test.each([
     ['/', 'Clarity in crisis · SamarthanSathi'],
     ['/report', 'Report a need · SamarthanSathi'],
+    ['/status', 'Check a report · SamarthanSathi'],
+    ['/status/K7M2-9QXA', 'Check a report · SamarthanSathi'],
+    ['/login', 'Sign in · SamarthanSathi'],
     ['/dashboard', 'Dispatcher dashboard · SamarthanSathi'],
     ['/no-such-page', 'Page not found · SamarthanSathi'],
     ['/resources', 'Resources · SamarthanSathi'],

@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Loader2, LogIn } from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Clock, Loader2, LogIn } from 'lucide-react';
 import { SESSION_NOTICE, type DemoAccount } from '../auth/demoAccounts';
 import { safeNext } from '../auth/paths';
 import DemoAccounts from '../components/DemoAccounts';
+import PublicLayout from '../components/PublicLayout';
+import WakingNotice from '../components/WakingNotice';
 import useSession from '../store/useSession';
 import { WAKE_NOTICE_MS } from '../store/useStore';
 import usePageTitle from '../utils/usePageTitle';
@@ -51,12 +53,9 @@ export default function LoginPage() {
     };
 
     return (
-        <main className="mx-auto max-w-md px-4 py-6">
-            <Link to="/" className="btn-ghost -ml-3 px-3">
-                <ArrowLeft size={18} aria-hidden="true" /> Home
-            </Link>
-            <h1 className="mt-2 text-2xl font-semibold text-fg">Sign in</h1>
-            <p className="mb-6 mt-1 text-sm text-muted">
+        <PublicLayout>
+            <h1 className="text-3xl font-bold text-fg">Sign in</h1>
+            <p className="mb-6 mt-2 text-muted">
                 The dispatcher dashboard needs an account. Use one of the demo accounts below.
             </p>
 
@@ -94,12 +93,7 @@ export default function LoginPage() {
                         {error}
                     </p>
                 )}
-                {slow && (
-                    <p role="status" className="text-sm text-muted">
-                        <strong>Waking the server…</strong> It sleeps when idle and takes about a
-                        minute to wake.
-                    </p>
-                )}
+                {slow && <WakingNotice then="You're signed in as soon as it answers." />}
                 <button type="submit" disabled={busy} className="btn-primary w-full">
                     {busy ? (
                         <Loader2 size={16} aria-hidden="true" className="animate-spin" />
@@ -115,11 +109,11 @@ export default function LoginPage() {
                     Demo accounts
                 </h2>
                 <DemoAccounts onPick={fill} columns={1} />
-                <p className="notice mt-4 notice-warning text-fg">
+                <p className="notice notice-warning mt-4">
                     <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                     {SESSION_NOTICE}
                 </p>
             </section>
-        </main>
+        </PublicLayout>
     );
 }
