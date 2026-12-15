@@ -14,10 +14,10 @@ export default function EntityPanel({
     extraction?: Partial<EntityExtraction> | null;
 }) {
     if (!extraction) {
-        return <p className="text-sm text-gray-600">No extraction details for this request.</p>;
+        return <p className="text-sm text-muted">No extraction details for this request.</p>;
     }
     const e = extraction;
-    const missing = <span className="text-gray-500">not found</span>;
+    const missing = <span className="text-muted">not found</span>;
     const alternatives = (e.location_alternatives ?? []) as LocationAlternative[];
 
     const rows: [string, ReactNode][] = [
@@ -35,21 +35,21 @@ export default function EntityPanel({
     ];
 
     return (
-        <div className="rounded-lg bg-gray-50 p-4 text-sm">
+        <div className="rounded-lg bg-elevated p-4 text-sm">
             <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
                 {rows.map(([name, value]) => (
                     <div key={name}>
-                        <dt className="text-xs text-gray-600">{name}</dt>
-                        <dd className="text-gray-900">{value}</dd>
+                        <dt className="text-xs text-muted">{name}</dt>
+                        <dd className="text-fg">{value}</dd>
                     </div>
                 ))}
             </dl>
             {alternatives.length > 0 && (
-                <div className="mt-3 border-t border-gray-200 pt-3">
-                    <p className="text-xs text-amber-800">
+                <div className="mt-3 border-t border-line pt-3">
+                    <p className="text-xs text-warning">
                         The place was ambiguous. Other places it could be:
                     </p>
-                    <ul className="mt-1 text-gray-800">
+                    <ul className="mt-1 text-fg">
                         {alternatives.map((alt, idx) => (
                             <li key={idx}>
                                 {alt.value} ({(alt.confidence * 100).toFixed(0)}%)

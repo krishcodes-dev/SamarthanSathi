@@ -26,7 +26,7 @@ export default function FindByCode() {
     return (
         <form onSubmit={find} role="search" aria-label="Find a request by its code">
             <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="find-code" className="text-sm font-medium text-gray-700">
+                <label htmlFor="find-code" className="text-sm font-medium text-muted">
                     Find by code
                 </label>
                 <input
@@ -53,7 +53,7 @@ export default function FindByCode() {
                 </button>
             </div>
             {error && (
-                <p role="alert" className="mt-2 text-sm text-red-700">
+                <p role="alert" className="mt-2 text-sm text-danger">
                     {error}
                 </p>
             )}

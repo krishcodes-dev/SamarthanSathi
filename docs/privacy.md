@@ -56,8 +56,8 @@ value. Storage keeps the real number. There is no reveal in the demo: its passwo
 
 ## Retention
 
-The demo deletes everything every night: `reset_demo.py`, run by `.github/workflows/demo-reset.yml`
-at 02:47 IST, empties every table the app writes (requests, inbound and outbound messages,
+The demo deletes everything once a day: `reset_demo.py`, run by `.github/workflows/demo-reset.yml`,
+scheduled for 02:47 IST (GitHub has started it up to about 16 hours late), empties every table the app writes (requests, inbound and outbound messages,
 corrections, feedback, dispatches, audit events, sessions) and seeds the demo resources and
 accounts again. A report lives at most about a day in the tables. Neon's own restore history (its plan's history
 window) is outside the app's control and not covered here.

@@ -35,12 +35,12 @@ export default function LiveStatus() {
     return (
         <span role="status" className="text-xs">
             {live && (
-                <span className="flex items-center gap-1 text-green-800">
+                <span className="flex items-center gap-1 text-success">
                     <Radio size={14} aria-hidden="true" /> Live
                 </span>
             )}
             {paused && (
-                <span className="flex items-center gap-1 text-amber-800">
+                <span className="flex items-center gap-1 text-warning">
                     <WifiOff size={14} aria-hidden="true" /> Reconnecting… updates paused
                 </span>
             )}

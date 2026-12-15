@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle, Copy } from 'lucide-react';
+import { CheckCircle, Copy, Phone } from 'lucide-react';
 import { NEXT_STEP } from '../utils/reportStatus';
+import { EMERGENCY_LINE } from './DemoBanner';
 
-/** Shown once a report is stored: its code, large and easy to copy, and where to check on it. */
+/** Shown once a report is stored: its code, large and easy to copy, where to check on it, and how
+ * updates arrive. */
 export default function ReportConfirmation({
     code,
     onAnother,
@@ -25,29 +27,33 @@ export default function ReportConfirmation({
         <section role="status" aria-labelledby="sent-title" className="space-y-4">
             <h2
                 id="sent-title"
-                className="flex items-center gap-2 text-lg font-semibold text-green-800"
+                className="flex items-center gap-2 text-lg font-semibold text-success"
             >
                 <CheckCircle size={20} aria-hidden="true" /> Report sent
             </h2>
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-center">
-                <p className="text-sm text-gray-600">Your reference code</p>
+            <div className="rounded-xl border border-line bg-elevated p-5 text-center">
+                <p className="text-sm text-muted">Your reference code</p>
                 <p
-                    className="mt-1 font-mono text-4xl font-bold tracking-widest text-gray-900"
+                    className="mt-1 break-all font-mono text-3xl font-bold tabular-nums tracking-widest text-fg sm:text-5xl"
                     data-testid="reference-code"
                 >
                     {code}
                 </p>
-                <button onClick={copy} className="btn-secondary mt-3">
+                <button onClick={copy} className="btn-secondary mt-4">
                     <Copy size={16} aria-hidden="true" /> {copied ? 'Copied' : 'Copy code'}
                 </button>
                 {copied === false && (
-                    <p className="mt-2 text-sm text-gray-700">
+                    <p className="mt-2 text-sm text-fg">
                         Couldn't copy it: please write the code down.
                     </p>
                 )}
             </div>
-            <p className="text-sm text-gray-700">{NEXT_STEP}</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-sm text-fg">{NEXT_STEP}</p>
+            <p className="text-sm text-muted">
+                Updates show on its status page, here on the web: open it any time with the code.
+                Reports sent on Telegram or WhatsApp get their updates as replies in the chat.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
                 <Link to={`/status/${code}`} className="btn-primary">
                     Check its status
                 </Link>
@@ -55,6 +61,10 @@ export default function ReportConfirmation({
                     Send another report
                 </button>
             </div>
+            <p className="flex items-start gap-2 text-sm font-medium text-fg">
+                <Phone size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-danger" />
+                {EMERGENCY_LINE}
+            </p>
         </section>
     );
 }

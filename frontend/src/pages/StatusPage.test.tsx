@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { RequestStatus, StatusLookup } from '../api/client';
 import { fakeApi } from '../test/fakeApi';
 import { leaveAndReturn, REFERENCE_CODE } from '../test/data';
@@ -106,4 +106,19 @@ test('/status takes a code and opens its page', async () => {
     expect(await screen.findByText(sentence('new'))).toBeInTheDocument();
     // The server reads any case; the page sends what was typed.
     expect(sent[0].url).toMatch(/\/status\/k7m2-9qxa$/);
+});
+
+test('the answer says when it was checked, and nothing polls in the meantime', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 5));
+        const sent = fakeApi(() => ({ status: 200, data: lookup() }));
+        renderAt(`/status/${REFERENCE_CODE}`);
+        expect(await screen.findByText('Checked at 14:05')).toBeInTheDocument();
+        await act(() => vi.advanceTimersByTimeAsync(10 * 60_000)); // ten idle minutes
+        expect(sent).toHaveLength(1);
+        expect(screen.getByText('Checked at 14:05')).toBeInTheDocument();
+    } finally {
+        vi.useRealTimers();
+    }
 });

@@ -21,8 +21,8 @@ describe('levelCode', () => {
 });
 
 test.each([
-    ['U1 - Critical', 'U1 Critical', 'bg-red-100'],
-    ['U4 - Low', 'U4 Low', 'bg-blue-100'],
+    ['U1 - Critical', 'U1 Critical', 'bg-u1/10'],
+    ['U4 - Low', 'U4 Low', 'bg-u4/10'],
 ])('the badge styles %s from its code', (level, label, bg) => {
     render(<UrgencyBadge level={level} />);
     expect(screen.getByText(label).parentElement).toHaveClass(bg);
@@ -37,17 +37,19 @@ const preview = (level: string): PreviewResponse => ({
 });
 
 test.each([
-    ['U1 - Critical', 'U1', '(Critical)', 'bg-red-100'],
-    ['U2 - High', 'U2', '(High)', 'bg-orange-100'],
-    ['U5 - Minimal', 'U5', '(Minimal)', 'bg-gray-100'],
-])('the confirmation dialog shows %s as its code and name', (level, code, name, bg) => {
+    ['U1 - Critical', 'U1 Critical', 'bg-u1/10'],
+    ['U2 - High', 'U2 High', 'bg-u2/10'],
+    ['U5 - Minimal', 'U5 Minimal', 'bg-u5/10'],
+])('the confirmation dialog shows %s as its code and name', (level, label, bg) => {
     render(
         <ConfirmationDialog
             requestData={preview(level)}
             onConfirm={async () => {}}
             onCorrect={async () => {}}
+            onClose={() => {}}
         />,
     );
-    expect(screen.getByText(code)).toHaveClass(bg);
-    expect(screen.getByText(name)).toBeInTheDocument();
+    // The badge: the code, the exact label and the icon, on its tint.
+    expect(screen.getByText(label).parentElement).toHaveClass(bg);
+    expect(screen.getByText(label).parentElement!.querySelector('svg')).not.toBeNull();
 });

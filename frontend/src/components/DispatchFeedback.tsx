@@ -52,7 +52,7 @@ export default function DispatchFeedback({
                     <button
                         key={star}
                         type="button"
-                        className={`h-11 w-11 rounded-lg text-2xl hover:bg-gray-100 ${star <= value ? 'text-amber-500' : 'text-gray-300'}`}
+                        className={`h-11 w-11 rounded-lg text-2xl hover:bg-fg/10 ${star <= value ? 'text-warning' : 'text-muted'}`}
                         onClick={() => set(star)}
                         title={title}
                         aria-label={`${name}: ${star} of 5`}
@@ -66,14 +66,14 @@ export default function DispatchFeedback({
     );
 
     return (
-        <section className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+        <section className="mt-4 rounded-lg border border-line bg-elevated p-4">
             <div className="flex items-start justify-between gap-2">
-                <h5 className="text-sm font-semibold text-gray-900">How was this match?</h5>
+                <h5 className="text-sm font-semibold text-fg">How was this match?</h5>
                 <button onClick={handleSkip} className="btn-ghost -mr-2 -mt-2" aria-label="Close">
                     ✕
                 </button>
             </div>
-            <p className="mb-3 text-xs text-gray-600">Optional: it helps judge the rules.</p>
+            <p className="mb-3 text-xs text-muted">Optional: it helps judge the rules.</p>
 
             <form onSubmit={handleSubmit}>
                 {stars(

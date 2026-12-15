@@ -2,9 +2,9 @@ import type { Availability } from '../api/client';
 import { checkCoordinates, checkName } from './forms';
 
 export const AVAILABILITY: Record<Availability, { label: string; chip: string }> = {
-    available: { label: 'Available', chip: 'bg-green-50 text-green-800' },
-    out_of_stock: { label: 'Out of stock', chip: 'bg-amber-50 text-amber-800' },
-    archived: { label: 'Archived', chip: 'bg-gray-100 text-gray-700' },
+    available: { label: 'Available', chip: 'bg-success/10 text-success' },
+    out_of_stock: { label: 'Out of stock', chip: 'bg-warning/10 text-warning' },
+    archived: { label: 'Archived', chip: 'bg-elevated text-muted' },
 };
 
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);

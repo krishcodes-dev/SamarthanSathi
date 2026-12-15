@@ -1,193 +1,123 @@
-import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import ChannelBadge from './ChannelBadge';
+import EntityPanel from './EntityPanel';
+import ReasoningPanel from './ReasoningPanel';
+import ResourceMatchCard from './ResourceMatchCard';
+import Timeline from './Timeline';
+import UrgencyBadge from './UrgencyBadge';
 import {
-    MessageSquare,
-    BrainCircuit,
-    MapPin,
-    Ambulance,
-    CheckCircle,
-    ScanLine,
-    Database,
-} from 'lucide-react';
+    PIPELINE_STEPS,
+    SAMPLE_EXTRACTION,
+    SAMPLE_MATCH,
+    SAMPLE_MESSAGE,
+    SAMPLE_URGENCY,
+    sampleTimeline,
+} from '../pages/landingContent';
 
-export default function PipelineVisualizer() {
-    const [activeStep, setActiveStep] = useState(0);
+/** One step's picture, built from the components the app itself uses, on sample data. */
+function StepVisual({ step }: { step: number }) {
+    switch (step) {
+        case 0:
+            return (
+                <div className="space-y-3">
+                    <blockquote className="rounded-lg border border-line bg-surface p-4 text-base text-fg">
+                        “{SAMPLE_MESSAGE}”
+                    </blockquote>
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                        From any of
+                        <ChannelBadge channel="web" />
+                        <ChannelBadge channel="telegram" />
+                        <ChannelBadge channel="whatsapp" />
+                    </p>
+                </div>
+            );
+        case 1:
+            return (
+                <div className="space-y-3">
+                    <EntityPanel extraction={SAMPLE_EXTRACTION} />
+                    <p className="text-sm text-muted">
+                        The reporter answers “Yes, send it”, or corrects the need or the place.
+                    </p>
+                </div>
+            );
+        case 2:
+            return (
+                <div className="space-y-3">
+                    <UrgencyBadge level={SAMPLE_URGENCY.level} />
+                    <ReasoningPanel urgencyAnalysis={SAMPLE_URGENCY} />
+                </div>
+            );
+        case 3:
+            return <ResourceMatchCard match={SAMPLE_MATCH} requestId="sample" sample />;
+        default:
+            return <Timeline entries={sampleTimeline()} empty="" />;
+    }
+}
 
-    // Loop through the 4 steps
-    useEffect(() => {
-        // A decoration: people who asked for less motion get the still picture.
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-        const interval = setInterval(() => {
-            setActiveStep((prev) => (prev + 1) % 5); // 5 steps including reset pause
-        }, 2000);
-        return () => clearInterval(interval);
-    }, []);
-
-    const steps = [
-        {
-            id: 1,
-            title: 'Incoming Request',
-            icon: MessageSquare,
-            description: 'A free-text SOS message',
-            color: 'blue',
-            visual: (isActive: boolean) => (
-                <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-blue-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
-                >
-                    <MessageSquare
-                        size={32}
-                        className={isActive ? 'text-blue-600' : 'text-gray-400'}
-                    />
-                    {isActive && (
-                        <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full animate-bounce">
-                            SOS
-                        </div>
-                    )}
-                </div>
-            ),
-        },
-        {
-            id: 2,
-            title: 'Analysis',
-            icon: BrainCircuit,
-            description: 'Rules and spaCy extract the need; rules score urgency U1–U5',
-            color: 'purple',
-            visual: (isActive: boolean) => (
-                <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-purple-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
-                >
-                    <BrainCircuit
-                        size={32}
-                        className={isActive ? 'text-purple-600' : 'text-gray-400'}
-                    />
-                    {isActive && (
-                        <>
-                            <ScanLine
-                                size={48}
-                                className="absolute text-purple-400 animate-ping opacity-20"
-                            />
-                            <div className="absolute top-0 w-full h-1 bg-purple-500/20 animate-scan"></div>
-                        </>
-                    )}
-                </div>
-            ),
-        },
-        {
-            id: 3,
-            title: 'Geospatial Match',
-            icon: MapPin,
-            description: 'Nearby resources ranked by distance and stock',
-            color: 'orange',
-            visual: (isActive: boolean) => (
-                <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-orange-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
-                >
-                    <Database
-                        size={32}
-                        className={isActive ? 'text-orange-600' : 'text-gray-400'}
-                    />
-                    {isActive && (
-                        <div className="absolute inset-0 border-2 border-orange-400 rounded-full animate-[ping_1.5s_ease-in-out_infinite]"></div>
-                    )}
-                </div>
-            ),
-        },
-        {
-            id: 4,
-            title: 'Dispatch',
-            icon: Ambulance,
-            description: 'Stock reserved for the request',
-            color: 'green',
-            visual: (isActive: boolean) => (
-                <div
-                    className={`relative flex items-center justify-center w-16 h-16 rounded-2xl bg-white border-2 transition-all duration-500 ${isActive ? 'border-green-500 shadow-xl scale-110' : 'border-gray-100 grayscale opacity-50'}`}
-                >
-                    <CheckCircle
-                        size={32}
-                        className={isActive ? 'text-green-600' : 'text-gray-400'}
-                    />
-                    {isActive && (
-                        <div className="absolute -bottom-2 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">
-                            SENT
-                        </div>
-                    )}
-                </div>
-            ),
-        },
-    ];
-
+/**
+ * The pipeline, one step at a time, with its own controls: the landing page's scroll story moves
+ * it, and so do these buttons. No autoplay: it changes only when the visitor scrolls or clicks.
+ */
+export default function PipelineVisualizer({
+    active,
+    onSelect,
+}: {
+    active: number;
+    onSelect: (step: number) => void;
+}) {
+    const last = PIPELINE_STEPS.length - 1;
     return (
-        <div className="py-12 bg-gray-50/50 rounded-3xl border border-gray-100 overflow-hidden relative">
-            {/* Background Grid Accent */}
-            <div className="absolute inset-0 grid grid-cols-[repeat(20,minmax(0,1fr))] opacity-[0.02] pointer-events-none">
-                {[...Array(400)].map((_, i) => (
-                    <div key={i} className="border border-gray-900/10"></div>
-                ))}
+        <div className="rounded-3xl border border-line bg-surface/80 p-4 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <span className="chip border border-warning/30 bg-warning/10 text-warning">
+                    Sample data
+                </span>
+                <span className="text-xs tabular-nums text-muted">
+                    Step {active + 1} of {PIPELINE_STEPS.length}
+                </span>
             </div>
-
-            <div className="max-w-5xl mx-auto px-6 relative z-10">
-                {/* Desktop Horizontal Layout */}
-                <div className="hidden md:flex items-center justify-between relative">
-                    {/* Connecting Line */}
-                    <div className="absolute top-8 left-0 w-full h-1 bg-gray-200 -z-10 rounded-full overflow-hidden">
-                        <div
-                            className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-green-500 transition-all duration-500 ease-linear"
-                            style={{
-                                width: `${Math.min((activeStep / 3) * 100, 100)}%`,
-                                opacity: activeStep === 4 ? 0 : 1,
-                            }}
-                        />
-                    </div>
-
-                    {steps.map((step, idx) => {
-                        const isActive = idx === activeStep; // current step active
-                        const isPast = idx < activeStep; // past steps remain highlighted? Optional visual choice.
-
-                        return (
-                            <div
-                                key={step.id}
-                                className="flex flex-col items-center text-center w-64 group"
-                            >
-                                {step.visual(isActive || (isPast && activeStep !== 4))}
-
-                                <div className="mt-6">
-                                    <h4
-                                        className={`text-lg font-semibold ${isActive ? 'text-gray-900' : 'text-gray-700'}`}
-                                    >
-                                        {step.title}
-                                    </h4>
-                                    <p className="text-sm text-gray-600 mt-1 max-w-[180px]">
-                                        {step.description}
-                                    </p>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                {/* Mobile Vertical Layout */}
-                <div className="md:hidden space-y-8 relative">
-                    <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-200 -z-10">
-                        <div
-                            className="w-full bg-gradient-to-b from-blue-500 to-green-500 transition-all duration-500"
-                            style={{
-                                height: `${Math.min((activeStep / 3) * 100, 100)}%`,
-                                opacity: activeStep === 4 ? 0 : 1,
-                            }}
-                        />
-                    </div>
-
-                    {steps.map((step, idx) => (
-                        <div key={step.id} className="flex items-center gap-6">
-                            {step.visual(idx <= activeStep && activeStep !== 4)}
-                            <div className="">
-                                <h4 className="text-lg font-semibold text-gray-900">
-                                    {step.title}
-                                </h4>
-                                <p className="text-sm text-gray-600">{step.description}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+            <ol className="mb-4 grid grid-cols-5 gap-1" aria-label="Pipeline steps">
+                {PIPELINE_STEPS.map((step, i) => (
+                    <li key={step.short}>
+                        <button
+                            type="button"
+                            onClick={() => onSelect(i)}
+                            aria-current={i === active ? 'step' : undefined}
+                            className={`flex min-h-11 w-full flex-col items-center justify-center rounded-lg px-1 text-xs font-medium transition-colors ${
+                                i === active
+                                    ? 'bg-brand text-canvas'
+                                    : 'bg-elevated text-muted hover:text-fg'
+                            }`}
+                        >
+                            <span className="tabular-nums">{i + 1}</span>
+                            <span className="sr-only sm:not-sr-only">{step.short}</span>
+                        </button>
+                    </li>
+                ))}
+            </ol>
+            <div className="min-h-64">
+                <p className="mb-3 text-base font-semibold text-fg">
+                    {PIPELINE_STEPS[active].title}
+                </p>
+                <StepVisual step={active} />
+            </div>
+            <div className="mt-4 flex justify-between gap-2">
+                <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => onSelect(active - 1)}
+                    disabled={active === 0}
+                >
+                    <ChevronLeft size={16} aria-hidden="true" /> Previous step
+                </button>
+                <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => onSelect(active + 1)}
+                    disabled={active === last}
+                >
+                    Next step <ChevronRight size={16} aria-hidden="true" />
+                </button>
             </div>
         </div>
     );

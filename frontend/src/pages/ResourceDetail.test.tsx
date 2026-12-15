@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import type { AuditEvent, ResourceDispatch, Role } from '../api/client';
 import { AppRoutes } from '../App';
-import { ADMIN_NOTE } from '../components/ScreenLayout';
+import { ADMIN_NOTE } from '../components/AppShell';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import { REQUEST_ID, RESOURCE_ID, resource, session } from '../test/data';
 

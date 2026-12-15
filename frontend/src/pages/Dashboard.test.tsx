@@ -529,8 +529,8 @@ test('New report stays open once sent, to show the code, and refreshes the queue
     renderDashboard();
     await userEvent.click(await screen.findByRole('button', { name: /New report/ }));
     await userEvent.type(screen.getByLabelText(/What is happening/), 'Need an ambulance at Bandra');
-    await userEvent.click(screen.getByRole('button', { name: /Submit Report/ }));
-    await userEvent.click(await screen.findByRole('button', { name: /Correct$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Review report/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, send it' }));
     const dialog = screen.getByRole('dialog', { name: 'New report' });
     expect(await within(dialog).findByTestId('reference-code')).toHaveTextContent(REFERENCE_CODE);
     const queueFetches = sent.filter((s) => s.url.endsWith('/queue'));

@@ -6,15 +6,15 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import CreateRequestForm from '../components/CreateRequestForm';
 import EmptyState from '../components/EmptyState';
 import FindByCode from '../components/FindByCode';
+import Dialog from '../components/Dialog';
+import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
-import AccountMenu from '../components/AccountMenu';
-import ScreenNav from '../components/ScreenNav';
-import { ArrowLeft, Info, AlertTriangle, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { Info, AlertTriangle, Plus, RefreshCw } from 'lucide-react';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
 import throttle from '../utils/throttle';
-import { Link } from 'react-router-dom';
 
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
@@ -63,46 +63,29 @@ export default function Dashboard() {
         liveRefetch,
     );
 
-    // Escape closes the report form.
-    useEffect(() => {
-        if (!showDemoForm) return;
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowDemoForm(false);
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [showDemoForm]);
-
     const status = {
-        checking: ['bg-amber-400', 'Connecting'],
-        waking: ['bg-amber-400', 'Connecting'],
-        online: ['bg-green-600', 'Online'],
-        offline: ['bg-red-600', 'Offline'],
+        checking: ['bg-warning', 'Connecting'],
+        waking: ['bg-warning', 'Connecting'],
+        online: ['bg-success', 'Online'],
+        offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
     return (
         <ErrorBoundary>
             <NotificationToast />
 
-            <header className="border-b border-gray-200 bg-white">
-                <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                        <Link to="/" className="btn-ghost -ml-3 px-3" aria-label="Home">
-                            <ArrowLeft size={20} aria-hidden="true" />
-                        </Link>
-                        <div>
-                            <h1 className="text-lg font-semibold text-gray-900">
-                                Dispatcher dashboard
-                            </h1>
-                            <p className="flex items-center gap-1.5 text-xs text-gray-600">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${status[0]}`}
-                                    aria-hidden="true"
-                                />
-                                {status[1]}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <ScreenNav />
+            <AppShell
+                title="Dispatcher dashboard"
+                note={false}
+                subtitle={
+                    // The API's reachability, apart from the live stream (LiveStatus, in the nav).
+                    <span className="flex items-center gap-1.5">
+                        <span className={`h-2 w-2 rounded-full ${status[0]}`} aria-hidden="true" />
+                        {status[1]}
+                    </span>
+                }
+                actions={
+                    <>
                         <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
                             <Plus size={16} aria-hidden="true" /> New report
                         </button>
@@ -118,63 +101,33 @@ export default function Dashboard() {
                             />
                             Refresh
                         </button>
-                        <AccountMenu />
-                    </div>
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-5xl px-4 py-6">
+                    </>
+                }
+            >
                 <div className="mb-6">
                     <FindByCode />
                 </div>
 
                 {showDemoForm && (
-                    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
-                        <div
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="report-title"
-                            className="card max-h-[90vh] w-full max-w-lg overflow-y-auto p-6"
-                        >
-                            <div className="mb-4 flex items-center justify-between">
-                                <h2 id="report-title" className="text-lg font-semibold">
-                                    New report
-                                </h2>
-                                <button
-                                    onClick={() => setShowDemoForm(false)}
-                                    className="btn-ghost -mr-3"
-                                    aria-label="Close"
-                                >
-                                    <X size={20} aria-hidden="true" />
-                                </button>
-                            </div>
-                            <p className="notice mb-4 border-blue-100 bg-blue-50 text-blue-900">
-                                <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-                                Stands in for a citizen's SOS message: the text goes through the
-                                same pipeline.
-                            </p>
-                            {/* Stays open once sent, to show the report's code. */}
-                            <CreateRequestForm onSuccess={() => fetchQueue()} />
-                        </div>
-                    </div>
+                    <Dialog title="New report" wide onClose={() => setShowDemoForm(false)}>
+                        <p className="notice notice-info mb-4">
+                            <Info
+                                size={16}
+                                aria-hidden="true"
+                                className="mt-0.5 shrink-0 text-info"
+                            />
+                            Stands in for a citizen's SOS message: the text goes through the same
+                            pipeline.
+                        </p>
+                        {/* Stays open once sent, to show the report's code. */}
+                        <CreateRequestForm onSuccess={() => fetchQueue()} />
+                    </Dialog>
                 )}
 
                 {/* The free server is asleep: say so calmly while it wakes */}
                 {backendStatus === 'waking' && (
-                    <div
-                        role="status"
-                        className="notice mb-6 border-blue-100 bg-blue-50 text-blue-900"
-                    >
-                        <Loader2
-                            size={18}
-                            className="mt-0.5 shrink-0 animate-spin"
-                            aria-hidden="true"
-                        />
-                        <span>
-                            <strong>Waking the server…</strong> This demo runs on a free server that
-                            sleeps when idle and takes about a minute to wake. The queue loads as
-                            soon as it answers.
-                        </span>
+                    <div className="card p-4">
+                        <WakingNotice then="The queue loads as soon as it answers." />
                     </div>
                 )}
 
@@ -182,7 +135,7 @@ export default function Dashboard() {
                 {backendStatus === 'offline' && (
                     <div
                         role="alert"
-                        className="notice mb-6 flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
                     >
                         <AlertTriangle size={18} aria-hidden="true" />
                         <span className="flex-1">
@@ -198,7 +151,7 @@ export default function Dashboard() {
                 {error.queue && (
                     <div
                         role="alert"
-                        className="notice mb-6 flex-wrap items-center border-red-200 bg-red-50 text-red-700"
+                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
                     >
                         <span className="flex-1">
                             <strong>Couldn't load the queue.</strong> {error.queue}
@@ -233,10 +186,10 @@ export default function Dashboard() {
                 {requests.length > 0 && (
                     <section aria-labelledby="queue-title">
                         <div className="mb-3 flex items-baseline justify-between">
-                            <h2 id="queue-title" className="text-lg font-semibold text-gray-900">
+                            <h2 id="queue-title" className="text-lg font-semibold text-fg">
                                 Open requests ({requests.length})
                             </h2>
-                            <span className="text-xs text-gray-600">Most urgent first</span>
+                            <span className="text-xs text-muted">Most urgent first</span>
                         </div>
                         <div className="space-y-4">
                             {requests.map((request) => (
@@ -245,7 +198,7 @@ export default function Dashboard() {
                         </div>
                     </section>
                 )}
-            </main>
+            </AppShell>
         </ErrorBoundary>
     );
 }

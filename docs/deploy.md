@@ -320,7 +320,8 @@ showed it: the demo logins answered "Wrong email or password" until the reset se
 
 **If the morning queue still shows yesterday's requests**, run the reset by hand. GitHub runs
 schedules best-effort: they can start hours late or not at all (the first scheduled run started
-12 hours late, and the next night's never ran). The two nightly slots (02:47 and 04:13 IST) make a
+12 hours late, and the next night's never ran; on 12–14 December 2026 the runs started between
+14:39 and 17:27 IST, and 15 December's hadn't started by 18:45 IST). The two nightly slots (02:47 and 04:13 IST) make a
 missed night unlikely, not impossible. GitHub → **Actions** → **Demo reset** shows whether a
 `schedule` run happened last night.
 

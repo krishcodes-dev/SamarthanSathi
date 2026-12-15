@@ -322,7 +322,7 @@ test('signing out calls logout and goes to /login; the dashboard then sends you 
     const logout = sent.find((s) => path(s) === 'POST /auth/logout');
     expect(logout?.withCredentials).toBe(true);
 
-    await userEvent.click(screen.getByRole('link', { name: /Home/ }));
-    await userEvent.click(screen.getByRole('link', { name: 'Open the dispatcher dashboard' }));
+    await userEvent.click(screen.getByRole('link', { name: 'SamarthanSathi' })); // the logo, home
+    await userEvent.click(screen.getAllByRole('link', { name: 'Open the dashboard' })[0]);
     await waitFor(() => expect(where()).toBe('/login?next=%2Fdashboard'));
 });

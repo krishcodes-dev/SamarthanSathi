@@ -121,13 +121,13 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     <UrgencyBadge level={request.urgency_level} />
                     <span className={`chip ${status.chip}`}>{status.label}</span>
                     {request.requested_quantity != null && (
-                        <span className="chip bg-gray-100 text-gray-700">
+                        <span className="chip bg-elevated text-muted">
                             {sent} of {request.requested_quantity} sent
                         </span>
                     )}
                 </div>
-                <span className="flex items-center gap-2 text-xs text-gray-600">
-                    <span className="font-mono font-semibold text-gray-800" title="Reference code">
+                <span className="flex items-center gap-2 text-xs text-muted">
+                    <span className="font-mono font-semibold text-fg" title="Reference code">
                         {request.reference_code}
                     </span>
                     <ChannelBadge channel={request.channel} />
@@ -140,25 +140,25 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                 </span>
             </div>
 
-            <h3 id={titleId} className="mt-3 text-base font-semibold text-gray-900">
+            <h3 id={titleId} className="mt-3 text-base font-semibold text-fg">
                 {need}
                 {request.requested_quantity ? ` · ${request.requested_quantity} needed` : ''}
             </h3>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
                 <span className="flex items-center gap-1">
-                    <MapPin size={14} aria-hidden="true" className="text-gray-500" />
+                    <MapPin size={14} aria-hidden="true" className="text-muted" />
                     {extraction.location || 'Location not identified'}
                 </span>
                 {extraction.contact && (
                     <span className="flex items-center gap-1">
-                        <Phone size={14} aria-hidden="true" className="text-gray-500" />
+                        <Phone size={14} aria-hidden="true" className="text-muted" />
                         {extraction.contact}
                     </span>
                 )}
             </div>
 
             {/* The original message, and what the extraction is unsure of: secondary */}
-            <p className="mt-3 text-sm text-gray-600 break-words">“{request.raw_text}”</p>
+            <p className="mt-3 text-sm text-muted break-words">“{request.raw_text}”</p>
             {(extraction.overall_confidence != null ||
                 (extraction.flags && extraction.flags.length > 0)) && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -169,11 +169,11 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                         // Stored but asks for nothing (a question, thanks, an offer): a plain
                         // label, not a warning. It scores U5 and sorts last.
                         flag === NOT_A_REQUEST_FLAG ? (
-                            <span key={idx} className="chip bg-gray-100 text-gray-700">
+                            <span key={idx} className="chip bg-elevated text-muted">
                                 not a request
                             </span>
                         ) : (
-                            <span key={idx} className="chip bg-amber-50 text-amber-800">
+                            <span key={idx} className="chip bg-warning/10 text-warning">
                                 <AlertTriangle size={12} aria-hidden="true" />{' '}
                                 {flag.replace(/_/g, ' ')}
                             </span>
@@ -182,7 +182,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                 </div>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
                 {open && (
                     <button
                         onClick={handleFindResources}
@@ -231,14 +231,11 @@ export default function RequestCard({ request }: { request: QueueItem }) {
             )}
 
             {showMatches && (
-                <section className="mt-4 border-t border-gray-100 pt-4">
-                    <h4 className="mb-3 text-sm font-semibold text-gray-900">Nearby resources</h4>
+                <section className="mt-4 border-t border-line pt-4">
+                    <h4 className="mb-3 text-sm font-semibold text-fg">Nearby resources</h4>
 
                     {fulfilledBy && (
-                        <div
-                            role="status"
-                            className="notice flex-col border-green-200 bg-green-50 text-green-800"
-                        >
+                        <div role="status" className="notice flex-col notice-success text-success">
                             <span>
                                 Need met: this request is now fulfilled. Close it once it's
                                 confirmed, or look at its details.
@@ -254,7 +251,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                                 {detailsLink}
                             </span>
                             {closeError && (
-                                <span role="alert" className="text-red-700">
+                                <span role="alert" className="text-danger">
                                     {closeError}
                                 </span>
                             )}
@@ -266,7 +263,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     )}
 
                     {!fulfilledBy && matchError && (
-                        <div role="alert" className="notice border-red-200 bg-red-50 text-red-700">
+                        <div role="alert" className="notice notice-danger text-danger">
                             <span className="flex-1">Couldn't load resources: {matchError}</span>
                             <button
                                 onClick={() => fetchMatches(request.id)}
@@ -278,7 +275,7 @@ export default function RequestCard({ request }: { request: QueueItem }) {
                     )}
 
                     {!fulfilledBy && !isLoadingMatches && !matchError && matches.length === 0 && (
-                        <p className="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-600">
+                        <p className="rounded-lg bg-elevated p-4 text-center text-sm text-muted">
                             No matching resources found nearby.
                         </p>
                     )}

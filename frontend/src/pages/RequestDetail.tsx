@@ -9,7 +9,7 @@ import api, {
 } from '../api/client';
 import ChannelBadge from '../components/ChannelBadge';
 import ReporterMessages from '../components/ReporterMessages';
-import PageHeader from '../components/PageHeader';
+import AppShell from '../components/AppShell';
 import Section from '../components/Section';
 import Timeline from '../components/Timeline';
 import RelativeTime from '../components/RelativeTime';
@@ -88,26 +88,29 @@ export default function RequestDetail() {
 
     if (!current) {
         return (
-            <>
-                <PageHeader title="Request" />
-                <main className="mx-auto max-w-3xl px-4 py-6">
-                    {error ? (
-                        <div
-                            role="alert"
-                            className="notice flex-wrap items-center border-red-200 bg-red-50 text-red-700"
-                        >
-                            <span className="flex-1">
-                                <strong>Couldn't load this request.</strong> {error}
-                            </span>
-                            <button onClick={load} className="btn-secondary">
-                                Try again
-                            </button>
-                        </div>
-                    ) : (
-                        <LoadingSpinner text="Loading the request… (a sleeping server takes about a minute to wake)" />
-                    )}
-                </main>
-            </>
+            <AppShell
+                title="Request"
+                narrow
+                note={false}
+                back="/dashboard"
+                backLabel="Back to the dashboard"
+            >
+                {error ? (
+                    <div
+                        role="alert"
+                        className="notice flex-wrap items-center notice-danger text-danger"
+                    >
+                        <span className="flex-1">
+                            <strong>Couldn't load this request.</strong> {error}
+                        </span>
+                        <button onClick={load} className="btn-secondary">
+                            Try again
+                        </button>
+                    </div>
+                ) : (
+                    <LoadingSpinner text="Loading the request… (a sleeping server takes about a minute to wake)" />
+                )}
+            </AppShell>
         );
     }
 
@@ -121,123 +124,117 @@ export default function RequestDetail() {
     const extraction = r.extraction;
 
     return (
-        <>
-            <PageHeader
-                title={title}
-                subtitle={
-                    <>
-                        Reference{' '}
-                        <span className="font-mono font-semibold">{r.reference_code}</span>
-                    </>
-                }
-            />
-            <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
-                {error && (
-                    <p role="alert" className="notice border-red-200 bg-red-50 text-red-700">
-                        Couldn't refresh: {error}
+        <AppShell
+            title={title}
+            narrow
+            note={false}
+            back="/dashboard"
+            backLabel="Back to the dashboard"
+            subtitle={
+                <>
+                    Reference <span className="font-mono font-semibold">{r.reference_code}</span>
+                </>
+            }
+        >
+            {error && (
+                <p role="alert" className="notice notice-danger text-danger">
+                    Couldn't refresh: {error}
+                </p>
+            )}
+
+            <section className="card p-4 sm:p-5" aria-label="Summary">
+                <div className="flex flex-wrap items-center gap-2">
+                    <UrgencyBadge level={r.urgency_analysis?.level} />
+                    <span className={`chip ${status.chip}`}>{status.label}</span>
+                    <ChannelBadge channel={r.channel} />
+                    {r.requested_quantity != null && (
+                        <span className="chip bg-elevated text-muted">
+                            {r.fulfilled_quantity} of {r.requested_quantity} sent
+                        </span>
+                    )}
+                    {r.requested_quantity == null && (
+                        <span className="chip bg-elevated text-muted">
+                            {r.fulfilled_quantity} sent · quantity unknown
+                        </span>
+                    )}
+                    <RelativeTime iso={r.created_at} className="ml-auto text-xs text-muted" />
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                    <span className="flex items-center gap-1">
+                        <MapPin size={14} aria-hidden="true" className="text-muted" />
+                        {extraction?.location || 'Location not identified'}
+                    </span>
+                    {extraction?.contact && (
+                        <span className="flex items-center gap-1">
+                            <Phone size={14} aria-hidden="true" className="text-muted" />
+                            {extraction.contact}
+                        </span>
+                    )}
+                </div>
+                <p className="mt-3 text-sm text-muted break-words">“{r.raw_text}”</p>
+                {r.status_reason && (
+                    <p className="mt-3 text-sm text-fg">
+                        <strong>{status.label}:</strong> {r.status_reason}
                     </p>
                 )}
+                {r.duplicate_of && (
+                    <p className="mt-3 text-sm text-fg">
+                        Duplicate of{' '}
+                        <Link to={`/requests/${r.duplicate_of}`} className="text-link underline">
+                            request #{shortId(r.duplicate_of)}
+                        </Link>
+                    </p>
+                )}
+            </section>
 
-                <section className="card p-4 sm:p-5" aria-label="Summary">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <UrgencyBadge level={r.urgency_analysis?.level} />
-                        <span className={`chip ${status.chip}`}>{status.label}</span>
-                        <ChannelBadge channel={r.channel} />
-                        {r.requested_quantity != null && (
-                            <span className="chip bg-gray-100 text-gray-700">
-                                {r.fulfilled_quantity} of {r.requested_quantity} sent
-                            </span>
-                        )}
-                        {r.requested_quantity == null && (
-                            <span className="chip bg-gray-100 text-gray-700">
-                                {r.fulfilled_quantity} sent · quantity unknown
-                            </span>
-                        )}
-                        <RelativeTime
-                            iso={r.created_at}
-                            className="ml-auto text-xs text-gray-600"
-                        />
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
-                        <span className="flex items-center gap-1">
-                            <MapPin size={14} aria-hidden="true" className="text-gray-500" />
-                            {extraction?.location || 'Location not identified'}
-                        </span>
-                        {extraction?.contact && (
-                            <span className="flex items-center gap-1">
-                                <Phone size={14} aria-hidden="true" className="text-gray-500" />
-                                {extraction.contact}
-                            </span>
-                        )}
-                    </div>
-                    <p className="mt-3 text-sm text-gray-600 break-words">“{r.raw_text}”</p>
-                    {r.status_reason && (
-                        <p className="mt-3 text-sm text-gray-800">
-                            <strong>{status.label}:</strong> {r.status_reason}
-                        </p>
-                    )}
-                    {r.duplicate_of && (
-                        <p className="mt-3 text-sm text-gray-800">
-                            Duplicate of{' '}
-                            <Link
-                                to={`/requests/${r.duplicate_of}`}
-                                className="text-blue-700 underline"
+            <Section title="Actions">
+                <RequestActions request={r} onChanged={load} />
+            </Section>
+
+            <Section title="Why this urgency">
+                <ReasoningPanel urgencyAnalysis={r.urgency_analysis} />
+            </Section>
+
+            <Section title="Dispatches">
+                {dispatches.length === 0 ? (
+                    <p className="text-sm text-muted">Nothing sent yet.</p>
+                ) : (
+                    <ul className="divide-y divide-line">
+                        {dispatches.map((d) => (
+                            <li
+                                key={d.dispatch_id}
+                                className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
                             >
-                                request #{shortId(r.duplicate_of)}
-                            </Link>
-                        </p>
-                    )}
-                </section>
+                                <span>
+                                    <strong>
+                                        {d.quantity_dispatched} unit
+                                        {d.quantity_dispatched === 1 ? '' : 's'}
+                                    </strong>{' '}
+                                    from{' '}
+                                    <Link
+                                        to={`/resources/${d.resource_id}`}
+                                        className="text-link underline"
+                                    >
+                                        {d.resource_provider}
+                                    </Link>
+                                </span>
+                                <RelativeTime
+                                    iso={d.dispatched_at}
+                                    className="text-xs text-muted"
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Section>
 
-                <Section title="Actions">
-                    <RequestActions request={r} onChanged={load} />
-                </Section>
+            <Section title="Messages to the reporter">
+                <ReporterMessages messages={messages} />
+            </Section>
 
-                <Section title="Why this urgency">
-                    <ReasoningPanel urgencyAnalysis={r.urgency_analysis} />
-                </Section>
-
-                <Section title="Dispatches">
-                    {dispatches.length === 0 ? (
-                        <p className="text-sm text-gray-600">Nothing sent yet.</p>
-                    ) : (
-                        <ul className="divide-y divide-gray-100">
-                            {dispatches.map((d) => (
-                                <li
-                                    key={d.dispatch_id}
-                                    className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
-                                >
-                                    <span>
-                                        <strong>
-                                            {d.quantity_dispatched} unit
-                                            {d.quantity_dispatched === 1 ? '' : 's'}
-                                        </strong>{' '}
-                                        from{' '}
-                                        <Link
-                                            to={`/resources/${d.resource_id}`}
-                                            className="text-blue-700 underline"
-                                        >
-                                            {d.resource_provider}
-                                        </Link>
-                                    </span>
-                                    <RelativeTime
-                                        iso={d.dispatched_at}
-                                        className="text-xs text-gray-600"
-                                    />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Section>
-
-                <Section title="Messages to the reporter">
-                    <ReporterMessages messages={messages} />
-                </Section>
-
-                <Section title="Timeline">
-                    <Timeline entries={timeline} empty="No changes yet: reported and waiting." />
-                </Section>
-            </main>
-        </>
+            <Section title="Timeline">
+                <Timeline entries={timeline} empty="No changes yet: reported and waiting." />
+            </Section>
+        </AppShell>
     );
 }

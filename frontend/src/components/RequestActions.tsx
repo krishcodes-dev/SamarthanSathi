@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import api, { type CrisisRequest, type QueueItem } from '../api/client';
-import Modal from './Modal';
+import Dialog from './Dialog';
 import { duplicateCandidates } from '../utils/lifecycle';
 import { checkReason, checkUnits, MAX_REASON_CHARS } from '../utils/forms';
 import { timeAgo } from '../utils/time';
@@ -89,14 +89,12 @@ export default function RequestActions({
     };
 
     if (actions.length === 0) {
-        return (
-            <p className="text-sm text-gray-600">This request is finished: nothing more to do.</p>
-        );
+        return <p className="text-sm text-muted">This request is finished: nothing more to do.</p>;
     }
 
     const candidates = queue ? duplicateCandidates(queue, request.id) : [];
     const alert = error && (
-        <p role="alert" className="notice mt-3 border-red-200 bg-red-50 text-red-700">
+        <p role="alert" className="notice mt-3 notice-danger text-danger">
             {error}
         </p>
     );
@@ -145,7 +143,7 @@ export default function RequestActions({
                     </button>
                 )}
                 {actions.includes('cancel') && (
-                    <button className="btn-secondary text-red-700" onClick={() => open('cancel')}>
+                    <button className="btn-secondary text-danger" onClick={() => open('cancel')}>
                         Cancel request
                     </button>
                 )}
@@ -157,7 +155,7 @@ export default function RequestActions({
                 <form
                     noValidate
                     onSubmit={submitQuantity}
-                    className="mt-4 space-y-3 rounded-lg bg-gray-50 p-4"
+                    className="mt-4 space-y-3 rounded-lg bg-elevated p-4"
                 >
                     <div>
                         <label htmlFor="units-needed" className="label">
@@ -174,7 +172,7 @@ export default function RequestActions({
                             autoFocus
                         />
                         {request.status === 'in_progress' && (
-                            <p className="mt-1 text-xs text-gray-600">
+                            <p className="mt-1 text-xs text-muted">
                                 {request.fulfilled_quantity} already sent. At or below that, the
                                 request becomes fulfilled.
                             </p>
@@ -206,9 +204,9 @@ export default function RequestActions({
             )}
 
             {panel === 'cancel' && (
-                <Modal title="Cancel this request?" onClose={close}>
+                <Dialog title="Cancel this request?" onClose={close} busy={busy}>
                     <form noValidate onSubmit={submitCancel} className="space-y-3">
-                        <p className="text-sm text-gray-700">
+                        <p className="text-sm text-muted">
                             A cancelled request leaves the queue for good and takes no more
                             dispatches.
                         </p>
@@ -231,30 +229,26 @@ export default function RequestActions({
                             <button type="button" className="btn-ghost" onClick={close}>
                                 Keep it open
                             </button>
-                            <button
-                                type="submit"
-                                className="btn bg-red-700 text-white hover:bg-red-800"
-                                disabled={busy}
-                            >
+                            <button type="submit" className="btn-danger" disabled={busy}>
                                 Cancel request
                             </button>
                         </div>
                     </form>
-                </Modal>
+                </Dialog>
             )}
 
             {panel === 'duplicate' && (
-                <Modal title="Mark as a duplicate?" onClose={close}>
+                <Dialog title="Mark as a duplicate?" onClose={close} busy={busy}>
                     <form noValidate onSubmit={submitDuplicate} className="space-y-3">
-                        <p className="text-sm text-gray-700">
+                        <p className="text-sm text-muted">
                             Pick the open request this one repeats. This one then leaves the queue
                             for good.
                         </p>
                         {queue === null && !error && (
-                            <p className="text-sm text-gray-600">Loading the open requests…</p>
+                            <p className="text-sm text-muted">Loading the open requests…</p>
                         )}
                         {queue && candidates.length === 0 && (
-                            <p className="text-sm text-gray-600">
+                            <p className="text-sm text-muted">
                                 There is no other open request to point at.
                             </p>
                         )}
@@ -265,7 +259,7 @@ export default function RequestActions({
                                     {candidates.map((r) => (
                                         <label
                                             key={r.id}
-                                            className="flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50"
+                                            className="flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border border-line p-2 text-sm hover:bg-fg/10"
                                         >
                                             <input
                                                 type="radio"
@@ -277,7 +271,7 @@ export default function RequestActions({
                                             />
                                             <span>
                                                 <span className="font-medium">{describe(r)}</span>
-                                                <span className="block text-gray-600 break-words">
+                                                <span className="block text-muted break-words">
                                                     “{r.raw_text}”
                                                 </span>
                                             </span>
@@ -300,7 +294,7 @@ export default function RequestActions({
                             </button>
                         </div>
                     </form>
-                </Modal>
+                </Dialog>
             )}
         </div>
     );

@@ -8,7 +8,7 @@ import { fakeApi, type Sent } from '../../test/fakeApi';
 import { signInAs } from '../../test/data';
 import AdminProviders from './AdminProviders';
 import Resources from '../Resources';
-import { ADMIN_NOTE } from '../../components/ScreenLayout';
+import { ADMIN_NOTE } from '../../components/AppShell';
 
 const SION: Provider = { id: 'p-1', name: 'Sion Hospital', created_at: '2026-12-11T10:00:00Z' };
 const resource = (overrides: Partial<Resource> = {}): Resource => ({

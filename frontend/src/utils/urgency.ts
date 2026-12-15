@@ -12,51 +12,52 @@ type UrgencyStyle = {
     icon: LucideIcon;
 };
 
+// The colours are the urgency tokens (index.css): the hue as text, a 10 % tint behind it.
 // The backend sends the level as "U1 - Critical" … "U5 - Minimal"; everything here keys on the code.
 const URGENCY: Record<LevelCode, UrgencyStyle> = {
     U1: {
         name: 'Critical',
         label: 'U1 Critical',
-        bg: 'bg-red-100',
-        text: 'text-red-700',
-        border: 'border-red-200',
-        bar: 'border-l-red-600',
+        bg: 'bg-u1/10',
+        text: 'text-u1',
+        border: 'border-u1/30',
+        bar: 'border-l-u1',
         icon: AlertOctagon,
     },
     U2: {
         name: 'High',
         label: 'U2 High',
-        bg: 'bg-orange-100',
-        text: 'text-orange-700',
-        border: 'border-orange-200',
-        bar: 'border-l-orange-500',
+        bg: 'bg-u2/10',
+        text: 'text-u2',
+        border: 'border-u2/30',
+        bar: 'border-l-u2',
         icon: AlertTriangle,
     },
     U3: {
         name: 'Medium',
         label: 'U3 Medium',
-        bg: 'bg-yellow-100',
-        text: 'text-yellow-800',
-        border: 'border-yellow-200',
-        bar: 'border-l-yellow-500',
+        bg: 'bg-u3/10',
+        text: 'text-u3',
+        border: 'border-u3/30',
+        bar: 'border-l-u3',
         icon: AlertCircle,
     },
     U4: {
         name: 'Low',
         label: 'U4 Low',
-        bg: 'bg-blue-100',
-        text: 'text-blue-700',
-        border: 'border-blue-200',
-        bar: 'border-l-blue-500',
+        bg: 'bg-u4/10',
+        text: 'text-u4',
+        border: 'border-u4/30',
+        bar: 'border-l-u4',
         icon: Info,
     },
     U5: {
         name: 'Minimal',
         label: 'U5 Minimal',
-        bg: 'bg-gray-100',
-        text: 'text-gray-600',
-        border: 'border-gray-200',
-        bar: 'border-l-gray-300',
+        bg: 'bg-u5/10',
+        text: 'text-u5',
+        border: 'border-u5/30',
+        bar: 'border-l-u5',
         icon: CheckCircle,
     },
 };
@@ -64,10 +65,10 @@ const URGENCY: Record<LevelCode, UrgencyStyle> = {
 const UNKNOWN: UrgencyStyle = {
     name: 'Unknown',
     label: 'U?',
-    bg: 'bg-gray-100',
-    text: 'text-gray-600',
-    border: 'border-gray-200',
-    bar: 'border-l-gray-300',
+    bg: 'bg-elevated',
+    text: 'text-muted',
+    border: 'border-line',
+    bar: 'border-l-line',
     icon: Info,
 };
 
