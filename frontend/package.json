@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-no-data-urls.mjs",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "format": "prettier --write src",
