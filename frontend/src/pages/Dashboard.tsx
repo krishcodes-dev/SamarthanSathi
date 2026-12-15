@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { CrisisRequest } from '../api/client';
-import { AlertTriangle, ArrowLeft, Info, Plus, RefreshCw } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    Info,
+    List,
+    Map as MapIcon,
+    Plus,
+    RefreshCw,
+} from 'lucide-react';
 import type { QueueItem, RequestStatus } from '../api/client';
 import AppShell from '../components/AppShell';
 import CreateRequestForm from '../components/CreateRequestForm';
@@ -11,6 +19,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import FindByCode from '../components/FindByCode';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import QueueList from '../components/QueueList';
+import QueueMap from '../components/QueueMap';
 import RequestPanel from '../components/RequestPanel';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
@@ -52,6 +61,9 @@ export default function Dashboard() {
     const selectedId = params.get('request');
     const statusFilter = params.get('status') as RequestStatus | null;
     const urgencyFilter = params.get('urgency') as LevelCode | null;
+    const mapView = params.get('view') === 'map';
+    // Below the side-by-side width, a pin is chosen first (its card shows), then opened.
+    const [pinned, setPinned] = useState<string | null>(null);
 
     const [showDemoForm, setShowDemoForm] = useState(false);
     // The open request's panel reloads when this changes: the page's one live stream drives it.
@@ -160,6 +172,25 @@ export default function Dashboard() {
                 </h2>
                 <span className="text-xs text-muted">Most urgent first</span>
             </div>
+            <div role="group" aria-label="Show the queue as" className="flex gap-2">
+                {(
+                    [
+                        ['', 'List', List],
+                        ['map', 'Map', MapIcon],
+                    ] as const
+                ).map(([value, label, Icon]) => (
+                    <button
+                        key={label}
+                        type="button"
+                        aria-pressed={mapView === (value === 'map')}
+                        onClick={() => setParam({ view: value })}
+                        className={mapView === (value === 'map') ? 'btn-primary' : 'btn-secondary'}
+                    >
+                        <Icon size={16} aria-hidden="true" />
+                        {label}
+                    </button>
+                ))}
+            </div>
             <div className="flex flex-wrap gap-3">
                 <div className="min-w-0 flex-1">
                     <label htmlFor="filter-status" className="label">
@@ -230,9 +261,19 @@ export default function Dashboard() {
                     Nothing in this list matches the filters.
                 </p>
             )}
-            <div className="xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto xl:pr-1">
-                <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
-            </div>
+            {mapView ? (
+                <QueueMap
+                    rows={shown}
+                    selectedId={wide ? selectedId : (pinned ?? selectedId)}
+                    heldIds={held}
+                    onSelect={wide ? open : setPinned}
+                    onOpen={open}
+                />
+            ) : (
+                <div className="xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto xl:pr-1">
+                    <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
+                </div>
+            )}
         </section>
     );
 

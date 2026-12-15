@@ -19,12 +19,15 @@ export default function QueueList({
     selectedId,
     heldIds,
     onOpen,
+    label = 'Open requests',
 }: {
     rows: QueueItem[];
     selectedId: string | null;
     /** Requests with a feedback form open */
     heldIds: string[];
     onOpen: (id: string) => void;
+    /** The list's accessible name */
+    label?: string;
 }) {
     const [focusedId, setFocusedId] = useState<string | null>(null);
     const ids = rows.map((r) => r.id);
@@ -45,7 +48,7 @@ export default function QueueList({
     };
 
     return (
-        <ul aria-label="Open requests" className="space-y-2" onKeyDown={move}>
+        <ul aria-label={label} className="space-y-2" onKeyDown={move}>
             {rows.map((r) => {
                 const selected = r.id === selectedId;
                 const level = urgencyStyle(r.urgency_level);

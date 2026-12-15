@@ -385,3 +385,26 @@ test('a dispatch shows the stock the server reports, not a guess', async () => {
     expect(screen.getByText('5 units available')).toBeInTheDocument();
     expect(screen.queryByText('3 units available')).toBeNull();
 });
+
+// ----- the map (step 5) -----
+
+test('the map view is a toggle kept in the URL, and keeps the filters', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: rows() };
+        if (req.url.endsWith('/resources')) return { status: 200, data: [] };
+        return { status: 200, data: {} };
+    });
+    renderWorkspace('/dashboard?urgency=U1');
+    const map = await screen.findByRole('button', { name: 'Map' });
+    expect(map).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(map);
+    expect(location()).toBe('/dashboard?urgency=U1&view=map');
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('region', { name: 'Map of the queue' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Open requests' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(location()).toBe('/dashboard?urgency=U1');
+    expect(await screen.findByRole('list', { name: 'Open requests' })).toBeInTheDocument();
+});

@@ -1,0 +1,84 @@
+/* The map's own styles: they load with its chunk, not with every page. Colours are the tokens. */
+
+.leaflet-container {
+    background: rgb(var(--c-canvas));
+    font-family: inherit;
+}
+
+/* Leaflet's attribution, readable on the dark tiles; always shown (Stadia's terms). */
+.leaflet-container .leaflet-control-attribution {
+    background: rgb(var(--c-canvas) / 0.85);
+    color: rgb(var(--c-muted));
+}
+.leaflet-container .leaflet-control-attribution a {
+    color: rgb(var(--c-link));
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+    background: rgb(var(--c-elevated));
+    color: rgb(var(--c-fg));
+    border-bottom-color: rgb(var(--c-line));
+}
+
+.map-pin-wrap {
+    background: none;
+    border: 0;
+}
+.leaflet-marker-icon:focus-visible {
+    outline: 3px solid rgb(var(--c-ring));
+    outline-offset: 2px;
+    border-radius: 9999px;
+}
+
+/* A request: a circle with its U-number (the text is the cue; the border repeats the hue). */
+.map-pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 2px solid rgb(var(--c-fg));
+    border-radius: 9999px;
+    background: rgb(var(--c-elevated));
+    color: rgb(var(--c-fg));
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.map-pin-u1 {
+    border-color: rgb(var(--c-u1));
+}
+.map-pin-u2 {
+    border-color: rgb(var(--c-u2));
+}
+.map-pin-u3 {
+    border-color: rgb(var(--c-u3));
+}
+.map-pin-u4 {
+    border-color: rgb(var(--c-u4));
+}
+.map-pin-u5 {
+    border-color: rgb(var(--c-u5));
+}
+
+/* A resource: the second shape, a square. */
+.map-pin-resource {
+    border-radius: 6px;
+    border-color: rgb(var(--c-muted));
+    width: 26px;
+    height: 26px;
+    margin: 3px;
+}
+
+.map-pin-selected {
+    outline: 3px solid rgb(var(--c-fg));
+    outline-offset: 2px;
+}
+
+.map-line {
+    stroke: rgb(var(--c-muted));
+    stroke-width: 2;
+    stroke-dasharray: 6 6;
+    fill: none;
+}

@@ -17,6 +17,7 @@ import ChannelBadge from './ChannelBadge';
 import DispatchFeedback from './DispatchFeedback';
 import EntityPanel from './EntityPanel';
 import LoadingSpinner from './LoadingSpinner';
+import MatchesMap from './MatchesMap';
 import ReasoningPanel from './ReasoningPanel';
 import RelativeTime from './RelativeTime';
 import ReporterMessages from './ReporterMessages';
@@ -280,24 +281,27 @@ export default function RequestPanel({
                     ) : matches.length === 0 ? (
                         <p className="text-sm text-muted">No matching resources found nearby.</p>
                     ) : (
-                        <ol className="space-y-3" aria-label="Ranked resources">
-                            {matches.map((match, i) => (
-                                <li key={match.resource_id}>
-                                    <ResourceMatchCard
-                                        match={match}
-                                        rank={i + 1}
-                                        requestId={id}
-                                        remainingQuantity={matchData?.remaining_quantity}
-                                        onDispatch={handleDispatch}
-                                        onConflict={() => {
-                                            fetchMatches(id); // the stock
-                                            load(); // the need
-                                        }}
-                                        requestLabel={`${r.reference_code} (${need})`}
-                                    />
-                                </li>
-                            ))}
-                        </ol>
+                        <>
+                            <MatchesMap request={r} matches={matches} />
+                            <ol className="mt-3 space-y-3" aria-label="Ranked resources">
+                                {matches.map((match, i) => (
+                                    <li key={match.resource_id}>
+                                        <ResourceMatchCard
+                                            match={match}
+                                            rank={i + 1}
+                                            requestId={id}
+                                            remainingQuantity={matchData?.remaining_quantity}
+                                            onDispatch={handleDispatch}
+                                            onConflict={() => {
+                                                fetchMatches(id); // the stock
+                                                load(); // the need
+                                            }}
+                                            requestLabel={`${r.reference_code} (${need})`}
+                                        />
+                                    </li>
+                                ))}
+                            </ol>
+                        </>
                     )}
                 </Section>
             )}
