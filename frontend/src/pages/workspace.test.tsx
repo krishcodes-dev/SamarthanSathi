@@ -1,0 +1,245 @@
+// The dispatcher workspace (Phase 9C): the held feedback form, and the selection and focus rules.
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { QueueItem } from '../api/client';
+import useStore from '../store/useStore';
+import { fakeApi, type Sent } from '../test/fakeApi';
+import { fakeStream } from '../test/fakeStream';
+import {
+    dispatched,
+    leaveAndReturn,
+    match,
+    matches,
+    queueItem,
+    REQUEST_ID,
+    signInAs,
+} from '../test/data';
+import { setWidth } from '../test/media';
+import { LIVE_REFETCH_MS, LIVE_RETRY_BASE_MS } from '../utils/useLiveEvents';
+import Dashboard from './Dashboard';
+
+const OTHER_ID = '44444444-4444-4444-4444-444444444444';
+const NEW_IDS = ['55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666'];
+const COMMENT = 'The road by the station was blocked; we went round by the flyover.';
+
+const event = (kind: string, id: string) => `data: ${JSON.stringify({ kind, id })}\n\n`;
+
+beforeEach(() => {
+    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking', held: [] });
+    vi.spyOn(Math, 'random').mockReturnValue(0); // reconnects after exactly LIVE_RETRY_BASE_MS
+    setWidth(1440);
+});
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+/** Where the router is: the workspace keeps its selection, filters and view in the URL. */
+function Location() {
+    const { pathname, search } = useLocation();
+    return <output data-testid="location">{pathname + search}</output>;
+}
+
+function renderWorkspace(path = '/dashboard') {
+    signInAs('dispatcher');
+    render(
+        <MemoryRouter initialEntries={[path]}>
+            <Routes>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/requests/:id" element={<p>Request page</p>} />
+            </Routes>
+            <Location />
+        </MemoryRouter>,
+    );
+}
+const location = () => screen.getByTestId('location').textContent;
+
+/** Let the live refetch's throttle window pass, so the next event refetches at once. */
+const pastThrottle = () => act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS * 2));
+
+// ----- the rule this phase must not break -----
+
+/** Open the request's matches and dispatch the whole need: the feedback form opens. */
+async function dispatchTheWholeNeed() {
+    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    return screen.findByLabelText('Comment');
+}
+
+test('the held feedback form keeps what was typed through fulfilment, removal, refetches and a reconnect', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let phase: 'open' | 'fulfilled' | 'removed' = 'open';
+    const sent = fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) {
+            const item = queueItem({ quantity: 3 });
+            if (phase === 'open') return { status: 200, data: [item] };
+            if (phase === 'fulfilled')
+                return {
+                    status: 200,
+                    data: [{ ...item, status: 'fulfilled', fulfilled_quantity: 3 }],
+                };
+            return { status: 200, data: [] }; // it has left the queue
+        }
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/')) {
+            phase = 'fulfilled';
+            return { status: 201, data: dispatched(3, 'fulfilled') };
+        }
+        return { status: 200, data: {} };
+    });
+    const streams = fakeStream();
+    renderWorkspace();
+    await waitFor(() => expect(streams).toHaveLength(1));
+
+    const comment = await dispatchTheWholeNeed();
+    await userEvent.type(comment, COMMENT);
+    await userEvent.click(screen.getByRole('button', { name: 'Resource matching: 4 of 5' }));
+    const queueCalls = () => sent.filter((s) => s.url.endsWith('/queue')).length;
+
+    // Another dispatcher's event: the request is fulfilled.
+    await pastThrottle();
+    let before = queueCalls();
+    act(() => streams[0].send(event('request_changed', REQUEST_ID)));
+    await waitFor(() => expect(queueCalls()).toBe(before + 1));
+
+    // It leaves the queue.
+    phase = 'removed';
+    await pastThrottle();
+    before = queueCalls();
+    act(() => streams[0].send(event('request_changed', REQUEST_ID)));
+    await waitFor(() => expect(queueCalls()).toBe(before + 1));
+
+    // A refetch on coming back to the tab, and a reconnect (which refetches too).
+    await pastThrottle();
+    before = queueCalls();
+    act(() => leaveAndReturn());
+    await waitFor(() => expect(queueCalls()).toBeGreaterThan(before));
+    await waitFor(() => expect(streams.length).toBeGreaterThan(1));
+    const live = streams[streams.length - 1];
+    await pastThrottle();
+    before = queueCalls();
+    act(() => live.end());
+    await act(() => vi.advanceTimersByTimeAsync(LIVE_RETRY_BASE_MS + 50));
+    await waitFor(() => expect(queueCalls()).toBeGreaterThan(before));
+
+    expect(screen.getByLabelText('Comment')).toHaveValue(COMMENT);
+    expect(screen.getByRole('button', { name: 'Resource matching: 4 of 5' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+    );
+    expect(screen.getByRole('button', { name: 'Submit Feedback' })).toBeEnabled();
+});
+
+// ----- selection and focus (step 2: the queue and the detail side by side) -----
+
+const rows = (): QueueItem[] => [
+    queueItem({ quantity: 3 }),
+    queueItem(
+        { need_type: 'water', location: 'Kurla' },
+        {
+            id: OTHER_ID,
+            reference_code: 'WWWW-2222',
+            need_type: 'water',
+            urgency_level: 'U3 - Medium',
+            raw_text: 'Water needed in Kurla',
+        },
+    ),
+];
+const arrivals = (): QueueItem[] =>
+    NEW_IDS.map((id, i) =>
+        queueItem(
+            { need_type: 'shelter', location: `Dadar ${i}` },
+            { id, reference_code: `NEW${i}-AAAA`, need_type: 'shelter', raw_text: `New ${i}` },
+        ),
+    );
+
+/** The queue answers `current()`; matches, detail and the rest answer something harmless. */
+function serve(current: () => QueueItem[]) {
+    return fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: current() };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([], 3) };
+        if (/\/(dispatches|events|messages)$/.test(req.url)) return { status: 200, data: [] };
+        return { status: 200, data: {} };
+    });
+}
+
+const queueList = () => screen.findByRole('list', { name: /Open requests/ });
+const row = async (name: RegExp) =>
+    within(await queueList()).findByRole('button', { name, hidden: false });
+
+test.fails('selecting a row puts it in the URL and marks it by more than colour', async () => {
+    serve(rows);
+    renderWorkspace();
+    const water = await row(/Water/);
+    await userEvent.click(water);
+    expect(location()).toBe(`/dashboard?request=${OTHER_ID}`);
+    expect(water).toHaveAttribute('aria-current', 'true');
+    expect(within(water).getByText('Selected')).toBeInTheDocument();
+});
+
+test.fails(
+    'a refresh keeps the selection, the focus and the URL, and announces new requests once',
+    async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        let queue = rows();
+        serve(() => queue);
+        const streams = fakeStream();
+        renderWorkspace(`/dashboard?request=${OTHER_ID}`);
+        await waitFor(() => expect(streams).toHaveLength(1));
+        const water = await row(/Water/);
+        water.focus();
+
+        queue = [...arrivals(), ...rows()]; // two new requests, ranked above
+        await pastThrottle();
+        act(() => {
+            for (const id of NEW_IDS) streams[0].send(event('request_created', id));
+        });
+        await screen.findByRole('button', { name: /Shelter.*Dadar 0/ });
+        await pastThrottle();
+
+        expect(water).toHaveFocus();
+        expect(water).toHaveAttribute('aria-current', 'true');
+        expect(location()).toBe(`/dashboard?request=${OTHER_ID}`);
+        const announcer = screen.getByTestId('queue-announcer');
+        expect(announcer).toHaveAttribute('role', 'status');
+        expect(announcer).toHaveTextContent(/^2 new requests$/);
+    },
+);
+
+test.fails('arrow keys move between rows; Enter opens one', async () => {
+    serve(rows);
+    renderWorkspace();
+    const medical = await row(/Medical/);
+    medical.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(await row(/Water/)).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(medical).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(location()).toBe(`/dashboard?request=${REQUEST_ID}`);
+});
+
+test.fails(
+    'filters, view and selection come back from the URL, labelled as over this list',
+    async () => {
+        serve(rows);
+        renderWorkspace(`/dashboard?status=new&urgency=U3&request=${OTHER_ID}`);
+        expect(await screen.findByLabelText('Status, in this list')).toHaveValue('new');
+        expect(screen.getByLabelText('Urgency, in this list')).toHaveValue('U3');
+        expect(await row(/Water/)).toHaveAttribute('aria-current', 'true');
+        expect(within(await queueList()).queryByRole('button', { name: /Medical/ })).toBeNull();
+        expect(screen.getByText('Showing 1 of 2 requests in this list')).toBeInTheDocument();
+    },
+);
+
+test.fails('below 768 px a row opens the request page', async () => {
+    setWidth(390);
+    serve(rows);
+    renderWorkspace();
+    await userEvent.click(await row(/Water/));
+    expect(location()).toBe(`/requests/${OTHER_ID}`);
+});
