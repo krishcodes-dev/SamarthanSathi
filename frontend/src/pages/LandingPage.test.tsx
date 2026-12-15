@@ -1,26 +1,173 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { DEMO_ACCOUNTS } from '../auth/demoAccounts';
 import LandingPage from './LandingPage';
+import { DESCRIPTOR, NLP_RESULTS_URL, PIPELINE_STEPS } from './landingContent';
 
-test('the landing page offers two ways in: report a need, or open the dashboard', () => {
+const renderLanding = () =>
     render(
         <MemoryRouter>
             <LandingPage />
         </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: /Report a need/ })).toHaveAttribute('href', '/report');
-    expect(screen.getByRole('link', { name: 'Open the dispatcher dashboard' })).toHaveAttribute(
+
+test('the landing page offers its ways in: report a need, open the dashboard, check a report', () => {
+    renderLanding();
+    const hero = screen.getByRole('heading', { level: 1 }).closest('section')!;
+    expect(within(hero).getByRole('link', { name: /Report a need/ })).toHaveAttribute(
+        'href',
+        '/report',
+    );
+    expect(within(hero).getByRole('link', { name: 'Open the dashboard' })).toHaveAttribute(
         'href',
         '/dashboard',
     );
-    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Check a report' })).toHaveAttribute('href', '/status');
+    expect(within(hero).getByRole('link', { name: /Check a report/ })).toHaveAttribute(
+        'href',
+        '/status',
+    );
     const bot = screen.getByRole('link', { name: '@samarthansathi_bot' });
     expect(bot).toHaveAttribute('href', 'https://t.me/samarthansathi_bot');
     expect(bot.closest('p')).toHaveTextContent('Report on Telegram: @samarthansathi_bot');
     expect(bot).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+test('the brand lines, the plain sentence and the 112 line', () => {
+    renderLanding();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clarity in crisis.');
+    expect(screen.getByText('Connecting help. Coordinating hope.')).toBeInTheDocument();
+    expect(screen.getByText(/Messages from the web, Telegram and WhatsApp/)).toBeInTheDocument();
+    expect(
+        screen.getByText('Public demo, not monitored. In an emergency in India, call 112.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(DESCRIPTOR)).toBeInTheDocument();
+});
+
+test('Check a report is in the nav, the hero and the footer', () => {
+    renderLanding();
+    for (const landmark of [
+        screen.getByRole('navigation', { name: 'Main' }),
+        screen.getByRole('heading', { level: 1 }).closest('section')!,
+        screen.getByRole('navigation', { name: 'Footer' }),
+    ]) {
+        // The nav holds its links twice: inline from 1024 px, in the menu below (CSS shows one).
+        expect(
+            within(landmark).getAllByRole('link', { name: /Check a report/ })[0],
+        ).toHaveAttribute('href', '/status');
+    }
+});
+
+test('the nav: how it works, limits, report a need and the dashboard', () => {
+    renderLanding();
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(nav.getAllByRole('link', { name: 'How it works' })[0]).toHaveAttribute('href', '#how');
+    expect(nav.getAllByRole('link', { name: 'Limits' })[0]).toHaveAttribute('href', '#limits');
+    expect(nav.getByRole('link', { name: 'Report a need' })).toHaveAttribute('href', '/report');
+    expect(nav.getAllByRole('link', { name: 'Open the dashboard' })[0]).toHaveAttribute(
+        'href',
+        '/dashboard',
+    );
+});
+
+test('the footer: the repo and how to report a vulnerability', () => {
+    renderLanding();
+    const footer = within(screen.getByRole('navigation', { name: 'Footer' }));
+    expect(footer.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+        'href',
+        'https://github.com/krishcodes-dev/SamarthanSathi',
+    );
+    expect(footer.getByRole('link', { name: /Report a vulnerability/ })).toHaveAttribute(
+        'href',
+        'https://github.com/krishcodes-dev/SamarthanSathi/blob/main/SECURITY.md',
+    );
+});
+
+test('the sample product preview and the pipeline are labelled as sample data', () => {
+    renderLanding();
+    expect(screen.getAllByText('Sample data')).toHaveLength(2);
+    // No dispatch button and no match score in a sample.
+    expect(screen.queryByRole('button', { name: /^Dispatch/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/% match/)).not.toBeInTheDocument();
+});
+
+test('Limits says what it is and links to the measured NLP results', () => {
+    renderLanding();
+    const limits = within(screen.getByRole('heading', { name: 'Limits' }).closest('section')!);
+    for (const lead of [
+        'Mumbai only.',
+        'People decide.',
+        'Reset every night.',
+        'Public passwords.',
+    ])
+        expect(limits.getByText(lead)).toBeInTheDocument();
+    expect(limits.getByText(/about 36 s when measured/)).toBeInTheDocument();
+    expect(limits.getByRole('link', { name: /NLP results/ })).toHaveAttribute(
+        'href',
+        NLP_RESULTS_URL,
+    );
+});
+
+test('WhatsApp is described truthfully: the test number, and no public link', () => {
+    renderLanding();
+    expect(screen.getByText(/Meta's test number, which only answers phones registered/));
+    expect(screen.queryByRole('link', { name: /WhatsApp/ })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
+});
+
+test('the pipeline steps by its own buttons, and never by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderLanding();
+    const steps = within(screen.getByRole('list', { name: 'Pipeline steps' }));
+    const current = () => steps.getByRole('button', { current: 'step' });
+    expect(current()).toHaveTextContent(PIPELINE_STEPS[0].short);
+    vi.advanceTimersByTime(30_000); // no autoplay
+    expect(current()).toHaveTextContent(PIPELINE_STEPS[0].short);
+    expect(screen.getByRole('button', { name: /Previous step/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: /Next step/ }));
+    expect(current()).toHaveTextContent(PIPELINE_STEPS[1].short);
+    await userEvent.click(steps.getByRole('button', { name: /Dispatch/ }));
+    expect(current()).toHaveTextContent(PIPELINE_STEPS[4].short);
+    expect(screen.getByText('Dispatched 40 units from Food Distribution Center Dharavi'));
+    expect(screen.getByRole('button', { name: /Next step/ })).toBeDisabled();
+    vi.useRealTimers();
+});
+
+test('with reduced motion asked for, nothing waits to be revealed', () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+            observe = observe;
+            unobserve() {}
+            disconnect() {}
+        },
+    );
+    vi.stubGlobal(
+        'matchMedia',
+        (query: string) =>
+            ({
+                matches: query === '(prefers-reduced-motion: reduce)',
+                addEventListener: () => {},
+                removeEventListener: () => {},
+            }) as unknown as MediaQueryList,
+    );
+    const { container } = renderLanding();
+    expect(container.querySelector('.reveal-ready')).toBeNull();
+});
+
+test('without reduced motion, sections rise into view as they are reached', () => {
+    vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    );
+    const { container } = renderLanding();
+    expect(container.querySelector('.reveal-ready')).not.toBeNull();
 });
 
 test.each([
@@ -29,26 +176,26 @@ test.each([
     'Low Latency',
     'milliseconds',
     'Explanable',
-    'WhatsApp',
     'SMS',
     'trained',
     'Zero latency',
     'PostGIS',
+    'accuracy',
+    'response time',
+    'lives saved',
+    'Every second matters',
 ])('the landing page makes no claim it can not back: %s', (phrase) => {
-    const { container } = render(
-        <MemoryRouter>
-            <LandingPage />
-        </MemoryRouter>,
-    );
+    const { container } = renderLanding();
     expect(container).not.toHaveTextContent(phrase);
 });
 
+test('the rules engine is never called AI', () => {
+    const { container } = renderLanding();
+    expect(container.textContent).not.toMatch(/\bAI\b|artificial intelligence/i);
+});
+
 test('each demo account says in one line what its role can do', () => {
-    render(
-        <MemoryRouter>
-            <LandingPage />
-        </MemoryRouter>,
-    );
+    renderLanding();
     for (const account of DEMO_ACCOUNTS) expect(screen.getByText(account.can)).toBeInTheDocument();
     expect(DEMO_ACCOUNTS.find((a) => a.role === 'admin')?.can).toMatch(/audit log/);
 });

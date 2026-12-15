@@ -44,7 +44,7 @@ test('the report page says it is not an emergency service and links to the bot',
 });
 
 test.each([
-    ['/', 'Crisis request triage for Mumbai · SamarthanSathi'],
+    ['/', 'Clarity in crisis · SamarthanSathi'],
     ['/report', 'Report a need · SamarthanSathi'],
     ['/dashboard', 'Dispatcher dashboard · SamarthanSathi'],
     ['/no-such-page', 'Page not found · SamarthanSathi'],

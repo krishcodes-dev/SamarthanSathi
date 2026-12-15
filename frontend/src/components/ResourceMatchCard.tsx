@@ -16,11 +16,15 @@ export default function ResourceMatchCard({
     requestId,
     remainingQuantity,
     onDispatch,
+    sample = false,
 }: {
     match: ResourceMatch;
     requestId: string;
     remainingQuantity?: number | null;
     onDispatch?: (result: DispatchResult) => void;
+    /** The landing page's labelled sample: no score (a ranking value, easily read as a
+     * probability out of context) and no dispatch button. */
+    sample?: boolean;
 }) {
     const {
         provider_name,
@@ -49,9 +53,11 @@ export default function ResourceMatchCard({
                         </span>
                     </div>
                 </div>
-                <span className="chip bg-elevated text-fg">
-                    {(match_score * 100).toFixed(0)}% match
-                </span>
+                {!sample && (
+                    <span className="chip bg-elevated text-fg">
+                        {(match_score * 100).toFixed(0)}% match
+                    </span>
+                )}
             </div>
 
             {/* How the score was made: there when wanted, out of the way otherwise */}
@@ -68,24 +74,26 @@ export default function ResourceMatchCard({
                 </details>
             )}
 
-            <div className="mt-3">
-                {dispatched ? (
-                    <p className="flex items-center gap-2 text-sm font-medium text-success">
-                        <CheckCircle size={16} aria-hidden="true" /> Dispatched
-                    </p>
-                ) : (
-                    <DispatchButton
-                        requestId={requestId}
-                        resourceId={match.resource_id}
-                        suggestedQuantity={remainingQuantity ?? undefined}
-                        maxQuantity={quantity_available}
-                        onSuccess={(result) => {
-                            setDispatched(true);
-                            onDispatch?.(result);
-                        }}
-                    />
-                )}
-            </div>
+            {!sample && (
+                <div className="mt-3">
+                    {dispatched ? (
+                        <p className="flex items-center gap-2 text-sm font-medium text-success">
+                            <CheckCircle size={16} aria-hidden="true" /> Dispatched
+                        </p>
+                    ) : (
+                        <DispatchButton
+                            requestId={requestId}
+                            resourceId={match.resource_id}
+                            suggestedQuantity={remainingQuantity ?? undefined}
+                            maxQuantity={quantity_available}
+                            onSuccess={(result) => {
+                                setDispatched(true);
+                                onDispatch?.(result);
+                            }}
+                        />
+                    )}
+                </div>
+            )}
         </div>
     );
 }
