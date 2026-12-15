@@ -44,6 +44,21 @@ only when a message has no number. It is stored as `inbound_messages.sender` and
 It is never returned in a response (not even masked) and never logged; the profile name Meta sends
 is not kept. Only the 5 phones on the test number's list can reach it.
 
+## Map tiles (Stadia Maps)
+
+The dispatcher's maps (the queue map and a request's small map, Phase 9C, ADR 0038) load their
+background tiles from Stadia Maps (`tiles.stadiamaps.com`), directly from the dispatcher's
+browser. Only signed-in staff see a map: a reporter's browser never loads a tile.
+
+- What Stadia receives with each tile request: the viewer's IP address, the browser's usual headers
+  and our origin (`https://samarthansathi.krishcodes.dev/`). The tile layer sends
+  `Referrer-Policy: strict-origin` (every other request sends no referrer), so no path, request id
+  or other app data reaches Stadia. The tile coordinates show which part of Mumbai is on screen.
+- Cookies: none. Stadia's privacy policy says "end users of applications built with our services
+  never receive cookies from Stadia Maps" (https://stadiamaps.com/privacy-policy/, effective
+  9 November 2026).
+- Logs: the same policy lists server logs as kept for "approximately 7-14 days".
+
 ## Phone numbers are masked by the API
 
 ADR 0031. Every response that returns a stored request shows each phone number with all but its

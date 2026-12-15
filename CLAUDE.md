@@ -65,11 +65,17 @@ frontend/
                            resources list (both roles), admin/ (providers, audit log: admins only)
                            components: AppShell (signed-in screens: rail, top bar or bottom nav by width),
                            PublicLayout, Dialog (the one modal, native <dialog>), Logo, BrandLoader + WakingNotice
+                           workspace: QueueList (rows, roving focus), RequestPanel (one request, in the pane
+                           and on its page), DispatchButton, QueueMap + MatchesMap on LeafletMap (lazy chunk;
+                           pins built as text, never HTML: ADR 0038)
   src/index.css            the design tokens (CSS variables, dark only) and the shared classes (.btn-*, .card,
                            .chip, .field, .notice-*); tailwind.config.js maps the tokens, no raw palette (ADR 0037)
   src/assets/brand/        the marks the app uses; public/ holds the favicons, manifest and og-image
   scripts/check-no-data-urls.mjs  run by npm run build: fails if built CSS or JS holds a data: URL
+                           (vite.config.js points Leaflet's empty tile image at public/leaflet-empty.gif)
   src/utils/useLiveEvents.ts  the live stream (refetch on every open; useLiveState for LiveStatus)
+  src/utils/               also map.ts (tiles, attribution, service region copy, the lazy LeafletMap),
+                           useMinWidth.ts (layout by width), useLiveHealth.ts, reasons.ts (stripEmoji)
   src/test/                Vitest setup, fakeApi (HTTP faked at the axios adapter), test data
 render.yaml                Render Blueprint for the API; frontend/vercel.json is the SPA rewrite
 docs/                      deploy (runbook), gameplan, architecture, api, privacy, security, nlp, nlp-labelling, ADRs (docs/decisions/),
