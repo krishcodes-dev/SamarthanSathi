@@ -128,7 +128,7 @@ export default function CreateRequestForm({
                     id="report-message"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Describe the crisis: what is needed, how many, and the nearest landmark (e.g. 'Need 2 ambulances at Andheri Station')"
+                    placeholder="e.g. Need 2 ambulances at Dadar Station"
                     aria-describedby="report-message-hint"
                     className="field h-32 resize-none"
                     disabled={isSubmitting}

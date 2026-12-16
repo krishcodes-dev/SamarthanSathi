@@ -44,7 +44,7 @@ function renderForm(onSuccess = vi.fn()) {
 
 async function preview() {
     const onSuccess = renderForm();
-    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await userEvent.type(screen.getByPlaceholderText(/Need 2 ambulances/), MESSAGE);
     await userEvent.click(screen.getByRole('button', { name: /Review report/ }));
     return onSuccess;
 }
@@ -162,7 +162,7 @@ test('the review shows an unresolved place and a not-a-need flag, without assumi
 test('the button spinner is a small icon in the button colour, with no "Loading..." text', async () => {
     apiClient.defaults.adapter = () => new Promise(() => {}); // the preview never answers
     renderForm();
-    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await userEvent.type(screen.getByPlaceholderText(/Need 2 ambulances/), MESSAGE);
     await userEvent.click(screen.getByRole('button', { name: /Review report/ }));
     const button = screen.getByRole('button', { name: /Analyzing/ });
     expect(button.querySelector('svg.animate-spin')).not.toBeNull();
@@ -209,7 +209,7 @@ test('the copy button copies the code', async () => {
 
 async function previewWith(user: ReturnType<typeof userEvent.setup>) {
     renderForm();
-    await user.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await user.type(screen.getByPlaceholderText(/Need 2 ambulances/), MESSAGE);
     await user.click(screen.getByRole('button', { name: /Review report/ }));
 }
 
@@ -250,7 +250,7 @@ test('a changed text after a failure gets a new message id', async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, send it' }));
     await screen.findByText(/Request timeout - server is slow/);
     await userEvent.keyboard('{Escape}'); // back to the message
-    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), ' urgently');
+    await userEvent.type(screen.getByPlaceholderText(/Need 2 ambulances/), ' urgently');
     await confirmAgain();
     await screen.findByTestId('reference-code');
     expect(sentId(1)).not.toBe(sentId(0));
@@ -272,7 +272,7 @@ test('the next report after a sent one gets a new message id', async () => {
     await preview();
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, send it' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Send another report' }));
-    await userEvent.type(screen.getByPlaceholderText(/Describe the crisis/), MESSAGE);
+    await userEvent.type(screen.getByPlaceholderText(/Need 2 ambulances/), MESSAGE);
     await confirmAgain();
     await screen.findByTestId('reference-code');
     expect(sentId(1)).not.toBe(sentId(0));
