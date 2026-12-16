@@ -172,6 +172,8 @@ export default function Dashboard() {
     const focusFound = useRef<string | null>(null);
     const found = (id: string) => {
         if (!wide) return navigate(`/requests/${id}`, { state: { focusHeading: true } });
+        // Already open: the selection doesn't change, so focus its heading now
+        if (id === selectedId) return document.getElementById('detail-title')?.focus();
         setParam({ request: id }, true);
         focusFound.current = id;
     };

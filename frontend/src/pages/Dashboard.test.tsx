@@ -655,3 +655,14 @@ test('both filters have one fixed width, whatever their options, so the controls
         expect(select).not.toHaveClass('w-auto');
     }
 });
+
+test('find by code for the request already open moves focus to its heading', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.includes('/by-code/')) return { status: 200, data: crisisRequest() };
+        return { status: 200, data: isHealth(req) ? {} : [queueItem()] };
+    });
+    renderDashboard(); // opened on REQUEST_ID
+    const heading = await screen.findByRole('heading', { name: /^Request/, level: 2 });
+    await userEvent.type(screen.getByLabelText('Find by code'), `${REFERENCE_CODE}{Enter}`);
+    await waitFor(() => expect(heading).toHaveFocus());
+});

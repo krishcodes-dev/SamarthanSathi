@@ -131,3 +131,11 @@ test('a 409 refetches the numbers and asks again, clamped to the new stock', asy
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
     expect(dispatchPosts(sent).map((s) => s.params)).toEqual([{ quantity: 3 }, { quantity: 2 }]);
 });
+
+test('opening the form moves focus to Units; Cancel returns it to Dispatch', async () => {
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    expect(screen.getByRole('spinbutton', { name: 'Units' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /^Dispatch$/ })).toHaveFocus();
+});

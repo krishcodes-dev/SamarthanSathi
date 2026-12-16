@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ambulance, Loader2 } from 'lucide-react';
 import api, { ApiError, type DispatchResult } from '../api/client';
 
@@ -45,6 +45,20 @@ export default function DispatchButton({
     };
     const units = Math.min(quantity, maxQuantity);
 
+    // Focus goes to Units when the form opens, and back to this card's Dispatch on Cancel.
+    const unitsField = useRef<HTMLInputElement>(null);
+    const opener = useRef<HTMLButtonElement>(null);
+    const cancelled = useRef(false);
+    useEffect(() => {
+        if (showConfirm) unitsField.current?.focus();
+        else if (cancelled.current) opener.current?.focus();
+        cancelled.current = false;
+    }, [showConfirm]);
+    const cancel = () => {
+        cancelled.current = true;
+        setShowConfirm(false);
+    };
+
     const handleDispatch = async () => {
         if (!requestId || !resourceId) {
             setDispatchError('Internal Error: Missing IDs');
@@ -87,6 +101,7 @@ export default function DispatchButton({
                             Units
                         </label>
                         <input
+                            ref={unitsField}
                             id={`qty-${resourceId}`}
                             type="number"
                             min="1"
@@ -109,11 +124,7 @@ export default function DispatchButton({
                         )}
                         {isDispatching ? 'Dispatching…' : 'Dispatch'}
                     </button>
-                    <button
-                        onClick={() => setShowConfirm(false)}
-                        disabled={isDispatching}
-                        className="btn-ghost"
-                    >
+                    <button onClick={cancel} disabled={isDispatching} className="btn-ghost">
                         Cancel
                     </button>
                 </div>
@@ -130,7 +141,7 @@ export default function DispatchButton({
 
     return (
         <div>
-            <button onClick={open} className="btn-secondary w-full">
+            <button ref={opener} onClick={open} className="btn-secondary w-full">
                 <Ambulance size={16} aria-hidden="true" />
                 Dispatch
             </button>
