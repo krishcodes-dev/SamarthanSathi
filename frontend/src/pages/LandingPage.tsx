@@ -117,23 +117,50 @@ function ProductPreview() {
 function HowItWorks() {
     const [active, setActive] = useState(0);
     const steps = useRef<(HTMLLIElement | null)[]>([]);
+    const panel = useRef<HTMLDivElement>(null);
+    const section = useRef<HTMLElement>(null);
     useEffect(() => {
-        if (typeof IntersectionObserver === 'undefined') return;
-        // A step is current while it crosses the middle of the viewport.
-        const observer = new IntersectionObserver(
-            (entries) => {
-                for (const e of entries) {
-                    if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.step));
-                }
-            },
-            { rootMargin: '-45% 0px -45% 0px' },
-        );
-        steps.current.forEach((el) => el && observer.observe(el));
-        return () => observer.disconnect();
+        let frame = 0;
+        // The current step is the one whose text is nearest the visual's middle: beside the steps
+        // (sticky, from 1280 px) that is the panel's own middle; stacked below them, the
+        // viewport's. Measured on scroll, once a frame; nothing moves the page.
+        const update = () => {
+            frame = 0;
+            const box = section.current?.getBoundingClientRect();
+            if (!box || box.bottom < 0 || box.top > window.innerHeight) return;
+            const p = panel.current?.getBoundingClientRect();
+            const first = steps.current[0]?.getBoundingClientRect();
+            const beside = !!p && !!first && p.height > 0 && p.left >= first.right;
+            const middle = beside ? p.top + p.height / 2 : window.innerHeight / 2;
+            let nearest = 0;
+            let best = Infinity;
+            steps.current.forEach((el, i) => {
+                const text = el?.querySelector('[data-step-text]')?.getBoundingClientRect();
+                if (!text) return;
+                const distance = Math.abs(text.top + text.height / 2 - middle);
+                if (distance < best) [nearest, best] = [i, distance];
+            });
+            setActive(nearest);
+        };
+        const onScroll = () => {
+            if (!frame) frame = requestAnimationFrame(update);
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('resize', onScroll);
+            cancelAnimationFrame(frame);
+        };
     }, []);
 
     return (
-        <section id="how" aria-labelledby="how-title" className="scroll-mt-16 py-16 sm:py-24">
+        <section
+            ref={section}
+            id="how"
+            aria-labelledby="how-title"
+            className="scroll-mt-16 py-16 sm:py-24"
+        >
             <div className="mx-auto max-w-6xl px-4">
                 <h2 id="how-title" data-reveal className="text-3xl font-bold text-fg">
                     How it works
@@ -164,14 +191,14 @@ function HowItWorks() {
                                 >
                                     {i + 1}
                                 </span>
-                                <div>
+                                <div data-step-text>
                                     <h3 className="text-lg font-semibold text-fg">{step.title}</h3>
                                     <p className="mt-1 max-w-prose text-muted">{step.text}</p>
                                 </div>
                             </li>
                         ))}
                     </ol>
-                    <div className="xl:sticky xl:top-24 xl:self-start">
+                    <div ref={panel} className="xl:sticky xl:top-24 xl:self-start">
                         <PipelineVisualizer active={active} onSelect={setActive} />
                     </div>
                 </div>

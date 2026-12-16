@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test, vi } from 'vitest';
@@ -199,4 +199,31 @@ test('the sample reasons show without the leading emoji the rules put on them', 
     renderLanding();
     expect(screen.getAllByText('Final urgency score: 90/100').length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/[🎯⚠📦📍]/u);
+});
+
+test('how it works: the visual follows the step whose text is nearest the panel’s middle', async () => {
+    renderLanding();
+    const rect = (top: number, height: number, left = 0, width = 500) =>
+        ({ top, height, bottom: top + height, left, right: left + width, width }) as DOMRect;
+    const section = document.getElementById('how')!;
+    vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(rect(-500, 3000));
+    // The panel sits beside the steps, sticky: its middle is at 96 + 300 = 396 px.
+    const panel = section.querySelector<HTMLElement>('.xl\\:sticky')!;
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(rect(96, 600, 700));
+    // Each step's text, 400 px apart: step 2 (index 1) at 150, step 3 at 430, step 4 at 830.
+    const texts = [...section.querySelectorAll<HTMLElement>('[data-step-text]')];
+    const tops = [-250, 150, 430, 830, 1230];
+    texts.forEach((el, i) =>
+        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect(tops[i], 60)),
+    );
+    vi.spyOn(texts[0].parentElement!, 'getBoundingClientRect').mockReturnValue(rect(-300, 300));
+
+    const steps = within(screen.getByRole('list', { name: 'Pipeline steps' }));
+    fireEvent.scroll(window);
+    // 430 + 30 = 460 is 64 px from 396; 150 + 30 = 180 is 216 px away: the third step.
+    await waitFor(() =>
+        expect(steps.getByRole('button', { current: 'step' })).toHaveTextContent(
+            PIPELINE_STEPS[2].short,
+        ),
+    );
 });

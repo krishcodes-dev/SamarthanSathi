@@ -134,6 +134,28 @@
     }
 }
 
+/* The public pages (report, status, sign-in, 404) from 1024 px: a quieter echo of the hero, one
+   faint blue glow and a fainter grid fading out, behind the same reading column. No drift. */
+@media (min-width: 1024px) {
+    .page-atmosphere {
+        position: relative;
+        isolation: isolate;
+        background: radial-gradient(50% 40% at 50% 0%, rgb(var(--c-ring) / 0.1), transparent 70%);
+    }
+    .page-atmosphere::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background-image:
+            linear-gradient(rgb(var(--c-fg) / 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgb(var(--c-fg) / 0.03) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(60% 50% at 50% 20%, black 20%, transparent 100%);
+    }
+}
+
 /* Scroll reveal on the landing page: a 12 px rise and a fade, 400 ms. Applied only when the page
    adds .reveal-ready (IntersectionObserver there, no reduced motion), so nothing is ever hidden
    without a way back. */
