@@ -51,6 +51,11 @@ const clock = (ms: number) =>
  * keeps them. Selection is by id: a refetch never changes it, never moves focus and never scrolls
  * the list (rows are keyed by id; the browser's scroll anchoring keeps the list still).
  */
+// Said beside the queue: the reset leaves sample reports in it (ADR 0039), so nobody mistakes
+// them for real ones.
+export const SAMPLE_NOTE =
+    'The queue starts with a few sample reports after each daily demo reset.';
+
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus, held } =
         useStore();
@@ -316,6 +321,7 @@ export default function Dashboard() {
             </div>
             <p className="text-xs text-muted">
                 Showing {shown.length} of {requests.length} requests in this list
+                <span className="block">{SAMPLE_NOTE}</span>
             </p>
             {/* One polite announcement per load, never one per event */}
             <p

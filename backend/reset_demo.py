@@ -1,7 +1,7 @@
 """
 Reset the public demo database (gameplan 5.3): migrate, empty every table the app writes, and seed
-the 33 demo resources and the two demo accounts again. Run nightly by
-.github/workflows/demo-reset.yml.
+the 33 demo resources and the two demo accounts again, then six sample reports through the normal
+intake (ADR 0039), so the queue isn't empty. Run nightly by .github/workflows/demo-reset.yml.
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
@@ -25,6 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
+from app.models.crisis import Channel
+from app.services.intake import InboundText, intake
 from seed_resources import DEMO_ACCOUNTS, RESOURCES, seed_statements
 
 logger = logging.getLogger("reset_demo")
@@ -52,6 +54,40 @@ TABLES = (
 )
 
 
+# The sample reports each reset leaves in the queue (ADR 0039): invented texts (no real person,
+# organisation or phone number), U1 to U4, five different needs (each one the seed stocks, so each
+# can be dispatched), each place in the local gazetteer
+# so no text goes to the geocoder. Never dispatched: the queue starts with them open.
+SAMPLE_REPORTS = (
+    "URGENT: elderly man unconscious and not breathing near Dadar Station, "
+    "need an ambulance immediately",
+    "Family of 6 trapped on the first floor in Kurla West, flood water rising fast, "
+    "need rescue boat",
+    "Pregnant woman in labour at Malad West, need transport to hospital quickly",
+    "Need drinking water for 40 people at a relief camp in Dharavi, supply ran out this morning",
+    "Need 50 food packets for 25 families in Ghatkopar East, nothing to eat since yesterday",
+    "Need shelter for 12 people in Powai for the night, not urgent",
+)
+# The web form's client_message_id for each sample: fixed, so intake's idempotency makes a second
+# run on the same night a no-op.
+SAMPLE_ID_PREFIX = "demo-sample-"
+
+
+async def seed_sample_reports(session: AsyncSession) -> None:
+    """The sample reports, through intake: the same pipeline, rules and scoring as the web form.
+    Intake commits per report, so this runs after the reset's own commit."""
+    for number, report in enumerate(SAMPLE_REPORTS, start=1):
+        await intake(
+            session,
+            InboundText(
+                channel=Channel.WEB,
+                external_id=f"{SAMPLE_ID_PREFIX}{number}",
+                sender=None,
+                text=report,
+            ),
+        )
+
+
 def describe_target(url: str) -> str:
     """Where a reset would go, safe to print: host, port and database, no user or password."""
     parsed = make_url(url)
@@ -73,6 +109,7 @@ async def reset_database() -> None:
     async with get_sessionmaker()() as session:
         await reset(session)
         await session.commit()
+        await seed_sample_reports(session)
     await get_engine().dispose()
 
 
@@ -89,9 +126,11 @@ def main() -> int:
     asyncio.run(reset_database())
     logger.info(
         "Done: requests, inbound and outbound messages, dispatches, audit events, feedback, "
-        "corrections and sessions deleted; %d resources and %d demo accounts seeded",
+        "corrections and sessions deleted; %d resources, %d demo accounts and %d sample reports "
+        "seeded",
         len(RESOURCES),
         len(DEMO_ACCOUNTS),
+        len(SAMPLE_REPORTS),
     )
     return 0
 

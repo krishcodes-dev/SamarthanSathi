@@ -21,7 +21,7 @@ import {
     signInAs,
     withRequestPages,
 } from '../test/data';
-import Dashboard from './Dashboard';
+import Dashboard, { SAMPLE_NOTE } from './Dashboard';
 
 // The request panel loads the open request by id: the fake server answers that from its queue.
 const fakeApi = (reply: (sent: Sent) => Reply | Promise<Reply>) =>
@@ -561,4 +561,15 @@ test('New report stays open once sent, to show the code, and refreshes the queue
     expect(await within(dialog).findByTestId('reference-code')).toHaveTextContent(REFERENCE_CODE);
     const queueFetches = sent.filter((s) => s.url.endsWith('/queue'));
     expect(queueFetches.length).toBeGreaterThanOrEqual(2); // on load, and after the report
+});
+
+test('beside the queue, it says the queue starts with sample reports after each reset', async () => {
+    fakeApi((req: Sent) =>
+        req.url.endsWith('/queue')
+            ? { status: 200, data: [queueItem()] }
+            : { status: 200, data: {} },
+    );
+    renderDashboard('/dashboard');
+    const count = await screen.findByText(/^Showing 1 of 1 requests in this list/);
+    expect(within(count).getByText(SAMPLE_NOTE)).toBeInTheDocument();
 });

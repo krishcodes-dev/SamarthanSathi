@@ -137,7 +137,8 @@ Docker build with a smoke test, on every pull request.
 - **Rules-based NLP.** It is explainable, but weak on phrasings it hasn't seen (see the numbers
   above). An ML or LLM tier is planned, behind a new held-out set.
 - **Demo data resets once a day.** Requests, dispatches and audit events are deleted, and the 33
-  demo resources and their providers restored. GitHub sometimes runs the schedule late, so the hour varies.
+  demo resources and their providers restored. The queue then starts with a few sample reports
+  (six invented messages, scored by the same rules as any other; ADR 0039). GitHub sometimes runs the schedule late, so the hour varies.
 - Further known gaps are listed in [docs/architecture.md](docs/architecture.md#known-gaps).
 
 ## Docs

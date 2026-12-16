@@ -36,11 +36,20 @@ from app.models.crisis import (
     MessageKind,
     OutboundMessage,
     Provider,
+    RequestStatus,
     Resource,
 )
 from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 from app.models.user import RefreshToken, Role, User
-from reset_demo import TABLES, confirmed, describe_target, reset
+from app.services import geocoding
+from reset_demo import (
+    SAMPLE_REPORTS,
+    TABLES,
+    confirmed,
+    describe_target,
+    reset,
+    seed_sample_reports,
+)
 from seed_resources import (
     DEMO_ACCOUNTS,
     RESOURCES,
@@ -326,6 +335,45 @@ async def test_the_reset_leaves_only_the_seeded_resources(db_session):
 
     assert await total(Resource) == len(RESOURCES) == 33
     assert [await total(m) for m in (CrisisRequest, DispatchLog, UserFeedback)] == [0, 0, 0]
+
+
+# What the rules make of each sample report: urgency, need and place (ADR 0039).
+SAMPLES_SCORED = [
+    ("U1", "medical", "Dadar Station"),
+    ("U1", "rescue", "Kurla West"),
+    ("U2", "medical", "Malad West"),
+    ("U3", "water", "Dharavi"),
+    ("U3", "food", "Ghatkopar East"),
+    ("U4", "shelter", "Powai"),
+]
+
+
+async def test_the_reset_leaves_the_six_sample_reports_scored_by_the_rules_twice_over(
+    db_session, monkeypatch
+):
+    # With the geocoder on, a place outside the gazetteer would reach it: fail the test if any does
+    # (pytest.fail raises a BaseException, so the geocoder's own `except` can't hide it).
+    monkeypatch.setattr(get_settings(), "GEOCODING_EXTERNAL_ENABLED", True)
+    monkeypatch.setattr(
+        geocoding, "_geocode", lambda query: pytest.fail(f"geocoder called for {query!r}")
+    )
+    await create_request(db_session)  # last night's, gone after the reset
+
+    for _ in range(2):  # a second run leaves the same six, not twelve
+        await reset(db_session)
+        await seed_sample_reports(db_session)
+
+    # One transaction here, so created_at can't order them: put them in the samples' order.
+    found = {r.raw_text: r for r in (await db_session.scalars(select(CrisisRequest))).all()}
+    assert sorted(found) == sorted(SAMPLE_REPORTS)
+    requests = [found[text] for text in SAMPLE_REPORTS]
+    assert [
+        (r.urgency_level[:2], r.need_type, r.extraction["location"]) for r in requests
+    ] == SAMPLES_SCORED
+    assert {r.channel for r in requests} == {Channel.WEB}
+    assert {r.status for r in requests} == {RequestStatus.NEW}  # never dispatched
+    assert all(r.latitude is not None for r in requests)  # each one on the map
+    assert await db_session.scalar(select(func.count()).select_from(DispatchLog)) == 0
 
 
 async def test_the_reset_empties_a_row_in_every_table(db_session):
