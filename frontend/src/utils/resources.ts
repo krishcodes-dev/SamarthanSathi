@@ -16,10 +16,6 @@ export const needLabel = (need: string | null | undefined) =>
 /** The fields shared by create and edit: place, coordinates, provider. */
 export type Place = { provider: string; location: string; lat: string; lng: string };
 
-export function checkPlace(p: Place): string | null {
-    return placeProblem(p)?.message ?? null;
-}
-
 /** The first thing wrong in a form, and the field it belongs to (shown under that field). */
 export type Problem = {
     field: 'provider' | 'location' | 'coords' | 'units' | 'reason' | 'name';
