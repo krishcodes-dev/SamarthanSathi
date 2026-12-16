@@ -221,7 +221,8 @@ export default function AdminAudit() {
                         ]),
                     )}
             </div>
-            {items && (
+            {/* Nothing loaded: the empty state says so; "Showing 0 of the 0" would only repeat it */}
+            {all.length > 0 && (
                 <p className="text-xs text-muted">
                     Showing {shown.length} of the {all.length} loaded entries in this list
                     {more ? ' · older ones load below' : ''}

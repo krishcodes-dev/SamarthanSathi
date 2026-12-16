@@ -181,5 +181,6 @@ test('an empty log says what it will record, with no filters over nothing', asyn
         await screen.findByText(/Nothing recorded yet\. Dispatches, status changes/),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Actor, in this list')).not.toBeInTheDocument();
+    expect(screen.queryByText(/loaded entries in this list/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Show')).toBeInTheDocument(); // still asks the API for one kind
 });
