@@ -7,11 +7,13 @@ Every URL here is made up: no real host, user or password.
 import logging
 import ssl
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.engine import make_url
 from starlette.requests import Request
 
@@ -401,7 +403,7 @@ def test_the_reset_exits_non_zero_unless_six_samples_opened_and_logs_their_codes
 ):
     codes = [f"AAAA-{n:04d}" for n in range(opened)]
 
-    async def fake_reset() -> list[str]:
+    async def fake_reset(skip_within=None) -> list[str]:
         return codes
 
     monkeypatch.setenv("DEMO_RESET_CONFIRM", "yes")
@@ -410,6 +412,110 @@ def test_the_reset_exits_non_zero_unless_six_samples_opened_and_logs_their_codes
     caplog.set_level(logging.INFO, logger="reset_demo")
     assert reset_demo.main() == exit_code
     assert ", ".join(codes) in caplog.text  # sample data: safe to print
+
+
+# ----- a scheduled run skips when a complete reset is recent -----
+
+SCHEDULED_WINDOW = timedelta(hours=12)
+
+
+def reset_in_this_session(monkeypatch, db_session) -> None:
+    """reset_database works in the test's own session (rolled back afterwards), not a new one."""
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+
+    async def no_dispose() -> None:
+        pass
+
+    monkeypatch.setattr(reset_demo, "get_sessionmaker", lambda: same_session)
+    monkeypatch.setattr(reset_demo, "get_engine", lambda: SimpleNamespace(dispose=no_dispose))
+
+
+async def samples_received(db_session, ago: timedelta) -> None:
+    await db_session.execute(
+        update(InboundMessage)
+        .where(InboundMessage.external_id.like(f"{reset_demo.SAMPLE_ID_PREFIX}%"))
+        .values(received_at=func.now() - ago)
+    )
+
+
+async def test_a_scheduled_run_inside_the_window_skips_and_changes_nothing(
+    db_session, monkeypatch, caplog
+):
+    reset_in_this_session(monkeypatch, db_session)
+    await reset_demo.reset_database()  # the manual run at 14:23
+    await samples_received(db_session, timedelta(hours=1))
+    since = await create_request(db_session)  # a report after it, which a reset would delete
+    caplog.set_level(logging.INFO, logger="reset_demo")
+
+    assert await reset_demo.reset_database(skip_within=SCHEDULED_WINDOW) is None
+    assert (
+        await db_session.scalar(select(CrisisRequest.id).where(CrisisRequest.id == since.id))
+        is not None
+    )
+    assert "Skipped" in caplog.text and "last complete reset finished at" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["outside the window", "a sample short", "a manual run"],
+)
+async def test_the_reset_runs_outside_the_window_when_short_or_by_hand(
+    db_session, monkeypatch, case
+):
+    reset_in_this_session(monkeypatch, db_session)
+    await reset_demo.reset_database()
+    await samples_received(db_session, timedelta(hours=13 if case == "outside the window" else 1))
+    if case == "a sample short":
+        await db_session.execute(
+            delete(InboundMessage).where(
+                InboundMessage.external_id == f"{reset_demo.SAMPLE_ID_PREFIX}3"
+            )
+        )
+    since = await create_request(db_session)
+    window = None if case == "a manual run" else SCHEDULED_WINDOW
+
+    codes = await reset_demo.reset_database(skip_within=window)
+    assert codes is not None and len(codes) == len(SAMPLE_REPORTS)
+    assert (
+        await db_session.scalar(select(CrisisRequest.id).where(CrisisRequest.id == since.id))
+        is None
+    )  # reset
+
+
+@pytest.mark.parametrize(
+    ("environ", "window"),
+    [
+        ({}, None),
+        ({"DEMO_RESET_SKIP_WITHIN_HOURS": ""}, None),
+        ({"DEMO_RESET_SKIP_WITHIN_HOURS": "12"}, SCHEDULED_WINDOW),
+    ],
+    ids=["unset", "empty (a manual run)", "schedule"],
+)
+def test_main_passes_the_window_only_when_the_workflow_sets_it(monkeypatch, environ, window):
+    seen = []
+
+    async def fake_reset(skip_within=None):
+        seen.append(skip_within)
+        return None  # skipped: exits 0
+
+    monkeypatch.delenv("DEMO_RESET_SKIP_WITHIN_HOURS", raising=False)
+    for key, value in {"DEMO_RESET_CONFIRM": "yes", **environ}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(reset_demo.command, "upgrade", lambda *args: None)
+    monkeypatch.setattr(reset_demo, "reset_database", fake_reset)
+    assert reset_demo.main() == 0
+    assert seen == [window]
+
+
+def test_the_workflow_sets_the_window_for_schedule_events_only():
+    workflow = (config.ENV_FILE.parents[1] / ".github/workflows/demo-reset.yml").read_text()
+    assert (
+        "DEMO_RESET_SKIP_WITHIN_HOURS: ${{ github.event_name == 'schedule' && '12' || '' }}"
+        in workflow
+    )
 
 
 async def test_the_reset_empties_a_row_in_every_table(db_session):

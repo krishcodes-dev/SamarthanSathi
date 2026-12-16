@@ -36,6 +36,14 @@ after each reset; the README says so too.
 - The reset now imports the pipeline and loads spaCy; the workflow already installs
   `requirements.txt`, which pins the model.
 - `make db-reset` (local) still seeds no requests; `python reset_demo.py` does.
+- The six samples also mark a complete reset. GitHub starts the scheduled runs 11 to 18 hours
+  late (10 to 16 December 2026: between 14:39 and 21:43 IST; on 16 December at 15:01 and 15:27
+  IST, after a run by hand at 14:23), so the two slots wiped the demo twice in an afternoon. On
+  `schedule` events only, the workflow sets `DEMO_RESET_SKIP_WITHIN_HOURS=12`: if all six
+  `demo-sample-N` rows in `inbound_messages` were received in the last 12 hours, the run logs why
+  and when the last reset finished, changes nothing and exits 0. Fewer than six resets again. A
+  run by hand always resets. This needs no new table and no extra GitHub permission (reading past
+  runs through the API would need `actions: read`).
 
 ## Alternatives considered
 

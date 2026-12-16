@@ -48,8 +48,9 @@ below. Never into a file, a commit, a chat or a screenshot.
 
 ## 2. GitHub: the nightly reset secret
 
-The reset workflow (`.github/workflows/demo-reset.yml`) runs every night at 02:47 IST, with a
-backup run at 04:13 IST (see section 8 for why there are two). It brings
+The reset workflow (`.github/workflows/demo-reset.yml`) is scheduled every night at 02:47 IST, with a
+backup run at 04:13 IST (see section 8 for why there are two, why they start hours late, and why a
+scheduled run skips if a reset finished in the last 12 hours). It brings
 the schema up to date, deletes every request, dispatch, feedback and correction, and puts back the
 33 demo resources. It also creates the tables on an empty database, so it is how the Neon database
 gets its tables and data the first time.
@@ -322,11 +323,20 @@ starts, not the seed, so a new table is there but empty until a reset fills it. 
 showed it: the demo logins answered "Wrong email or password" until the reset seeded the accounts.
 
 **If the morning queue still shows yesterday's requests**, run the reset by hand. GitHub runs
-schedules best-effort: they can start hours late or not at all (the first scheduled run started
-12 hours late, and the next night's never ran; on 12–14 December 2026 the runs started between
-14:39 and 17:27 IST, and 15 December's hadn't started by 18:45 IST). The two nightly slots (02:47 and 04:13 IST) make a
-missed night unlikely, not impossible. GitHub → **Actions** → **Demo reset** shows whether a
-`schedule` run happened last night.
+schedules best-effort: they can start hours late or not at all. The first scheduled run started
+12 hours late and the next night's never ran. From 10 to 16 December 2026 every scheduled run
+started 11 to 18 hours late, between 14:39 and 21:43 IST, in the Indian afternoon or evening: on
+16 December at 15:01 and 15:27 IST, after a run by hand at 14:23. The two nightly slots (02:47 and
+04:13 IST) make a missed night unlikely, not impossible. GitHub → **Actions** → **Demo reset**
+shows whether a `schedule` run happened last night.
+
+**A scheduled run skips when a complete reset finished in the last 12 hours.** Starting that late,
+the two slots used to wipe the demo twice in an afternoon, and again after a reset by hand. So, on
+`schedule` events only, the workflow sets `DEMO_RESET_SKIP_WITHIN_HOURS=12`, and `reset_demo.py`
+changes nothing and exits 0 if all six sample reports (`demo-sample-1` … `-6` in
+`inbound_messages`) were received in the last 12 hours, by the database's clock. Its log says so,
+with the time the last reset finished. Fewer than six means the last reset didn't complete, so it
+resets again. A run by hand (`gh workflow run demo-reset.yml`, or **Run workflow**) always resets.
 
 **GitHub turns the nightly schedule off after 60 days with no activity in the repository** (no
 pushes, PRs or merges; this is a public repo). To spot it: GitHub → **Actions** → **Demo reset**

@@ -5,6 +5,9 @@ intake (ADR 0039), so the queue isn't empty. Run nightly by .github/workflows/de
 
     DEMO_RESET_CONFIRM=yes DATABASE_URL=<demo url> python reset_demo.py
 
+With DEMO_RESET_SKIP_WITHIN_HOURS=N (the workflow sets it for scheduled runs only), it changes
+nothing and exits 0 when a complete reset (all six sample reports) finished in the last N hours.
+
 It deletes every request, inbound and outbound message, dispatch, audit event, feedback row,
 correction, resource, provider, user and refresh token in the database DATABASE_URL names, so it
 refuses to start unless DEMO_RESET_CONFIRM=yes, and it logs the host and database it is about to
@@ -15,17 +18,18 @@ import asyncio
 import logging
 import os
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
-from app.models.crisis import Channel, RequestStatus
+from app.models.crisis import Channel, InboundMessage, RequestStatus
 from app.services.intake import InboundText, MessageConflict, intake
 from app.services.pipeline import InvalidMessage
 from seed_resources import DEMO_ACCOUNTS, RESOURCES, seed_statements
@@ -35,6 +39,9 @@ logger = logging.getLogger("reset_demo")
 logger.setLevel(logging.INFO)
 
 CONFIRM_VAR = "DEMO_RESET_CONFIRM"
+# Hours: skip when a complete reset is that recent. Set by the workflow on schedule events only, as
+# GitHub runs them hours late (ADR 0039); unset or empty, as by hand, the reset always runs.
+SKIP_WITHIN_VAR = "DEMO_RESET_SKIP_WITHIN_HOURS"
 BACKEND_DIR = Path(__file__).resolve().parent
 # Every table the app writes. Resources are emptied too, so the demo ends with exactly the seeded
 # 33 at their seeded stock; users too, so only the demo accounts remain, and emptying
@@ -102,6 +109,25 @@ async def seed_sample_reports(session: AsyncSession) -> list[str]:
     return codes
 
 
+async def last_complete_reset(session: AsyncSession, window: timedelta) -> datetime | None:
+    """When the last complete reset finished, if every sample report from it was received within
+    `window` (the database's clock); None if any is missing or older, so the reset runs again."""
+    ids = [f"{SAMPLE_ID_PREFIX}{n}" for n in range(1, len(SAMPLE_REPORTS) + 1)]
+    received, finished = (
+        await session.execute(
+            select(
+                func.count(func.distinct(InboundMessage.external_id)),
+                func.max(InboundMessage.received_at),
+            ).where(
+                InboundMessage.channel == Channel.WEB,
+                InboundMessage.external_id.in_(ids),
+                InboundMessage.received_at >= func.now() - window,
+            )
+        )
+    ).one()
+    return finished if received == len(ids) else None
+
+
 def describe_target(url: str) -> str:
     """Where a reset would go, safe to print: host, port and database, no user or password."""
     parsed = make_url(url)
@@ -119,14 +145,26 @@ async def reset(session: AsyncSession) -> None:
         await session.execute(statement)
 
 
-async def reset_database() -> list[str]:
-    """Reset, then the sample reports; their reference codes, as seed_sample_reports gives them."""
-    async with get_sessionmaker()() as session:
-        await reset(session)
-        await session.commit()
-        codes = await seed_sample_reports(session)
-    await get_engine().dispose()
-    return codes
+async def reset_database(skip_within: timedelta | None = None) -> list[str] | None:
+    """Reset, then the sample reports; their reference codes, as seed_sample_reports gives them.
+    With skip_within, None (and nothing changed) when a complete reset is that recent."""
+    try:
+        async with get_sessionmaker()() as session:
+            if skip_within is not None:
+                finished = await last_complete_reset(session, skip_within)
+                if finished is not None:
+                    logger.info(
+                        "Skipped (a scheduled run): the last complete reset finished at %s, "
+                        "within the last %g hours; a manual run always resets",
+                        finished.astimezone().isoformat(timespec="seconds"),
+                        skip_within / timedelta(hours=1),
+                    )
+                    return None
+            await reset(session)
+            await session.commit()
+            return await seed_sample_reports(session)
+    finally:
+        await get_engine().dispose()
 
 
 def main() -> int:
@@ -139,7 +177,10 @@ def main() -> int:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     command.upgrade(config, "head")
-    codes = asyncio.run(reset_database())
+    hours = os.environ.get(SKIP_WITHIN_VAR)
+    codes = asyncio.run(reset_database(timedelta(hours=float(hours)) if hours else None))
+    if codes is None:
+        return 0
     logger.info(
         "Done: requests, inbound and outbound messages, dispatches, audit events, feedback, "
         "corrections and sessions deleted; %d resources, %d demo accounts and %d sample reports "
