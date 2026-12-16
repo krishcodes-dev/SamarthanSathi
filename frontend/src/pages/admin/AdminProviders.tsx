@@ -114,7 +114,7 @@ export default function AdminProviders() {
     };
     const rename = (p: Provider) => (
         <button
-            className="btn-ghost min-h-9 px-2.5"
+            className="btn-ghost -ml-2.5 min-h-8 px-2.5 py-1"
             aria-label={`Rename ${p.name}`}
             onClick={() => open(p)}
         >
@@ -200,13 +200,13 @@ export default function AdminProviders() {
                         <tbody>
                             {shown.map((p) => (
                                 <tr key={p.id} className="hover:bg-surface">
-                                    <td className="break-words border-b border-line py-2 pr-3 font-medium">
+                                    <td className="break-words border-b border-line py-1.5 pr-3 font-medium">
                                         {p.name}
                                     </td>
-                                    <td className="border-b border-line py-2 pr-3 text-muted">
+                                    <td className="border-b border-line py-1.5 pr-3 text-muted">
                                         <RelativeTime iso={p.created_at} />
                                     </td>
-                                    <td className="border-b border-line py-2">{rename(p)}</td>
+                                    <td className="border-b border-line py-1.5">{rename(p)}</td>
                                 </tr>
                             ))}
                         </tbody>
