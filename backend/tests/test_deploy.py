@@ -4,6 +4,7 @@ the production auth settings and demo accounts (Phase 7A).
 Every URL here is made up: no real host, user or password.
 """
 
+import logging
 import ssl
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import make_url
 from starlette.requests import Request
 
+import reset_demo
 from app.core import config, rate_limit
 from app.core.config import (
     DEV_JWT_SECRET,
@@ -42,6 +44,7 @@ from app.models.crisis import (
 from app.models.feedback import DispatcherFeedback, ReporterCorrection, UserFeedback
 from app.models.user import RefreshToken, Role, User
 from app.services import geocoding
+from app.services.pipeline import InvalidMessage
 from reset_demo import (
     SAMPLE_REPORTS,
     TABLES,
@@ -361,7 +364,7 @@ async def test_the_reset_leaves_the_six_sample_reports_scored_by_the_rules_twice
 
     for _ in range(2):  # a second run leaves the same six, not twelve
         await reset(db_session)
-        await seed_sample_reports(db_session)
+        codes = await seed_sample_reports(db_session)
 
     # One transaction here, so created_at can't order them: put them in the samples' order.
     found = {r.raw_text: r for r in (await db_session.scalars(select(CrisisRequest))).all()}
@@ -374,6 +377,39 @@ async def test_the_reset_leaves_the_six_sample_reports_scored_by_the_rules_twice
     assert {r.status for r in requests} == {RequestStatus.NEW}  # never dispatched
     assert all(r.latitude is not None for r in requests)  # each one on the map
     assert await db_session.scalar(select(func.count()).select_from(DispatchLog)) == 0
+    # What it reports is what intake made: the codes of the six open requests
+    assert sorted(codes) == sorted(r.reference_code for r in requests)
+
+
+async def test_a_refused_sample_is_left_out_of_the_count(db_session, monkeypatch):
+    real = reset_demo.intake
+
+    async def refuse_the_third(session, message):
+        if message.external_id.endswith("-3"):
+            raise InvalidMessage(["not a crisis message"])
+        return await real(session, message)
+
+    monkeypatch.setattr(reset_demo, "intake", refuse_the_third)
+    await reset(db_session)
+    codes = await seed_sample_reports(db_session)
+    assert len(codes) == len(SAMPLE_REPORTS) - 1
+
+
+@pytest.mark.parametrize(("opened", "exit_code"), [(6, 0), (5, 1)])
+def test_the_reset_exits_non_zero_unless_six_samples_opened_and_logs_their_codes(
+    monkeypatch, caplog, opened, exit_code
+):
+    codes = [f"AAAA-{n:04d}" for n in range(opened)]
+
+    async def fake_reset() -> list[str]:
+        return codes
+
+    monkeypatch.setenv("DEMO_RESET_CONFIRM", "yes")
+    monkeypatch.setattr(reset_demo.command, "upgrade", lambda *args: None)
+    monkeypatch.setattr(reset_demo, "reset_database", fake_reset)
+    caplog.set_level(logging.INFO, logger="reset_demo")
+    assert reset_demo.main() == exit_code
+    assert ", ".join(codes) in caplog.text  # sample data: safe to print
 
 
 async def test_the_reset_empties_a_row_in_every_table(db_session):

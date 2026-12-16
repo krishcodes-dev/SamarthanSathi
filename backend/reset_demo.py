@@ -25,8 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_engine, get_sessionmaker
-from app.models.crisis import Channel
-from app.services.intake import InboundText, intake
+from app.models.crisis import Channel, RequestStatus
+from app.services.intake import InboundText, MessageConflict, intake
+from app.services.pipeline import InvalidMessage
 from seed_resources import DEMO_ACCOUNTS, RESOURCES, seed_statements
 
 logger = logging.getLogger("reset_demo")
@@ -71,21 +72,34 @@ SAMPLE_REPORTS = (
 # The web form's client_message_id for each sample: fixed, so intake's idempotency makes a second
 # run on the same night a no-op.
 SAMPLE_ID_PREFIX = "demo-sample-"
+# The statuses a sample may have and still count: open, as a visitor should find it.
+OPEN_STATUSES = (RequestStatus.NEW, RequestStatus.IN_PROGRESS)
+# Exit code when fewer samples than SAMPLE_REPORTS became open requests: the run fails, visibly.
+SAMPLES_SHORT_EXIT = 1
 
 
-async def seed_sample_reports(session: AsyncSession) -> None:
+async def seed_sample_reports(session: AsyncSession) -> list[str]:
     """The sample reports, through intake: the same pipeline, rules and scoring as the web form.
-    Intake commits per report, so this runs after the reset's own commit."""
+    Intake commits per report, so this runs after the reset's own commit. Returns the reference
+    codes of the samples that became open requests; one intake refuses is logged and left out."""
+    codes: list[str] = []
     for number, report in enumerate(SAMPLE_REPORTS, start=1):
-        await intake(
-            session,
-            InboundText(
-                channel=Channel.WEB,
-                external_id=f"{SAMPLE_ID_PREFIX}{number}",
-                sender=None,
-                text=report,
-            ),
-        )
+        try:
+            request, _ = await intake(
+                session,
+                InboundText(
+                    channel=Channel.WEB,
+                    external_id=f"{SAMPLE_ID_PREFIX}{number}",
+                    sender=None,
+                    text=report,
+                ),
+            )
+        except (InvalidMessage, MessageConflict) as e:
+            logger.error("Sample report %d was refused: %s", number, type(e).__name__)
+            continue
+        if request.status in OPEN_STATUSES:
+            codes.append(request.reference_code)
+    return codes
 
 
 def describe_target(url: str) -> str:
@@ -105,12 +119,14 @@ async def reset(session: AsyncSession) -> None:
         await session.execute(statement)
 
 
-async def reset_database() -> None:
+async def reset_database() -> list[str]:
+    """Reset, then the sample reports; their reference codes, as seed_sample_reports gives them."""
     async with get_sessionmaker()() as session:
         await reset(session)
         await session.commit()
-        await seed_sample_reports(session)
+        codes = await seed_sample_reports(session)
     await get_engine().dispose()
+    return codes
 
 
 def main() -> int:
@@ -123,15 +139,22 @@ def main() -> int:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     command.upgrade(config, "head")
-    asyncio.run(reset_database())
+    codes = asyncio.run(reset_database())
     logger.info(
         "Done: requests, inbound and outbound messages, dispatches, audit events, feedback, "
         "corrections and sessions deleted; %d resources, %d demo accounts and %d sample reports "
         "seeded",
         len(RESOURCES),
         len(DEMO_ACCOUNTS),
-        len(SAMPLE_REPORTS),
+        len(codes),
     )
+    # Sample data, invented: the codes are safe to print, and let anyone check the status page.
+    logger.info("Sample report codes: %s", ", ".join(codes))
+    if len(codes) < len(SAMPLE_REPORTS):
+        logger.error(
+            "Only %d of %d sample reports became open requests", len(codes), len(SAMPLE_REPORTS)
+        )
+        return SAMPLES_SHORT_EXIT
     return 0
 
 
