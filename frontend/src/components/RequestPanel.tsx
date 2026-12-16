@@ -11,7 +11,7 @@ import api, {
 import useStore from '../store/useStore';
 import { describeEvents } from '../utils/events';
 import { isOpen } from '../utils/lifecycle';
-import { stripEmoji } from '../utils/reasons';
+import { stripEmoji, sentence } from '../utils/reasons';
 import { statusStyle } from '../utils/status';
 import ChannelBadge from './ChannelBadge';
 import DispatchFeedback from './DispatchFeedback';
@@ -219,12 +219,12 @@ export default function RequestPanel({
                             // Stored but asks for nothing: a plain label, not a warning.
                             flag === NOT_A_REQUEST_FLAG ? (
                                 <span key={flag} className="chip bg-elevated text-muted">
-                                    not a request
+                                    Not a request
                                 </span>
                             ) : (
                                 <span key={flag} className="chip bg-warning/10 text-warning">
                                     <AlertTriangle size={12} aria-hidden="true" />
-                                    {flag.replace(/_/g, ' ')}
+                                    {sentence(flag)}
                                 </span>
                             ),
                         )}

@@ -284,7 +284,7 @@ test('a stored non-request shows a plain "not a request" label', async () => {
         return { status: 200, data: {} };
     });
     renderDashboard();
-    const label = await screen.findByText('not a request');
+    const label = await screen.findByText('Not a request');
     expect(label.querySelector('svg')).toBeNull();
 });
 

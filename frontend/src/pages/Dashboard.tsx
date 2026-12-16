@@ -403,7 +403,7 @@ export default function Dashboard() {
                     <button type="button" className="btn-primary" onClick={() => open(shown[0].id)}>
                         Open the most urgent
                     </button>
-                    <span className="text-xs text-muted">or select a request in the queue.</span>
+                    <span className="text-xs text-muted">or select a request in the queue</span>
                 </div>
             )}
         </section>
