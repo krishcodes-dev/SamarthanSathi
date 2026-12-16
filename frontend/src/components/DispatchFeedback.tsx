@@ -119,7 +119,7 @@ export default function DispatchFeedback({
                         disabled={(!extractionRating && !matchingRating) || submitting}
                         className="btn-primary"
                     >
-                        {submitting ? 'Sending...' : 'Submit Feedback'}
+                        {submitting ? 'Sending…' : 'Submit feedback'}
                     </button>
                 </div>
             </form>

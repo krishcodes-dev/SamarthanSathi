@@ -92,13 +92,17 @@ function describe(
             );
             return { text: `Edited ${[...new Set(what)].join(', ')}` };
         }
-        case 'stock_changed':
+        case 'stock_changed': {
+            // From what to what, then the change: "Stock 3 → 8 units (+5): truck arrived"
+            const now = Number(after.quantity_available);
+            const change = Number(after.change);
             return {
                 text: withReason(
-                    `Stock ${signed(Number(after.change))}, ${units(after.quantity_available)} now`,
+                    `Stock ${now - change} → ${units(now)} (${signed(change)})`,
                     after.reason,
                 ),
             };
+        }
         case 'resource_archived':
             return { text: 'Archived: not matched or dispatched until restored' };
         case 'resource_restored':

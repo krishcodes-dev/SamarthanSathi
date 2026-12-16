@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { CrisisRequest } from '../api/client';
 import {
@@ -21,9 +21,13 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import QueueList from '../components/QueueList';
 import QueueMap from '../components/QueueMap';
 import RequestPanel from '../components/RequestPanel';
+import UrgencyBadge from '../components/UrgencyBadge';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
+import { isOpen } from '../utils/lifecycle';
+import { storedPlace } from '../utils/map';
 import { statusStyle } from '../utils/status';
+import { timeAgo } from '../utils/time';
 import throttle from '../utils/throttle';
 import { levelCode, urgencyStyle, type LevelCode } from '../utils/urgency';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
@@ -47,10 +51,16 @@ const clock = (ms: number) =>
  * keeps them. Selection is by id: a refetch never changes it, never moves focus and never scrolls
  * the list (rows are keyed by id; the browser's scroll anchoring keeps the list still).
  */
+// Said beside the queue: the reset leaves sample reports in it (ADR 0039), so nobody mistakes
+// them for real ones.
+export const SAMPLE_NOTE =
+    'The queue starts with a few sample reports after each daily demo reset.';
+
 export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus, held } =
         useStore();
     const arrivals = useStore((s) => s.arrivals);
+    const arrivedAt = useStore((s) => s.arrivedAt);
     const loadedAt = useStore((s) => s.queueLoadedAt);
     const online = backendStatus === 'online';
     const { paused } = useLiveHealth();
@@ -62,8 +72,13 @@ export default function Dashboard() {
     const statusFilter = params.get('status') as RequestStatus | null;
     const urgencyFilter = params.get('urgency') as LevelCode | null;
     const mapView = params.get('view') === 'map';
-    // Below the side-by-side width, a pin is chosen first (its card shows), then opened.
+    const showResources = params.get('resources') !== 'hide';
+    // From WIDE_PX the map view puts the list beside the map, in the pane's place.
+    const besideMap = wide && mapView;
+    // On the map, a request is chosen first (its card shows over the map), then opened.
     const [pinned, setPinned] = useState<string | null>(null);
+    // The map's resource pins refetch when this changes (a resource_changed event).
+    const [resourcesVersion, setResourcesVersion] = useState(0);
 
     const [showDemoForm, setShowDemoForm] = useState(false);
     // The open request's panel reloads when this changes: the page's one live stream drives it.
@@ -109,18 +124,26 @@ export default function Dashboard() {
         [],
     );
     useEffect(() => panelReload.cancel, [panelReload]);
+    // The map's resources, the same way: redrawn in place, never by remounting the map.
+    const resourceReload = useMemo(
+        () => throttle(() => setResourcesVersion((n) => n + 1), LIVE_REFETCH_MS),
+        [],
+    );
+    useEffect(() => resourceReload.cancel, [resourceReload]);
     useLiveEvents(
         useCallback(
             (event) => {
                 if (event.kind !== 'resource_changed') liveRefetch();
+                else resourceReload();
                 if (event.kind === 'resource_changed' || event.id === selectedId) panelReload();
             },
-            [liveRefetch, panelReload, selectedId],
+            [liveRefetch, panelReload, resourceReload, selectedId],
         ),
         useCallback(() => {
             liveRefetch();
             panelReload();
-        }, [liveRefetch, panelReload]),
+            resourceReload();
+        }, [liveRefetch, panelReload, resourceReload]),
     );
 
     /** Change some URL parameters, keeping the rest. `push` makes it a step Back can undo. */
@@ -144,6 +167,29 @@ export default function Dashboard() {
         if (!wide) requestAnimationFrame(() => document.getElementById('detail-title')?.focus());
     };
 
+    // Found by code: in the pane from WIDE_PX, on its own page below; focus on its heading, once
+    // the pane shows that request.
+    const focusFound = useRef<string | null>(null);
+    const found = (id: string) => {
+        if (!wide) return navigate(`/requests/${id}`, { state: { focusHeading: true } });
+        setParam({ request: id }, true);
+        focusFound.current = id;
+    };
+    useEffect(() => {
+        if (!selectedId || focusFound.current !== selectedId) return;
+        focusFound.current = null;
+        document.getElementById('detail-title')?.focus();
+    }, [selectedId]);
+
+    // Beside the map, a row shows its request on the map (its card), as a pin does; one with no
+    // place on the map opens at once. The pane goes back to the map if a request was open there.
+    const pick = (id: string) => {
+        const row = requests.find((r) => r.id === id);
+        if (!storedPlace(row?.extraction)) return open(id);
+        setPinned(id);
+        if (selectedId) setParam({ request: null }, true);
+    };
+
     // The filters work over the loaded rows only; their counts say so.
     const shown = requests.filter(
         (r) =>
@@ -155,6 +201,7 @@ export default function Dashboard() {
     const code =
         requests.find((r) => r.id === selectedId)?.reference_code ??
         (loadedRequest?.id === selectedId ? loadedRequest?.reference_code : undefined);
+    const queueLoadedOnce = loadedAt !== null;
     const stale = paused || !!error.queue || backendStatus === 'offline';
 
     const status = {
@@ -164,78 +211,132 @@ export default function Dashboard() {
         offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
+    // A small control in the queue's one row of controls: a visible short label, with "in this
+    // list" for screen readers too (the counts are of the loaded rows only).
+    const filter = (
+        id: string,
+        label: string,
+        value: string,
+        onChange: (value: string) => void,
+        options: [string, string][],
+    ) => (
+        <span className="flex items-center gap-1.5">
+            <label htmlFor={id} className="text-xs font-medium text-muted">
+                {label}
+                <span className="sr-only">, in this list</span>
+            </label>
+            <select
+                id={id}
+                className="field min-h-8 w-auto py-0.5 pl-2 pr-8 md:text-sm"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+            >
+                <option value="">All ({requests.length})</option>
+                {options.map(([v, text]) => (
+                    <option key={v} value={v}>
+                        {text}
+                    </option>
+                ))}
+            </select>
+        </span>
+    );
+
+    const emptyQueue = (
+        <EmptyState
+            title="No open requests"
+            message="The queue is empty. New reports appear here, most urgent first."
+            action={
+                <button onClick={() => setShowDemoForm(true)} className="btn-primary">
+                    Make a test report
+                </button>
+            }
+        />
+    );
+
+    // The queue map: in the queue's column below WIDE_PX, in the pane's place from it.
+    const map = (
+        <QueueMap
+            rows={shown}
+            selectedId={pinned}
+            heldIds={held}
+            onSelect={setPinned}
+            onOpen={open}
+            showResources={showResources}
+            onShowResources={(on) => setParam({ resources: on ? null : 'hide' })}
+            resourcesVersion={resourcesVersion}
+            beside={wide}
+            empty={
+                requests.length === 0
+                    ? 'No open requests'
+                    : shown.length === 0
+                      ? 'Nothing in this list matches the filters'
+                      : null
+            }
+        />
+    );
+
     const queue = (
-        <section aria-labelledby="queue-title" className="min-w-0 space-y-3">
+        <section aria-labelledby="queue-title" className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="queue-title" className="text-lg font-semibold text-fg">
+                <h2 id="queue-title" className="text-base font-semibold text-fg">
                     Open requests
                 </h2>
                 <span className="text-xs text-muted">Most urgent first</span>
             </div>
-            <div role="group" aria-label="Show the queue as" className="flex gap-2">
-                {(
-                    [
-                        ['', 'List', List],
-                        ['map', 'Map', MapIcon],
-                    ] as const
-                ).map(([value, label, Icon]) => (
-                    <button
-                        key={label}
-                        type="button"
-                        aria-pressed={mapView === (value === 'map')}
-                        onClick={() => setParam({ view: value })}
-                        className={mapView === (value === 'map') ? 'btn-primary' : 'btn-secondary'}
-                    >
-                        <Icon size={16} aria-hidden="true" />
-                        {label}
-                    </button>
-                ))}
-            </div>
-            <div className="flex flex-wrap gap-3">
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="filter-status" className="label">
-                        Status, in this list
-                    </label>
-                    <select
-                        id="filter-status"
-                        className="field min-h-11"
-                        value={statusFilter ?? ''}
-                        onChange={(e) => setParam({ status: e.target.value })}
-                    >
-                        <option value="">All ({requests.length})</option>
-                        {statuses.map((s) => (
-                            <option key={s} value={s}>
-                                {statusStyle(s).label} ({count((r) => r.status === s)})
-                            </option>
-                        ))}
-                    </select>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+                <div
+                    role="group"
+                    aria-label="Show the queue as"
+                    className="inline-flex rounded-lg border border-control p-0.5"
+                >
+                    {(
+                        [
+                            ['', 'List', List],
+                            ['map', 'Map', MapIcon],
+                        ] as const
+                    ).map(([value, label, Icon]) => {
+                        const pressed = mapView === (value === 'map');
+                        return (
+                            <button
+                                key={label}
+                                type="button"
+                                aria-pressed={pressed}
+                                onClick={() => setParam({ view: value })}
+                                className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium ${
+                                    pressed ? 'bg-fg/10 text-fg' : 'text-muted hover:text-fg'
+                                }`}
+                            >
+                                <Icon size={14} aria-hidden="true" />
+                                {label}
+                            </button>
+                        );
+                    })}
                 </div>
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="filter-urgency" className="label">
-                        Urgency, in this list
-                    </label>
-                    <select
-                        id="filter-urgency"
-                        className="field min-h-11"
-                        value={urgencyFilter ?? ''}
-                        onChange={(e) => setParam({ urgency: e.target.value })}
-                    >
-                        <option value="">All ({requests.length})</option>
-                        {LEVELS.map((code) => (
-                            <option key={code} value={code}>
-                                {urgencyStyle(code).label} (
-                                {count((r) => levelCode(r.urgency_level) === code)})
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                {filter(
+                    'filter-status',
+                    'Status',
+                    statusFilter ?? '',
+                    (v) => setParam({ status: v }),
+                    statuses.map((st) => [
+                        st,
+                        `${statusStyle(st).label} (${count((r) => r.status === st)})`,
+                    ]),
+                )}
+                {filter(
+                    'filter-urgency',
+                    'Urgency',
+                    urgencyFilter ?? '',
+                    (v) => setParam({ urgency: v }),
+                    LEVELS.map((lc) => [
+                        lc,
+                        `${urgencyStyle(lc).label} (${count((r) => levelCode(r.urgency_level) === lc)})`,
+                    ]),
+                )}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                <span>
-                    Showing {shown.length} of {requests.length} requests in this list
-                </span>
-                {loadedAt && <span className="tabular-nums">Updated {clock(loadedAt)}</span>}
-            </div>
+            <p className="text-xs text-muted">
+                Showing {shown.length} of {requests.length} requests in this list
+                <span className="block">{SAMPLE_NOTE}</span>
+            </p>
             {/* One polite announcement per load, never one per event */}
             <p
                 role="status"
@@ -261,17 +362,62 @@ export default function Dashboard() {
                     Nothing in this list matches the filters.
                 </p>
             )}
-            {mapView ? (
-                <QueueMap
-                    rows={shown}
-                    selectedId={wide ? selectedId : (pinned ?? selectedId)}
-                    heldIds={held}
-                    onSelect={wide ? open : setPinned}
-                    onOpen={open}
-                />
+            {mapView && !wide ? (
+                map
+            ) : requests.length === 0 ? (
+                emptyQueue
             ) : (
-                <div className="xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto xl:pr-1">
-                    <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
+                <div className="xl:max-h-[calc(100vh-14rem)] xl:overflow-y-auto xl:pr-1">
+                    <QueueList
+                        rows={shown}
+                        selectedId={besideMap ? (selectedId ?? pinned) : selectedId}
+                        heldIds={held}
+                        onOpen={besideMap ? pick : open}
+                        arrivedAt={arrivedAt}
+                    />
+                </div>
+            )}
+        </section>
+    );
+
+    // Nothing selected (from WIDE_PX, where the pane shows): a short overview of this list. It
+    // never selects anything by itself; the button does, as a click on the top row would.
+    const oldest = shown
+        .filter((r) => isOpen(r.status))
+        .reduce<string | null>((min, r) => (!min || r.created_at < min ? r.created_at : min), null);
+    const overview = (
+        <section aria-labelledby="overview-title" className="card space-y-4 p-4 sm:p-5">
+            <h3 id="overview-title" className="text-base font-semibold text-fg">
+                In this list
+            </h3>
+            <ul aria-label="Requests by urgency, in this list" className="flex flex-wrap gap-3">
+                {LEVELS.map((lc) => (
+                    <li key={lc} className="flex items-center gap-1.5">
+                        <UrgencyBadge level={lc} small />
+                        <span className="text-sm font-semibold tabular-nums text-fg">
+                            {shown.filter((r) => levelCode(r.urgency_level) === lc).length}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            <p className="text-sm text-muted">
+                {oldest ? (
+                    <>
+                        Oldest open request:{' '}
+                        <time dateTime={oldest} className="font-semibold text-fg">
+                            {timeAgo(oldest)}
+                        </time>
+                    </>
+                ) : (
+                    'No open request in this list.'
+                )}
+            </p>
+            {shown.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" className="btn-primary" onClick={() => open(shown[0].id)}>
+                        Open the most urgent
+                    </button>
+                    <span className="text-xs text-muted">or select a request in the queue</span>
                 </div>
             )}
         </section>
@@ -282,9 +428,10 @@ export default function Dashboard() {
             <button
                 type="button"
                 onClick={() => setParam({ request: null }, true)}
-                className="btn-ghost -ml-3 px-3 xl:hidden"
+                className={`btn-ghost -ml-3 px-3 ${besideMap ? '' : 'xl:hidden'}`}
             >
-                <ArrowLeft size={18} aria-hidden="true" /> Back to the queue
+                <ArrowLeft size={18} aria-hidden="true" />{' '}
+                {besideMap ? 'Back to the map' : 'Back to the queue'}
             </button>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="detail-title" tabIndex={-1} className="text-lg font-semibold text-fg">
@@ -306,9 +453,7 @@ export default function Dashboard() {
                     onChanged={() => fetchQueue()}
                 />
             ) : (
-                <p className="rounded-lg bg-elevated p-4 text-sm text-muted">
-                    Select a request in the queue to see it here.
-                </p>
+                overview
             )}
         </section>
     );
@@ -319,8 +464,8 @@ export default function Dashboard() {
                 title="Dispatcher dashboard"
                 note={false}
                 wide
-                subtitle={
-                    // The API's reachability, apart from the live stream (LiveStatus, in the nav).
+                status={
+                    // The API's reachability, beside the live stream's state (AppShell).
                     <span className="flex items-center gap-1.5">
                         <span className={`h-2 w-2 rounded-full ${status[0]}`} aria-hidden="true" />
                         {status[1]}
@@ -328,26 +473,37 @@ export default function Dashboard() {
                 }
                 actions={
                     <>
-                        <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
-                            <Plus size={16} aria-hidden="true" /> New report
-                        </button>
+                        <FindByCode onFound={found} />
+                        <span className="flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={() => fetchQueue()}
+                                disabled={loading.queue || !online}
+                                aria-label="Refresh the queue"
+                                title="Refresh the queue"
+                                className="btn-ghost min-h-10 px-2.5"
+                            >
+                                <RefreshCw
+                                    size={16}
+                                    aria-hidden="true"
+                                    className={loading.queue ? 'animate-spin' : undefined}
+                                />
+                            </button>
+                            {loadedAt && (
+                                <span className="text-xs tabular-nums text-muted">
+                                    Updated {clock(loadedAt)}
+                                </span>
+                            )}
+                        </span>
                         <button
-                            onClick={() => fetchQueue()}
-                            disabled={loading.queue || !online}
-                            className="btn-primary"
+                            onClick={() => setShowDemoForm(true)}
+                            className="btn-secondary min-h-10"
                         >
-                            <RefreshCw
-                                size={16}
-                                aria-hidden="true"
-                                className={loading.queue ? 'animate-spin' : undefined}
-                            />
-                            Refresh
+                            <Plus size={16} aria-hidden="true" /> New report
                         </button>
                     </>
                 }
             >
-                <FindByCode />
-
                 {showDemoForm && (
                     <Dialog title="New report" wide onClose={() => setShowDemoForm(false)}>
                         <p className="notice notice-info mb-4">
@@ -405,26 +561,17 @@ export default function Dashboard() {
                     </div>
                 )}
 
-                {!loading.queue && requests.length === 0 && online && !error.queue && (
-                    <EmptyState
-                        title="No open requests"
-                        message="The queue is empty. New reports appear here, most urgent first."
-                        action={
-                            <button onClick={() => setShowDemoForm(true)} className="btn-primary">
-                                Make a test report
-                            </button>
-                        }
-                    />
-                )}
-
-                {(requests.length > 0 || selectedId) && (
-                    <div className="xl:grid xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:items-start xl:gap-6">
+                {/* Loaded, even if empty: the map still draws the resources then */}
+                {(requests.length > 0 ||
+                    selectedId ||
+                    (!loading.queue && online && !error.queue && queueLoadedOnce)) && (
+                    <div className="xl:grid xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] xl:items-start xl:gap-6">
                         {/* One view at a time below WIDE_PX: the queue, or the open request */}
                         <div className={selectedId ? 'max-xl:hidden' : undefined}>{queue}</div>
                         <div
                             className={`xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1 ${selectedId ? '' : 'max-xl:hidden'}`}
                         >
-                            {detail}
+                            {besideMap && !selectedId ? map : detail}
                         </div>
                     </div>
                 )}

@@ -27,7 +27,7 @@ test('submitting the form sends the ratings and comment for this request', async
     await userEvent.click(screen.getAllByTitle('Rate extraction quality')[4]);
     await userEvent.click(screen.getAllByTitle('Rate matching quality')[2]);
     await userEvent.type(screen.getByPlaceholderText(/Optional comments/), 'good match');
-    await userEvent.click(screen.getByRole('button', { name: 'Submit Feedback' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Submit feedback' }));
     expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
         [
             'POST',

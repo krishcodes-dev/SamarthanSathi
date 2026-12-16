@@ -134,6 +134,28 @@
     }
 }
 
+/* The public pages (report, status, sign-in, 404) from 1024 px: a quieter echo of the hero, one
+   faint blue glow and a fainter grid fading out, behind the same reading column. No drift. */
+@media (min-width: 1024px) {
+    .page-atmosphere {
+        position: relative;
+        isolation: isolate;
+        background: radial-gradient(50% 40% at 50% 0%, rgb(var(--c-ring) / 0.1), transparent 70%);
+    }
+    .page-atmosphere::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background-image:
+            linear-gradient(rgb(var(--c-fg) / 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgb(var(--c-fg) / 0.03) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(60% 50% at 50% 20%, black 20%, transparent 100%);
+    }
+}
+
 /* Scroll reveal on the landing page: a 12 px rise and a fade, 400 ms. Applied only when the page
    adds .reveal-ready (IntersectionObserver there, no reduced motion), so nothing is ever hidden
    without a way back. */
@@ -147,6 +169,22 @@
 .reveal-ready [data-reveal].revealed {
     opacity: 1;
     transform: none;
+}
+
+/* The queue's "Just in" chip: fully there for most of its minute, then fading out. Its
+   animation-delay (negative, its age) keeps it in step across redraws. Reduced motion stops it,
+   and the chip simply goes after the minute (QueueList). */
+.just-in {
+    animation: just-in-fade 60s linear forwards;
+}
+@keyframes just-in-fade {
+    0%,
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0.2;
+    }
 }
 
 @layer components {
@@ -166,6 +204,11 @@
     }
     .btn-danger {
         @apply btn bg-danger text-canvas hover:bg-danger/85;
+    }
+    /* A form's buttons in the Dialog: below 768 px (the dialog fills the screen) a bar stuck to
+       its foot, above the safe area; from 768 px a plain row on the right. */
+    .dialog-actions {
+        @apply sticky bottom-0 -mx-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-line bg-elevated px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mx-0 md:border-0 md:bg-transparent md:p-0;
     }
     .card {
         @apply rounded-xl border border-line bg-surface;

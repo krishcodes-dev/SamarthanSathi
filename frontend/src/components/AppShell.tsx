@@ -10,6 +10,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import AccountMenu from './AccountMenu';
+import LiveStatus from './LiveStatus';
 import Logo from './Logo';
 import useSession from '../store/useSession';
 
@@ -42,16 +43,19 @@ const DESTINATIONS: Destination[] = [
 /**
  * The signed-in screens' frame (docs/design/README.md, ADR 0037). One header and one nav,
  * laid out per width:
- * - from 1280 px, a 220 px rail on the left: logo, links, then the live state and account (not
- *   pinned to the foot: the demo banner above would push it off screen);
+ * - from 1280 px, a 220 px rail on the left: logo, links, then the account (not pinned to the
+ *   foot: the demo banner above would push it off screen);
  * - 768–1279 px, a compact top bar with all of it in a row;
- * - below 768 px, a top bar (logo, live state, account) and the links as a bottom nav.
- * A skip link leads to <main>. The page's own title, back link and actions sit at the top of
- * <main>; `note` adds the admin note (off for a screen that changes nothing).
+ * - below 768 px, a top bar (logo, account) and the links as a bottom nav.
+ * A skip link leads to <main>. The page's own bar sits at the top of <main>: back link, title,
+ * then the connection state (the page's `status`, e.g. the API's, beside the live stream's: one
+ * place, never twice) and the page's actions. `note` adds the admin note (off for a screen that
+ * changes nothing).
  */
 export default function AppShell({
     title,
     subtitle,
+    status,
     back,
     backLabel = 'Back',
     actions,
@@ -62,6 +66,8 @@ export default function AppShell({
 }: {
     title: string;
     subtitle?: ReactNode;
+    /** The page's own connection state, shown beside the live stream's */
+    status?: ReactNode;
     /** A parent screen, shown as a back arrow before the title */
     back?: string;
     backLabel?: string;
@@ -110,9 +116,9 @@ export default function AppShell({
                 <main
                     id="main"
                     tabIndex={-1}
-                    className={`mx-auto space-y-4 px-4 py-6 focus:outline-none ${narrow ? 'max-w-3xl' : wide ? 'max-w-[1600px]' : 'max-w-5xl'}`}
+                    className={`mx-auto space-y-4 px-4 py-4 focus:outline-none ${narrow ? 'max-w-3xl' : wide ? 'max-w-[1600px]' : 'max-w-5xl'}`}
                 >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                         <div className="flex min-w-0 items-center gap-2">
                             {back && (
                                 <Link
@@ -124,11 +130,25 @@ export default function AppShell({
                                 </Link>
                             )}
                             <div className="min-w-0">
-                                <h1 className="truncate text-2xl font-bold text-fg">{title}</h1>
+                                <h1
+                                    id="page-title"
+                                    tabIndex={-1}
+                                    className="truncate text-lg font-bold text-fg"
+                                >
+                                    {title}
+                                </h1>
                                 {subtitle && <div className="text-xs text-muted">{subtitle}</div>}
                             </div>
                         </div>
-                        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <div className="flex items-center gap-3 text-xs text-muted">
+                                {status}
+                                <LiveStatus />
+                            </div>
+                            {actions && (
+                                <div className="flex flex-wrap items-center gap-2">{actions}</div>
+                            )}
+                        </div>
                     </div>
                     {note && <AdminNote />}
                     {children}

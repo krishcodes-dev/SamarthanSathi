@@ -150,13 +150,13 @@ test.each([
         'stock_changed',
         { quantity_available: 3 },
         { quantity_available: 8, change: 5, reason: 'truck arrived' },
-        'Stock +5, 8 units now: truck arrived',
+        'Stock 3 → 8 units (+5): truck arrived',
     ],
     [
         'stock_changed',
         { quantity_available: 8 },
         { quantity_available: 6, change: -2, reason: 'spoiled' },
-        'Stock −2, 6 units now: spoiled',
+        'Stock 8 → 6 units (−2): spoiled',
     ],
     [
         'resource_archived',

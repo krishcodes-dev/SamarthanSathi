@@ -7,3 +7,9 @@ const LEADING_EMOJI =
 
 /** "⚠️ Life-threatening keyword: 'rising' (+70)" → "Life-threatening keyword: 'rising' (+70)". */
 export const stripEmoji = (line: string) => line.replace(LEADING_EMOJI, '');
+
+/** A flag or label in sentence case: "missing_contact_info" → "Missing contact info". */
+export function sentence(flag: string): string {
+    const words = flag.replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}

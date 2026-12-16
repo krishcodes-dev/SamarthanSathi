@@ -48,7 +48,7 @@ backend/
   scripts/export_openapi.py  prints the OpenAPI schema (imports the app, no database) for gen:api
   scripts/                 also smoke.sh, login_waves.sh + stream_load.sh (memory gates), stop_with_stream.sh (stop in the grace), check_db_tls.py + tls_postgres.sh (TLS proof in CI)
   seed_resources.py        idempotent upsert of 33 demo Mumbai resources, their providers and the 2 demo accounts
-  reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes); run by demo-reset.yml
+  reset_demo.py            nightly demo reset (needs DEMO_RESET_CONFIRM=yes), then 6 sample reports via intake; run by demo-reset.yml
   Dockerfile               the production image (Render); scripts/smoke.sh tests a running API
   eval/                    NLP eval: dataset.py (CSV format + checker), metrics.py, run.py (make eval);
                            data/ holds dev.csv and test.csv (spent, never modify); metrics/ holds
@@ -64,7 +64,7 @@ frontend/
                            request and resource pages,
                            resources list (both roles), admin/ (providers, audit log: admins only)
                            components: AppShell (signed-in screens: rail, top bar or bottom nav by width),
-                           PublicLayout, Dialog (the one modal, native <dialog>), Logo, BrandLoader + WakingNotice
+                           PublicLayout, Dialog (the one modal, native <dialog>) + FormParts (field errors, its action bar), Logo, BrandLoader + WakingNotice
                            workspace: QueueList (rows, roving focus), RequestPanel (one request, in the pane
                            and on its page), DispatchButton, QueueMap + MatchesMap on LeafletMap (lazy chunk;
                            pins built as text, never HTML: ADR 0038)

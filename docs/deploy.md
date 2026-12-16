@@ -313,6 +313,9 @@ gh run watch
 
 (It can only be run by hand once the workflow is on `main`.)
 
+The reset ends with six sample reports in the queue, made by the normal intake (ADR 0039); each
+place is in the local gazetteer, so the reset sends nothing to the geocoder.
+
 **After a deploy that adds seeded rows** (demo accounts, providers, anything `seed_resources.py`
 creates), run the reset by hand before using them. The container runs the migrations when it
 starts, not the seed, so a new table is there but empty until a reset fills it. Phase 7A's deploy

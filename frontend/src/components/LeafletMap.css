@@ -31,20 +31,22 @@
     border-radius: 9999px;
 }
 
-/* A request: a circle with its U-number (the text is the cue; the border repeats the hue). */
+/* A request: a circle with its U-number (the text is the cue; the border repeats the hue). The
+   larger pin, drawn above every resource (LeafletMap's zIndexOffset). */
 .map-pin {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    border: 2px solid rgb(var(--c-fg));
+    width: 36px;
+    height: 36px;
+    border: 3px solid rgb(var(--c-fg));
     border-radius: 9999px;
     background: rgb(var(--c-elevated));
     color: rgb(var(--c-fg));
     font-size: 12px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    box-shadow: 0 1px 4px rgb(var(--c-canvas) / 0.8);
 }
 .map-pin-u1 {
     border-color: rgb(var(--c-u1));
@@ -62,13 +64,26 @@
     border-color: rgb(var(--c-u5));
 }
 
-/* A resource: the second shape, a square. */
+/* A resource: the second shape and a second fill, smaller and quieter: a filled grey square with
+   a box glyph in navy. */
 .map-pin-resource {
-    border-radius: 6px;
-    border-color: rgb(var(--c-muted));
-    width: 26px;
-    height: 26px;
-    margin: 3px;
+    width: 22px;
+    height: 22px;
+    border: 1px solid rgb(var(--c-canvas));
+    border-radius: 5px;
+    background: rgb(var(--c-control));
+    color: rgb(var(--c-canvas));
+    box-shadow: none;
+}
+/* A ranked match (the pane's map): the square holds its number, as text on elevated (navy on the
+   grey fill would be under 4.5:1). */
+.map-pin-ranked {
+    width: 28px;
+    height: 28px;
+    border: 2px solid rgb(var(--c-muted));
+    background: rgb(var(--c-elevated));
+    color: rgb(var(--c-fg));
+    font-size: 13px;
 }
 
 .map-pin-selected {

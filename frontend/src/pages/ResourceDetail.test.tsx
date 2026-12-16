@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import type { AuditEvent, ResourceDispatch, Role } from '../api/client';
@@ -52,7 +53,7 @@ test('the resource page shows the resource, where its units went, and its histor
     await waitFor(() => expect(document.title).toBe('Medical · Sion Hospital · SamarthanSathi'));
     const summary = screen.getByRole('region', { name: 'Summary' });
     expect(within(summary).getByText('4 units')).toBeInTheDocument();
-    expect(within(summary).getByText('Available')).toBeInTheDocument();
+    expect(within(summary).getByText('Units available')).toBeInTheDocument();
     expect(within(summary).getByText(/Sion \(19.0357, 72.8611\)/)).toBeInTheDocument();
 
     const dispatches = screen.getByRole('region', { name: 'Dispatches' });
@@ -64,7 +65,7 @@ test('the resource page shows the resource, where its units went, and its histor
 
     const timeline = screen.getByRole('region', { name: 'Timeline' });
     expect(
-        within(timeline).getByText('Stock −2, 4 units now: damaged in transit'),
+        within(timeline).getByText('Stock 6 → 4 units (−2): damaged in transit'),
     ).toBeInTheDocument();
     expect(within(timeline).getByText('by admin@samarthansathi.demo')).toBeInTheDocument();
 });
@@ -84,4 +85,28 @@ test('an admin gets the controls and the note on the resource page', async () =>
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
     expect(screen.getByText(ADMIN_NOTE)).toBeInTheDocument();
+});
+
+test('Edit opens the Dialog named for the item: inline field errors, then the API refusal inline', async () => {
+    const sent = open('admin');
+    fakeApi((s) => {
+        if (s.url.endsWith('/auth/refresh')) return { status: 200, data: session('admin') };
+        if (path(s) === `PATCH /resources/${RESOURCE_ID}`)
+            return { status: 409, data: { detail: 'The resource changed meanwhile' } };
+        if (path(s) === 'GET /providers')
+            return { status: 200, data: [{ id: 'p-1', name: 'Sion Hospital', created_at: '' }] };
+        if (path(s) === `GET /resources/${RESOURCE_ID}`) return { status: 200, data: RESOURCE };
+        return { status: 200, data: [] };
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Edit Sion Hospital at Sion' }));
+    await userEvent.clear(dialog.getByLabelText('Place name'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(dialog.getByLabelText('Place name')).toHaveAccessibleDescription('Enter a place name.');
+    await userEvent.type(dialog.getByLabelText('Place name'), 'Sion East');
+    await userEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+        "Couldn't save the changes: The resource changed meanwhile",
+    );
+    expect(sent).toBeDefined();
 });

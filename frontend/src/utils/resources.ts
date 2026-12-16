@@ -16,7 +16,17 @@ export const needLabel = (need: string | null | undefined) =>
 /** The fields shared by create and edit: place, coordinates, provider. */
 export type Place = { provider: string; location: string; lat: string; lng: string };
 
-export function checkPlace(p: Place): string | null {
-    if (!p.provider) return 'Pick a provider.';
-    return checkName(p.location, 'place name') ?? checkCoordinates(p.lat, p.lng);
+/** The first thing wrong in a form, and the field it belongs to (shown under that field). */
+export type Problem = {
+    field: 'provider' | 'location' | 'coords' | 'units' | 'reason' | 'name';
+    message: string;
+};
+
+/** The first thing wrong with a place, by field, or null. */
+export function placeProblem(p: Place): Problem | null {
+    if (!p.provider) return { field: 'provider', message: 'Pick a provider.' };
+    const name = checkName(p.location, 'place name');
+    if (name) return { field: 'location', message: name };
+    const coords = checkCoordinates(p.lat, p.lng);
+    return coords ? { field: 'coords', message: coords } : null;
 }

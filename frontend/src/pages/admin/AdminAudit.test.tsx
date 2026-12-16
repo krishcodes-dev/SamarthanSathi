@@ -91,7 +91,7 @@ test('each row says what, about what, by whom and when, newest first', async () 
         'href',
         `/resources/${RESOURCE_ID}`,
     );
-    expect(within(stock).getByText('Stock +5, 9 units now: truck')).toBeTruthy();
+    expect(within(stock).getByText('Stock 4 → 9 units (+5): truck')).toBeTruthy();
     expect(within(rows[3]).getByRole('link', { name: 'Sion Hospital' })).toHaveAttribute(
         'href',
         '/admin/providers',
@@ -132,4 +132,55 @@ test('the type filter asks for one kind; "Load older" pages back from the last i
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(audits()).toHaveLength(before + 1));
     expect(audits().at(-1)?.params).toMatchObject({ before_id: undefined });
+});
+
+test('actor and action filters work over the loaded entries, labelled so; details sit behind one disclosure', async () => {
+    const sent = openLog();
+    await screen.findByRole('list', { name: 'Audit events' });
+    const loads = sent.length;
+    const entries = () =>
+        within(screen.getByRole('list', { name: 'Audit events' })).getAllByRole('listitem');
+    expect(
+        screen.getByText(
+            `Showing ${AUDIT_PAGE_SIZE} of the ${AUDIT_PAGE_SIZE} loaded entries in this list`,
+            {
+                exact: false,
+            },
+        ),
+    ).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Actor, in this list'), 'Automatic');
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]).toHaveTextContent('Marked in progress automatically');
+    await userEvent.selectOptions(screen.getByLabelText('Actor, in this list'), '');
+
+    await userEvent.selectOptions(screen.getByLabelText('Action, in this list'), 'stock_changed');
+    expect(entries()).toHaveLength(1);
+    expect(
+        screen.getByText(/^Showing 1 of the 50 loaded entries in this list/),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(loads); // no new request: the loaded rows only
+
+    // The raw fields, behind the entry's one disclosure
+    const [stock] = entries();
+    expect(within(stock).getAllByRole('group')).toHaveLength(1);
+    const details = within(stock).getByText('Details').closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText('reason').nextElementSibling).toHaveTextContent('truck');
+});
+
+test('an empty log says what it will record, with no filters over nothing', async () => {
+    signInAs('admin');
+    fakeApi(() => ({ status: 200, data: [] }));
+    render(
+        <MemoryRouter>
+            <AdminAudit />
+        </MemoryRouter>,
+    );
+    expect(
+        await screen.findByText(/Nothing recorded yet\. Dispatches, status changes/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Actor, in this list')).not.toBeInTheDocument();
+    expect(screen.queryByText(/loaded entries in this list/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Show')).toBeInTheDocument(); // still asks the API for one kind
 });

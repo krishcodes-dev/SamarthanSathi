@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import Logo from './Logo';
 
 /** The public pages' frame (report, status, sign-in, 404): the logo home, the two public ways
- * in, and one reading-width column. Mobile first. */
+ * in, and one reading-width column, over a quieter echo of the landing's atmosphere from 1024 px.
+ * Mobile first. */
 export default function PublicLayout({ children }: { children: ReactNode }) {
     return (
         <>
@@ -21,9 +22,13 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                     </Link>
                 </nav>
             </header>
-            <main id="main" className="mx-auto max-w-xl px-4 py-6">
-                {children}
-            </main>
+            {/* From 1024 px a quiet glow and grid behind the column (index.css), so the page
+                isn't bare; the column's width doesn't change */}
+            <div className="page-atmosphere min-h-[calc(100vh-6rem)]">
+                <main id="main" className="mx-auto max-w-xl px-4 py-6">
+                    {children}
+                </main>
+            </div>
         </>
     );
 }

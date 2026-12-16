@@ -114,11 +114,10 @@ export default function ResourceDetail() {
                     Couldn't refresh: {error}
                 </p>
             )}
-            {done && (
-                <p role="status" className="notice notice-success text-success">
-                    {done}
-                </p>
-            )}
+            {/* Each change confirmed politely; there from the start, so it is announced */}
+            <p role="status" className={done ? 'notice notice-success' : 'sr-only'}>
+                {done ?? ''}
+            </p>
 
             <section className="card p-4 sm:p-5" aria-label="Summary">
                 <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
@@ -137,12 +136,20 @@ export default function ResourceDetail() {
                         </dd>
                     </div>
                     <div>
-                        <dt className="text-xs text-muted">Stock</dt>
+                        <dt className="text-xs text-muted">Units available</dt>
                         <dd className="flex items-center gap-2">
-                            <span className="font-medium">{r.quantity_available} units</span>
-                            <span className={`chip ${availability.chip}`}>
-                                {availability.label}
-                            </span>
+                            {r.quantity_available === 0 ? (
+                                <span className="chip bg-warning/10 text-warning">Empty</span>
+                            ) : (
+                                <span className="font-medium tabular-nums">
+                                    {r.quantity_available} units
+                                </span>
+                            )}
+                            {r.availability === 'archived' && (
+                                <span className={`chip ${availability.chip}`}>
+                                    {availability.label}
+                                </span>
+                            )}
                         </dd>
                     </div>
                 </dl>

@@ -107,7 +107,7 @@ export default function DispatchButton({
                         ) : (
                             <Ambulance size={16} aria-hidden="true" />
                         )}
-                        {isDispatching ? 'Dispatching...' : 'Dispatch Resource'}
+                        {isDispatching ? 'Dispatching…' : 'Dispatch'}
                     </button>
                     <button
                         onClick={() => setShowConfirm(false)}
@@ -132,7 +132,7 @@ export default function DispatchButton({
         <div>
             <button onClick={open} className="btn-secondary w-full">
                 <Ambulance size={16} aria-hidden="true" />
-                Dispatch Resource
+                Dispatch
             </button>
             {dispatchError && (
                 <p role="alert" className="mt-2 text-sm text-danger">

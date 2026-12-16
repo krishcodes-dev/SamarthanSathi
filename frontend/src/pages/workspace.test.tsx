@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { QueueItem } from '../api/client';
-import useStore from '../store/useStore';
+import useStore, { JUST_IN_MS } from '../store/useStore';
 import { fakeApi as fakeServer, type Reply, type Sent } from '../test/fakeApi';
 import { fakeStream } from '../test/fakeStream';
 import {
@@ -20,6 +20,8 @@ import {
 import { setWidth } from '../test/media';
 import { LIVE_REFETCH_MS, LIVE_RETRY_BASE_MS } from '../utils/useLiveEvents';
 import Dashboard from './Dashboard';
+import RequestDetail from './RequestDetail';
+import { crisisRequest } from '../test/data';
 
 // The request panel loads the open request by id: the fake server answers that from its queue.
 const fakeApi = (reply: (sent: Sent) => Reply | Promise<Reply>) =>
@@ -38,6 +40,9 @@ beforeEach(() => {
         backendStatus: 'checking',
         held: [],
         drafts: {},
+        queueLoadedAt: null,
+        arrivals: 0,
+        arrivedAt: {},
     });
     vi.spyOn(Math, 'random').mockReturnValue(0); // reconnects after exactly LIVE_RETRY_BASE_MS
     setWidth(1440);
@@ -75,8 +80,8 @@ const pastThrottle = () => act(() => vi.advanceTimersByTimeAsync(LIVE_REFETCH_MS
 async function dispatchTheWholeNeed() {
     const queue = await screen.findByRole('list', { name: /Open requests/ });
     await userEvent.click(within(queue).getByRole('button', { name: /Medical/ }));
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     return screen.findByLabelText('Comment');
 }
 
@@ -142,7 +147,7 @@ test('the held feedback form keeps what was typed through fulfilment, removal, r
         'aria-pressed',
         'true',
     );
-    expect(screen.getByRole('button', { name: 'Submit Feedback' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Submit feedback' })).toBeEnabled();
 });
 
 // ----- selection and focus (step 2: the queue and the detail side by side) -----
@@ -321,8 +326,8 @@ test('the feedback form keeps its answers through opening another request and co
         return { status: 200, data: {} };
     });
     renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     await userEvent.type(await screen.findByLabelText('Comment'), COMMENT);
     expect(fulfilled).toBe(true);
 
@@ -357,8 +362,8 @@ test('a 409 in the pane refetches the stock and the need; nothing changes before
     const matchesBefore = calls('/matches');
     const requestBefore = calls(`/requests/${REQUEST_ID}`);
 
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Not enough stock/);
     await waitFor(() => expect(calls('/matches')).toBe(matchesBefore + 1));
     expect(calls(`/requests/${REQUEST_ID}`)).toBe(requestBefore + 1);
@@ -377,10 +382,10 @@ test('a dispatch shows the stock the server reports, not a guess', async () => {
         return { status: 200, data: {} };
     });
     renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
     await userEvent.clear(screen.getByRole('spinbutton'));
     await userEvent.type(screen.getByRole('spinbutton'), '2');
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     await screen.findByLabelText('Comment'); // dispatched: the feedback form opens
     expect(screen.getByText('5 units available')).toBeInTheDocument();
     expect(screen.queryByText('3 units available')).toBeNull();
@@ -402,9 +407,226 @@ test('the map view is a toggle kept in the URL, and keeps the filters', async ()
     expect(location()).toBe('/dashboard?urgency=U1&view=map');
     expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByRole('region', { name: 'Map of the queue' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Open requests' })).toBeNull();
+    // From 1280 px the list stays, beside the map (9D); below, the map takes its place.
+    expect(screen.getByRole('list', { name: 'Open requests' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(location()).toBe('/dashboard?urgency=U1');
     expect(await screen.findByRole('list', { name: 'Open requests' })).toBeInTheDocument();
+});
+
+// ----- Phase 9D: the compact workspace -----
+
+test('the filters are small, with short visible labels and "in this list" in their names', async () => {
+    serve(rows);
+    renderWorkspace();
+    for (const [name, visible] of [
+        ['Status, in this list', 'Status'],
+        ['Urgency, in this list', 'Urgency'],
+    ]) {
+        const select = await screen.findByRole('combobox', { name });
+        const label = document.querySelector(`label[for="${select.id}"]`)!;
+        expect(label.firstChild?.textContent).toBe(visible);
+        expect(label.querySelector('.sr-only')).toHaveTextContent(', in this list');
+    }
+    expect(screen.getByText('Showing 2 of 2 requests in this list')).toBeInTheDocument();
+    // The toggle is the neutral kind: the one teal button belongs to the overview.
+    expect(screen.getByRole('button', { name: 'List' })).not.toHaveClass('btn-primary');
+});
+
+test('with nothing selected, the pane gives an overview of this list and never selects', async () => {
+    serve(rows);
+    renderWorkspace();
+    const overview = await screen.findByRole('region', { name: 'In this list' });
+    const counts = within(overview).getByRole('list', {
+        name: 'Requests by urgency, in this list',
+    });
+    const count = (label: RegExp) =>
+        within(counts).getByText(label).closest('li')!.textContent!.replace(/\D+/g, '');
+    expect(count(/U1 Critical/)).toBe('11'); // "U1" and its count, 1
+    expect(count(/U3 Medium/)).toBe('31');
+    expect(count(/U2 High/)).toBe('20');
+    expect(within(overview).getByText(/Oldest open request/)).toBeInTheDocument();
+    // Nothing selected by itself
+    expect(location()).toBe('/dashboard');
+    expect(document.querySelector('[aria-current="true"]')).toBeNull();
+    await userEvent.click(within(overview).getByRole('button', { name: 'Open the most urgent' }));
+    expect(location()).toBe(`/dashboard?request=${REQUEST_ID}`);
+});
+
+test('a row: the sent count on line 1, a long place cut with its full text kept, a bar only once sent', async () => {
+    const long = 'Andheri Station (W), Swami Vivekanand Road, Gaondevi Dongri, Andheri West';
+    serve(() => [
+        queueItem({ quantity: 3, location: long }),
+        queueItem(
+            { need_type: 'water', quantity: 4 },
+            { id: OTHER_ID, need_type: 'water', fulfilled_quantity: 1, remaining_quantity: 3 },
+        ),
+    ]);
+    renderWorkspace();
+    const medical = await row(/Medical/);
+    expect(medical).toHaveAccessibleName(expect.stringContaining(long));
+    expect(within(medical).getByTitle(long)).toHaveClass('truncate');
+    expect(within(medical).getByText('0 of 3 sent')).toBeInTheDocument();
+    expect(medical.querySelector('.h-1')).toBeNull(); // nothing sent: no bar
+    expect((await row(/Water/)).querySelector('.h-1')).not.toBeNull();
+});
+
+test('the pane says what is still needed until something is sent, then how much was', async () => {
+    serve(() => [queueItem({ quantity: 3 })]);
+    renderWorkspace(`/dashboard?request=${REQUEST_ID}`);
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('3 still needed')).toBeInTheDocument();
+    expect(within(summary).queryByText(/of 3 sent/)).toBeNull();
+});
+
+test('find by code is a compact search: a placeholder that reads as one, and Enter', async () => {
+    serve(rows);
+    renderWorkspace();
+    const field = await screen.findByRole('searchbox', { name: 'Find by code' });
+    expect(field).toHaveAttribute('placeholder', 'e.g. K7M2-9QXA');
+    expect(field).toHaveClass('placeholder:normal-case');
+    expect(screen.queryByRole('button', { name: 'Find' })).toBeNull();
+    // Refresh is a quiet icon button with a name, next to the time of the last load
+    expect(screen.getByRole('button', { name: 'Refresh the queue' })).toHaveClass('btn-ghost');
+    expect(await screen.findByText(/^Updated \d\d:\d\d$/)).toBeInTheDocument();
+});
+
+test('the API state and the live state sit together, once, in the page bar', async () => {
+    serve(rows);
+    renderWorkspace();
+    const bar = (await screen.findByText('Online')).closest('div')!;
+    expect(within(bar).getByRole('status')).toBeInTheDocument(); // LiveStatus beside it
+    expect(within(screen.getByRole('banner')).queryByRole('status')).toBeNull();
+});
+
+// ----- Phase 9D: the map beside the list, and "Just in" -----
+
+const onMap = (id: string, location: string, lat: number, lng: number) =>
+    queueItem({ location, latitude: lat, longitude: lng }, { id });
+
+/** The queue answers `current()`, the resources `stores()`; the rest as serve() does. */
+function serveMap(current: () => QueueItem[], stores: () => unknown[] = () => []) {
+    return fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: current() };
+        if (req.url.endsWith('/resources')) return { status: 200, data: stores() };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([], 3) };
+        if (/\/(dispatches|events|messages)$/.test(req.url)) return { status: 200, data: [] };
+        return { status: 200, data: {} };
+    });
+}
+
+test('from 1280 px the map takes the pane: a row shows its card, Open details opens the request', async () => {
+    serveMap(() => [onMap(REQUEST_ID, 'Kurla', 19.07, 72.88)]);
+    renderWorkspace('/dashboard?view=map');
+    const region = await screen.findByRole('region', { name: 'Map of the queue' });
+    await userEvent.click(await row(/Medical/));
+    expect(location()).toBe('/dashboard?view=map'); // only chosen, not opened
+    expect(await row(/Medical/)).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(within(region).getByRole('button', { name: 'Open details' }));
+    expect(location()).toBe(`/dashboard?view=map&request=${REQUEST_ID}`);
+    expect(screen.queryByRole('region', { name: 'Map of the queue' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Back to the map/ }));
+    expect(await screen.findByRole('region', { name: 'Map of the queue' })).toBeInTheDocument();
+});
+
+test('the map view draws with an empty queue', async () => {
+    serveMap(() => []);
+    renderWorkspace('/dashboard?view=map');
+    const region = await screen.findByRole('region', { name: 'Map of the queue' });
+    expect(within(region).getByText('No open requests')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Show resources is kept in the URL', async () => {
+    serveMap(() => rows());
+    renderWorkspace('/dashboard?view=map');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Show resources' }));
+    expect(location()).toBe('/dashboard?view=map&resources=hide');
+    expect(screen.getByRole('checkbox', { name: 'Show resources' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show resources' }));
+    expect(location()).toBe('/dashboard?view=map');
+});
+
+test('a resource_changed event refetches the map’s resources, without remounting it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sent = serveMap(() => rows());
+    const streams = fakeStream();
+    renderWorkspace('/dashboard?view=map');
+    await waitFor(() => expect(streams).toHaveLength(1));
+    const map = await screen.findByTestId('leaflet-map');
+    await pastThrottle();
+    const before = sent.filter((r) => r.url.endsWith('/resources')).length;
+    act(() => streams[0].send(event('resource_changed', 'r-1')));
+    await waitFor(() =>
+        expect(sent.filter((r) => r.url.endsWith('/resources')).length).toBeGreaterThan(before),
+    );
+    expect(screen.getByTestId('leaflet-map')).toBe(map);
+});
+
+test('rows that arrive after the load say "Just in" for a minute, then not', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let queue = rows();
+    serve(() => queue);
+    const streams = fakeStream();
+    renderWorkspace();
+    await waitFor(() => expect(streams).toHaveLength(1));
+    expect(within(await row(/Water/)).queryByText('Just in')).toBeNull(); // the first load: none
+
+    queue = [...arrivals(), ...rows()];
+    await pastThrottle();
+    act(() => streams[0].send(event('request_created', NEW_IDS[0])));
+    const fresh = await row(/Shelter.*Dadar 0/);
+    expect(within(fresh).getByText('Just in')).toHaveClass('just-in');
+    expect(within(await row(/Water/)).queryByText('Just in')).toBeNull();
+    expect(screen.getByTestId('queue-announcer')).toHaveTextContent('2 new requests');
+
+    await act(() => vi.advanceTimersByTimeAsync(JUST_IN_MS - 5_000));
+    expect(within(await row(/Shelter.*Dadar 0/)).getByText('Just in')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(within(await row(/Shelter.*Dadar 0/)).queryByText('Just in')).toBeNull();
+});
+
+// ----- find by code -----
+
+function findByCodeServer() {
+    return fakeApi((req: Sent) => {
+        const path = req.url.replace(/^.*\/api\/v1/, '');
+        if (path.startsWith('/requests/by-code/')) return { status: 200, data: crisisRequest() };
+        if (req.method === 'GET' && path === `/requests/${REQUEST_ID}`)
+            return { status: 200, data: crisisRequest() };
+        return { status: 200, data: [] };
+    });
+}
+function renderWithRealRequestPage() {
+    signInAs('dispatcher');
+    render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+            <Routes>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/requests/:id" element={<RequestDetail />} />
+            </Routes>
+            <Location />
+        </MemoryRouter>,
+    );
+}
+
+test('find by code at 1280 px and up opens the request in the pane, focus on its heading', async () => {
+    findByCodeServer();
+    renderWithRealRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2-9qxa{Enter}');
+    await waitFor(() => expect(location()).toBe(`/dashboard?request=${REQUEST_ID}`));
+    const heading = await screen.findByRole('heading', { level: 2, name: /^Request/ });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+test('find by code below 1280 px opens the request page, focus on its heading', async () => {
+    setWidth(1024);
+    findByCodeServer();
+    renderWithRealRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2-9qxa{Enter}');
+    await waitFor(() => expect(location()).toBe(`/requests/${REQUEST_ID}`));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Food request' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
 });

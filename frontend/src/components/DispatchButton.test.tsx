@@ -16,7 +16,7 @@ async function suggestedQuantity(remaining: number | null, available: number): P
             remainingQuantity={remaining}
         />,
     );
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     return (screen.getByRole('spinbutton') as HTMLInputElement).value;
 }
 
@@ -47,7 +47,7 @@ const dispatchPosts = (sent: Sent[]) => sent.filter((s) => s.url.includes('/disp
 
 test('the confirmation names the request, the resource, the units and the stock left', async () => {
     renderButton();
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     // The whole sentence, across its bold parts.
     const sentence = () =>
         screen.getByText((_, el) => el?.tagName === 'P' && /^Send /.test(el.textContent ?? ''));
@@ -71,8 +71,8 @@ test('one submit only: the button is disabled while the dispatch is pending', as
     );
     const onSuccess = vi.fn();
     renderButton({ onSuccess });
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
-    const send = screen.getByRole('button', { name: /Dispatch Resource/ });
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    const send = screen.getByRole('button', { name: /^Dispatch$/ });
     await userEvent.click(send);
     await userEvent.click(screen.getByRole('button', { name: /Dispatching/ }));
     expect(screen.getByRole('button', { name: /Dispatching/ })).toBeDisabled();
@@ -105,8 +105,8 @@ test('a 409 refetches the numbers and asks again, clamped to the new stock', asy
             onSuccess={onSuccess}
         />,
     );
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
         /Only 2 units left The stock or the need changed meanwhile/,
     );
@@ -127,7 +127,7 @@ test('a 409 refetches the numbers and asks again, clamped to the new stock', asy
     );
     expect(screen.getByRole('spinbutton')).toHaveValue(2);
     expect(screen.getByText(/0 of 2 would be left in stock/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
     expect(dispatchPosts(sent).map((s) => s.params)).toEqual([{ quantity: 3 }, { quantity: 2 }]);
 });

@@ -49,3 +49,7 @@ export function checkReason(value: string): string | null {
     }
     return null;
 }
+
+/** The aria attributes of a field whose error, if any, is the element `id` (FieldError). */
+export const invalid = (id: string, problem?: string | null) =>
+    problem ? { 'aria-invalid': true, 'aria-describedby': id } : {};

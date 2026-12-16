@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, MapPin, Phone } from 'lucide-react';
 import api, {
@@ -11,13 +11,13 @@ import api, {
 import useStore from '../store/useStore';
 import { describeEvents } from '../utils/events';
 import { isOpen } from '../utils/lifecycle';
-import { stripEmoji } from '../utils/reasons';
+import { stripEmoji, sentence } from '../utils/reasons';
 import { statusStyle } from '../utils/status';
 import ChannelBadge from './ChannelBadge';
 import DispatchFeedback from './DispatchFeedback';
 import EntityPanel from './EntityPanel';
 import LoadingSpinner from './LoadingSpinner';
-import MatchesMap from './MatchesMap';
+import MatchesMap, { SentFromMap } from './MatchesMap';
 import ReasoningPanel from './ReasoningPanel';
 import RelativeTime from './RelativeTime';
 import ReporterMessages from './ReporterMessages';
@@ -77,6 +77,11 @@ export default function RequestPanel({
     const [error, setError] = useState<string | null>(null);
     // The dispatch from here that met the need, until the reload says so too.
     const [justMet, setJustMet] = useState(false);
+    // The dispatch that met the need moves focus to the notice (it stays a polite status too)
+    const notice = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (justMet) notice.current?.focus();
+    }, [justMet]);
     const [closing, setClosing] = useState(false);
     const [closeError, setCloseError] = useState<string | null>(null);
     const { fetchMatches, hold, resourceMatches, loading, error: storeError } = useStore();
@@ -104,7 +109,10 @@ export default function RequestPanel({
     const current = data?.request.id === id ? data : null;
     const r = current?.request;
     const need = r?.extraction?.need_type;
-    const met = justMet || (held && r?.status === 'fulfilled');
+    // Only while the request as loaded is still open or fulfilled: closed (or cancelled, or marked a
+    // duplicate) from Actions meanwhile, the loaded status wins over the dispatch's answer.
+    const unfinished = !!r && (r.status === 'fulfilled' || isOpen(r.status));
+    const met = unfinished && (justMet || (held && r?.status === 'fulfilled'));
     // Only an open request with a known need takes dispatches (6A question 4).
     const matchable = !!r && isOpen(r.status) && !!need && !met;
 
@@ -182,18 +190,19 @@ export default function RequestPanel({
                     <UrgencyBadge level={r.urgency_analysis?.level} />
                     <span className={`chip ${status.chip}`}>{status.label}</span>
                     <ChannelBadge channel={r.channel} />
-                    {r.requested_quantity != null ? (
-                        <span className="chip bg-elevated text-muted">
-                            {r.fulfilled_quantity} of {r.requested_quantity} sent
-                        </span>
-                    ) : (
+                    {/* One chip for the quantity: what's still needed until something is sent,
+                        then how much of it has been */}
+                    {r.requested_quantity == null ? (
                         <span className="chip bg-elevated text-muted">
                             {r.fulfilled_quantity} sent · quantity unknown
                         </span>
-                    )}
-                    {r.remaining_quantity != null && r.remaining_quantity > 0 && (
+                    ) : r.fulfilled_quantity > 0 ? (
                         <span className="chip bg-elevated text-fg">
-                            {r.remaining_quantity} still needed
+                            {r.fulfilled_quantity} of {r.requested_quantity} sent
+                        </span>
+                    ) : (
+                        <span className="chip bg-elevated text-fg">
+                            {r.remaining_quantity ?? r.requested_quantity} still needed
                         </span>
                     )}
                     <RelativeTime iso={r.created_at} className="ml-auto text-xs text-muted" />
@@ -218,12 +227,12 @@ export default function RequestPanel({
                             // Stored but asks for nothing: a plain label, not a warning.
                             flag === NOT_A_REQUEST_FLAG ? (
                                 <span key={flag} className="chip bg-elevated text-muted">
-                                    not a request
+                                    Not a request
                                 </span>
                             ) : (
                                 <span key={flag} className="chip bg-warning/10 text-warning">
                                     <AlertTriangle size={12} aria-hidden="true" />
-                                    {flag.replace(/_/g, ' ')}
+                                    {sentence(flag)}
                                 </span>
                             ),
                         )}
@@ -245,7 +254,12 @@ export default function RequestPanel({
             </section>
 
             {met && (
-                <div role="status" className="notice notice-success flex-col">
+                <div
+                    ref={notice}
+                    tabIndex={-1}
+                    role="status"
+                    className="notice notice-success flex-col"
+                >
                     <span>
                         Need met: this request is now fulfilled. Close it once it's confirmed.
                     </span>
@@ -324,6 +338,12 @@ export default function RequestPanel({
             </Section>
 
             <Section title="Dispatches" level={level}>
+                {/* No longer taking dispatches: where its units came from, on a map */}
+                {!matchable && dispatches.length > 0 && (
+                    <div className="mb-3">
+                        <SentFromMap request={r} dispatches={dispatches} />
+                    </div>
+                )}
                 {dispatches.length === 0 ? (
                     <p className="text-sm text-muted">Nothing sent yet.</p>
                 ) : (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DispatchButton from './DispatchButton';
 import { CheckCircle, MapPin, Package } from 'lucide-react';
 import type { DispatchResult, ResourceMatch } from '../api/client';
@@ -37,7 +37,12 @@ export default function ResourceMatchCard({
     // The ranking score and its weights are under the request panel's one "How it was scored"
     // disclosure: a ranking value, easily read as a probability out of context.
     const { provider_name, resource_type, quantity_available, availability, distance_km } = match;
-    const [dispatched, setDispatched] = useState(false);
+    // 'sent' moves focus to the confirmation; 'met' leaves it to the panel's "Need met" notice.
+    const [dispatched, setDispatched] = useState<false | 'sent' | 'met'>(false);
+    const confirmation = useRef<HTMLParagraphElement>(null);
+    useEffect(() => {
+        if (dispatched === 'sent') confirmation.current?.focus();
+    }, [dispatched]);
 
     return (
         <div className="rounded-lg border border-line p-4">
@@ -72,7 +77,11 @@ export default function ResourceMatchCard({
             {!sample && (
                 <div className="mt-3">
                     {dispatched ? (
-                        <p className="flex items-center gap-2 text-sm font-medium text-success">
+                        <p
+                            ref={confirmation}
+                            tabIndex={-1}
+                            className="flex items-center gap-2 text-sm font-medium text-success"
+                        >
                             <CheckCircle size={16} aria-hidden="true" /> Dispatched
                         </p>
                     ) : (
@@ -85,7 +94,9 @@ export default function ResourceMatchCard({
                             resourceName={provider_name}
                             onConflict={onConflict}
                             onSuccess={(result) => {
-                                setDispatched(true);
+                                setDispatched(
+                                    result.request_status === 'fulfilled' ? 'met' : 'sent',
+                                );
                                 onDispatch?.(result);
                             }}
                         />
