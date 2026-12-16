@@ -641,3 +641,17 @@ test('a held row shows the status and sent count the panel loaded, in its place,
     // The status filter counts the same data
     expect(screen.getByRole('option', { name: /Fulfilled \(1\)/ })).toBeInTheDocument();
 });
+
+// jsdom has no layout: the widths were measured in a browser at 1280 and 1440 (the PR says so).
+test('both filters have one fixed width, whatever their options, so the controls keep one line', async () => {
+    fakeApi((req: Sent) => ({
+        status: 200,
+        data: isHealth(req) ? {} : [queueItem({}, { status: 'in_progress' })],
+    }));
+    renderDashboard('/dashboard');
+    for (const name of [/^Status/, /^Urgency/]) {
+        const select = await screen.findByRole('combobox', { name });
+        expect(select).toHaveClass('w-24', 'truncate');
+        expect(select).not.toHaveClass('w-auto');
+    }
+});

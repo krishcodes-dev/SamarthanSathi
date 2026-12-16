@@ -270,10 +270,11 @@ export default function LeafletMap({
             className={`relative overflow-hidden rounded-lg border border-line bg-canvas ${className}`}
         >
             <div ref={container} className="h-full w-full bg-canvas" data-testid="leaflet-map" />
+            {/* Below Leaflet's zoom buttons, not over them */}
             {tilesFailed && (
                 <p
                     role="status"
-                    className="pointer-events-none absolute left-2 top-2 z-[1000] rounded-md bg-elevated px-2 py-1 text-xs text-fg"
+                    className="pointer-events-none absolute left-2 top-20 z-[1000] rounded-md bg-elevated px-2 py-1 text-xs text-fg"
                 >
                     Map tiles unavailable
                 </p>

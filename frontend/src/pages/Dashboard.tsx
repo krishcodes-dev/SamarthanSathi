@@ -212,7 +212,8 @@ export default function Dashboard() {
     }[backendStatus];
 
     // A small control in the queue's one row of controls: a visible short label, with "in this
-    // list" for screen readers too (the counts are of the loaded rows only).
+    // list" for screen readers too (the counts are of the loaded rows only). One fixed width, so
+    // the row stays on one line from WIDE_PX whatever the options (open, they show in full).
     const filter = (
         id: string,
         label: string,
@@ -227,7 +228,7 @@ export default function Dashboard() {
             </label>
             <select
                 id={id}
-                className="field min-h-8 w-auto py-0.5 pl-2 pr-8 md:text-sm"
+                className="field min-h-8 w-24 truncate py-0.5 pl-2 pr-7 md:text-sm"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
             >

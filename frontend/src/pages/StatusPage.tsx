@@ -125,7 +125,7 @@ export default function StatusPage() {
                             autoComplete="off"
                             autoCapitalize="characters"
                             spellCheck={false}
-                            className="field min-h-11 font-mono uppercase placeholder:normal-case"
+                            className="field min-h-11 font-mono uppercase placeholder:font-sans placeholder:normal-case"
                         />
                     </div>
                     <button type="submit" disabled={!typed.trim()} className="btn-primary min-h-11">
