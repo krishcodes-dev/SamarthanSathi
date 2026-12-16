@@ -74,11 +74,14 @@ test('stock moves by "+ add / − remove" with a required reason, never "set to"
     const sent = serveAdmin([resource()]);
     renderPage('resources');
     await userEvent.click(await screen.findByRole('button', { name: 'Change stock' }));
+    expect(screen.getByRole('dialog', { name: 'Change the stock of Sion Hospital at Sion' }));
     expect(screen.getByLabelText('+ Add')).toBeChecked();
     expect(screen.getByLabelText('− Remove')).toBeInTheDocument();
     expect(screen.queryByLabelText(/set/i)).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Units to add'), '7');
+    // The result, before anything is sent
+    expect(screen.getByTestId('stock-preview')).toHaveTextContent(/In stock:\s*5\s*becomes\s*12\b/);
     await userEvent.click(screen.getByRole('button', { name: 'Add units' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Give a reason.');
     expect(sent.some((s) => s.url.endsWith('/stock'))).toBe(false);
@@ -137,7 +140,7 @@ test('archive asks first; an archived resource offers Restore', async () => {
     const sent = serveAdmin([resource(), resource({ id: 'r-2', availability: 'archived' })]);
     renderPage('resources');
     await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
-    const dialog = screen.getByRole('dialog', { name: 'Archive this resource?' });
+    const dialog = screen.getByRole('dialog', { name: 'Archive Sion Hospital at Sion?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
     expect(sent.some((s) => s.url.endsWith('/archive'))).toBe(false);
 

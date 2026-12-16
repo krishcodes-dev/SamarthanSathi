@@ -183,6 +183,11 @@
     .btn-danger {
         @apply btn bg-danger text-canvas hover:bg-danger/85;
     }
+    /* A form's buttons in the Dialog: below 768 px (the dialog fills the screen) a bar stuck to
+       its foot, above the safe area; from 768 px a plain row on the right. */
+    .dialog-actions {
+        @apply sticky bottom-0 -mx-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-line bg-elevated px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mx-0 md:border-0 md:bg-transparent md:p-0;
+    }
     .card {
         @apply rounded-xl border border-line bg-surface;
     }

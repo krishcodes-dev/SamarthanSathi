@@ -1,22 +1,29 @@
 import { useState, type FormEvent } from 'react';
+import { ArrowRight } from 'lucide-react';
 import api, { type Provider, type Resource } from '../api/client';
 import Dialog from './Dialog';
-import { checkPlace, type Place } from '../utils/resources';
-import { checkReason, checkUnits, MAX_NAME_CHARS, MAX_REASON_CHARS } from '../utils/forms';
+import { placeProblem, type Place, type Problem } from '../utils/resources';
+import { checkReason, checkUnits, invalid, MAX_NAME_CHARS, MAX_REASON_CHARS } from '../utils/forms';
+import { FieldError, FormActions } from './FormParts';
 
 export function PlaceFields({
     idPrefix,
     value,
     onChange,
     providers,
+    problem,
 }: {
     idPrefix: string;
     value: Place;
     onChange: (p: Place) => void;
     providers: Provider[];
+    /** The first thing wrong, shown under its field */
+    problem?: Problem | null;
 }) {
     const set = (key: keyof Place) => (e: { target: { value: string } }) =>
         onChange({ ...value, [key]: e.target.value });
+    const say = (field: Problem['field']) => (problem?.field === field ? problem.message : null);
+    const id = (field: string) => `${idPrefix}-${field}-error`;
     return (
         <>
             <div>
@@ -28,6 +35,7 @@ export function PlaceFields({
                     className="field min-h-11"
                     value={value.provider}
                     onChange={set('provider')}
+                    {...invalid(id('provider'), say('provider'))}
                 >
                     <option value="">Pick a provider</option>
                     {providers.map((p) => (
@@ -36,6 +44,7 @@ export function PlaceFields({
                         </option>
                     ))}
                 </select>
+                <FieldError id={id('provider')} problem={say('provider')} />
             </div>
             <div>
                 <label htmlFor={`${idPrefix}-location`} className="label">
@@ -46,37 +55,44 @@ export function PlaceFields({
                     className="field min-h-11"
                     maxLength={MAX_NAME_CHARS}
                     value={value.location}
-                    placeholder="E.g., Andheri Fire Station"
+                    placeholder="e.g. Andheri Fire Station"
                     onChange={set('location')}
+                    {...invalid(id('location'), say('location'))}
                 />
+                <FieldError id={id('location')} problem={say('location')} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-                <div>
-                    <label htmlFor={`${idPrefix}-lat`} className="label">
-                        Latitude
-                    </label>
-                    <input
-                        id={`${idPrefix}-lat`}
-                        className="field min-h-11"
-                        inputMode="decimal"
-                        value={value.lat}
-                        placeholder="19.0544"
-                        onChange={set('lat')}
-                    />
+            <div className="sm:col-span-2">
+                <div className="grid grid-cols-2 gap-2">
+                    <div>
+                        <label htmlFor={`${idPrefix}-lat`} className="label">
+                            Latitude
+                        </label>
+                        <input
+                            id={`${idPrefix}-lat`}
+                            className="field min-h-11"
+                            inputMode="decimal"
+                            value={value.lat}
+                            placeholder="19.0544"
+                            onChange={set('lat')}
+                            {...invalid(id('coords'), say('coords'))}
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor={`${idPrefix}-lng`} className="label">
+                            Longitude
+                        </label>
+                        <input
+                            id={`${idPrefix}-lng`}
+                            className="field min-h-11"
+                            inputMode="decimal"
+                            value={value.lng}
+                            placeholder="72.8419"
+                            onChange={set('lng')}
+                            {...invalid(id('coords'), say('coords'))}
+                        />
+                    </div>
                 </div>
-                <div>
-                    <label htmlFor={`${idPrefix}-lng`} className="label">
-                        Longitude
-                    </label>
-                    <input
-                        id={`${idPrefix}-lng`}
-                        className="field min-h-11"
-                        inputMode="decimal"
-                        value={value.lng}
-                        placeholder="72.8419"
-                        onChange={set('lng')}
-                    />
-                </div>
+                <FieldError id={id('coords')} problem={say('coords')} />
             </div>
         </>
     );
@@ -85,30 +101,38 @@ export function PlaceFields({
 type Panel = 'edit' | 'stock' | 'archive' | null;
 
 /**
- * An admin's changes to one resource: stock, edit, archive and restore. Render it for admins
- * only (the API refuses everyone else). `onDone` gets a message for the page to show after a
- * change succeeds; the page reloads what it shows.
+ * An admin's changes to one resource: stock, edit, archive and restore, each in the Dialog.
+ * Render it for admins only (the API refuses everyone else). `onDone` gets a message for the page
+ * to show after a change succeeds; the page reloads what it shows. `inList`: in a row of the
+ * resources table, so the buttons are small and their names say which resource.
  */
 export default function ResourceControls({
     resource: r,
     providers,
     onDone,
+    inList = false,
 }: {
     resource: Resource;
     providers: Provider[];
     onDone: (message: string) => void | Promise<void>;
+    inList?: boolean;
 }) {
     const [panel, setPanel] = useState<Panel>(null);
     const [busy, setBusy] = useState(false);
+    // The API's refusal (a 409 or 422, say), shown in the open form; or a failed restore.
     const [formError, setFormError] = useState<string | null>(null);
+    // The first thing wrong with what was typed, shown under its field.
+    const [problem, setProblem] = useState<Problem | null>(null);
     const [place, setPlace] = useState<Place>({ provider: '', location: '', lat: '', lng: '' });
     const [direction, setDirection] = useState<1 | -1>(1);
     const [amount, setAmount] = useState('');
     const [reason, setReason] = useState('');
+    const item = `${r.provider_name} at ${r.location_name}`;
 
     const open = (kind: Panel) => {
-        setPanel(panel === kind ? null : kind);
+        setPanel(kind);
         setFormError(null);
+        setProblem(null);
         setPlace({
             provider: r.provider_id,
             location: r.location_name,
@@ -119,6 +143,7 @@ export default function ResourceControls({
         setAmount('');
         setReason('');
     };
+    const close = () => !busy && setPanel(null);
 
     // Run a change; on success close the form and tell the page.
     const run = async (
@@ -141,8 +166,9 @@ export default function ResourceControls({
 
     const edit = (e: FormEvent) => {
         e.preventDefault();
-        const problem = checkPlace(place);
-        if (problem) return setFormError(problem);
+        const wrong = placeProblem(place);
+        setProblem(wrong);
+        if (wrong) return;
         run(
             'save the changes',
             () =>
@@ -152,181 +178,216 @@ export default function ResourceControls({
                     latitude: Number(place.lat),
                     longitude: Number(place.lng),
                 }),
-            (saved) => `Saved ${saved.location_name}.`,
+            (saved) => `Saved ${saved.provider_name} at ${saved.location_name}.`,
         );
     };
 
+    // The units typed, if they are a whole number in range (else the preview waits).
+    const units = checkUnits(amount, 1) ? null : Number(amount);
+    const after = units === null ? null : r.quantity_available + direction * units;
     const stock = (e: FormEvent) => {
         e.preventDefault();
-        const problem = checkUnits(amount, 1) ?? checkReason(reason);
-        if (problem) return setFormError(problem);
-        if (direction < 0 && Number(amount) > r.quantity_available) {
-            return setFormError(`There are only ${r.quantity_available} units to remove.`);
-        }
+        const wrong: Problem | null = (() => {
+            const unitsWrong = checkUnits(amount, 1);
+            if (unitsWrong) return { field: 'units', message: unitsWrong };
+            if (direction < 0 && Number(amount) > r.quantity_available)
+                return {
+                    field: 'units',
+                    message: `There are only ${r.quantity_available} units to remove.`,
+                };
+            const reasonWrong = checkReason(reason);
+            return reasonWrong ? { field: 'reason', message: reasonWrong } : null;
+        })();
+        setProblem(wrong);
+        if (wrong) return;
         run(
             'change the stock',
             () => api.changeStock(r.id, direction * Number(amount), reason.trim()),
             (saved) =>
-                `${direction > 0 ? 'Added' : 'Removed'} ${amount} at ${saved.location_name}: ${saved.quantity_available} units now.`,
+                `${direction > 0 ? 'Added' : 'Removed'} ${amount} at ${saved.provider_name}: ${r.quantity_available} → ${saved.quantity_available} units.`,
         );
     };
 
-    const error = formError && (
-        <p role="alert" className="notice notice-danger text-danger">
+    const refusal = formError && (
+        <p role="alert" className="notice notice-danger">
             {formError}
         </p>
     );
+    const say = (field: Problem['field']) => (problem?.field === field ? problem.message : null);
+    const named = (text: string) => (inList ? { 'aria-label': `${text}: ${item}` } : {});
+    const small = inList ? 'min-h-9 px-2.5' : '';
 
     return (
         <>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className={`flex flex-wrap gap-2 ${inList ? '' : 'mt-3'}`}>
                 <button
-                    className="btn-secondary"
-                    aria-expanded={panel === 'stock'}
+                    className={`btn-secondary ${small}`}
                     onClick={() => open('stock')}
+                    {...named('Change stock')}
                 >
                     Change stock
                 </button>
                 <button
-                    className="btn-ghost"
-                    aria-expanded={panel === 'edit'}
+                    className={`btn-ghost ${small}`}
                     onClick={() => open('edit')}
+                    {...named('Edit')}
                 >
                     Edit
                 </button>
                 {r.availability === 'archived' ? (
                     <button
-                        className="btn-ghost"
+                        className={`btn-ghost ${small}`}
                         disabled={busy}
                         onClick={() =>
                             run(
                                 'restore it',
                                 () => api.restoreResource(r.id),
-                                (s) => `Restored ${s.location_name}.`,
+                                (s) => `Restored ${s.provider_name} at ${s.location_name}.`,
                             )
                         }
+                        {...named('Restore')}
                     >
                         Restore
                     </button>
                 ) : (
-                    <button className="btn-ghost text-danger" onClick={() => open('archive')}>
+                    <button
+                        className={`btn-ghost text-danger ${small}`}
+                        onClick={() => open('archive')}
+                        {...named('Archive')}
+                    >
                         Archive
                     </button>
                 )}
             </div>
-            {!panel && error && <div className="mt-3">{error}</div>}
+            {!panel && refusal && <div className="mt-3">{refusal}</div>}
 
             {panel === 'stock' && (
-                <form
-                    noValidate
-                    onSubmit={stock}
-                    className="mt-3 space-y-3 rounded-lg bg-elevated p-4"
-                >
-                    <fieldset>
-                        <legend className="label">Change</legend>
-                        <div className="flex gap-2">
-                            {([1, -1] as const).map((d) => (
-                                <label
-                                    key={d}
-                                    className={`btn border ${direction === d ? 'border-brand bg-brand text-canvas' : 'border-control bg-transparent text-fg'} cursor-pointer`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name={`direction-${r.id}`}
-                                        className="sr-only"
-                                        checked={direction === d}
-                                        onChange={() => setDirection(d)}
-                                    />
-                                    {d > 0 ? '+ Add' : '− Remove'}
-                                </label>
-                            ))}
+                <Dialog title={`Change the stock of ${item}`} onClose={close} busy={busy}>
+                    <form noValidate onSubmit={stock} className="space-y-4">
+                        <fieldset>
+                            <legend className="label">Change</legend>
+                            <div className="flex gap-2">
+                                {([1, -1] as const).map((d) => (
+                                    <label
+                                        key={d}
+                                        className={`btn border ${direction === d ? 'border-brand bg-brand text-canvas' : 'border-control bg-transparent text-fg'} cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name={`direction-${r.id}`}
+                                            className="sr-only"
+                                            checked={direction === d}
+                                            onChange={() => setDirection(d)}
+                                        />
+                                        {d > 0 ? '+ Add' : '− Remove'}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        <div>
+                            <label htmlFor={`amount-${r.id}`} className="label">
+                                Units to {direction > 0 ? 'add' : 'remove'}
+                            </label>
+                            <input
+                                id={`amount-${r.id}`}
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                className="field min-h-11 w-32"
+                                value={amount}
+                                onChange={(e) => setAmount(e.target.value)}
+                                autoFocus
+                                {...invalid(`amount-${r.id}-error`, say('units'))}
+                            />
+                            <FieldError id={`amount-${r.id}-error`} problem={say('units')} />
                         </div>
-                    </fieldset>
-                    <div>
-                        <label htmlFor={`amount-${r.id}`} className="label">
-                            Units to {direction > 0 ? 'add' : 'remove'}
-                        </label>
-                        <input
-                            id={`amount-${r.id}`}
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            className="field min-h-11 w-32"
-                            value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
-                            autoFocus
-                        />
-                    </div>
-                    <div>
-                        <label htmlFor={`reason-${r.id}`} className="label">
-                            Reason (required)
-                        </label>
-                        <input
-                            id={`reason-${r.id}`}
-                            className="field min-h-11"
-                            maxLength={MAX_REASON_CHARS}
-                            value={reason}
-                            placeholder={
-                                direction > 0
-                                    ? 'E.g., truck arrived from the depot'
-                                    : 'E.g., damaged in transit'
-                            }
-                            onChange={(e) => setReason(e.target.value)}
-                        />
-                    </div>
-                    {error}
-                    <div className="flex gap-2">
-                        <button type="submit" className="btn-primary" disabled={busy}>
-                            {direction > 0 ? 'Add units' : 'Remove units'}
-                        </button>
-                        <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>
-                            Cancel
-                        </button>
-                    </div>
-                </form>
+                        <div>
+                            <label htmlFor={`reason-${r.id}`} className="label">
+                                Reason (required)
+                            </label>
+                            <input
+                                id={`reason-${r.id}`}
+                                className="field min-h-11"
+                                maxLength={MAX_REASON_CHARS}
+                                value={reason}
+                                placeholder={
+                                    direction > 0
+                                        ? 'e.g. truck arrived from the depot'
+                                        : 'e.g. damaged in transit'
+                                }
+                                onChange={(e) => setReason(e.target.value)}
+                                {...invalid(`reason-${r.id}-error`, say('reason'))}
+                            />
+                            <FieldError id={`reason-${r.id}-error`} problem={say('reason')} />
+                        </div>
+                        {/* The result before it is sent */}
+                        <p
+                            aria-live="polite"
+                            data-testid="stock-preview"
+                            className="flex items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm text-muted"
+                        >
+                            In stock:{' '}
+                            <strong className="tabular-nums text-fg">{r.quantity_available}</strong>
+                            {after !== null && after >= 0 && (
+                                <>
+                                    <ArrowRight size={14} aria-hidden="true" />
+                                    <span className="sr-only">{' becomes '}</span>
+                                    <strong className="tabular-nums text-fg">{after}</strong>
+                                </>
+                            )}
+                            <span className="sr-only">{' units'}</span>
+                        </p>
+                        {refusal}
+                        <FormActions>
+                            <button type="button" className="btn-ghost" onClick={close}>
+                                Cancel
+                            </button>
+                            <button type="submit" className="btn-primary" disabled={busy}>
+                                {direction > 0 ? 'Add units' : 'Remove units'}
+                            </button>
+                        </FormActions>
+                    </form>
+                </Dialog>
             )}
 
             {panel === 'edit' && (
-                <form
-                    noValidate
-                    onSubmit={edit}
-                    className="mt-3 grid gap-3 rounded-lg bg-elevated p-4 sm:grid-cols-2"
-                >
-                    <PlaceFields
-                        idPrefix={`edit-${r.id}`}
-                        value={place}
-                        onChange={setPlace}
-                        providers={providers}
-                    />
-                    <p className="text-xs text-muted sm:col-span-2">
-                        The type and the stock aren't edited here: stock moves with Change stock,
-                        and a different type is a new resource.
-                    </p>
-                    <div className="sm:col-span-2">{error}</div>
-                    <div className="flex gap-2 sm:col-span-2">
-                        <button type="submit" className="btn-primary" disabled={busy}>
-                            Save changes
-                        </button>
-                        <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>
-                            Cancel
-                        </button>
-                    </div>
-                </form>
+                <Dialog title={`Edit ${item}`} onClose={close} busy={busy} wide>
+                    <form noValidate onSubmit={edit} className="grid gap-4 sm:grid-cols-2">
+                        <PlaceFields
+                            idPrefix={`edit-${r.id}`}
+                            value={place}
+                            onChange={setPlace}
+                            providers={providers}
+                            problem={problem}
+                        />
+                        <p className="text-xs text-muted sm:col-span-2">
+                            The type and the stock aren't edited here: stock moves with Change
+                            stock, and a different type is a new resource.
+                        </p>
+                        {refusal && <div className="sm:col-span-2">{refusal}</div>}
+                        <div className="sm:col-span-2">
+                            <FormActions>
+                                <button type="button" className="btn-ghost" onClick={close}>
+                                    Cancel
+                                </button>
+                                <button type="submit" className="btn-primary" disabled={busy}>
+                                    Save changes
+                                </button>
+                            </FormActions>
+                        </div>
+                    </form>
+                </Dialog>
             )}
 
             {panel === 'archive' && (
-                <Dialog
-                    title="Archive this resource?"
-                    onClose={() => !busy && setPanel(null)}
-                    busy={busy}
-                >
+                <Dialog title={`Archive ${item}?`} onClose={close} busy={busy}>
                     <p className="text-sm text-muted">
-                        {r.provider_name} at {r.location_name} won't be matched or dispatched until
-                        it's restored. Its dispatch history stays.
+                        {item} won't be matched or dispatched until it's restored. Its dispatch
+                        history stays.
                     </p>
-                    <div className="mt-3">{error}</div>
-                    <div className="mt-4 flex flex-wrap justify-end gap-2">
-                        <button className="btn-ghost" onClick={() => setPanel(null)}>
+                    <div className="mt-3">{refusal}</div>
+                    <FormActions>
+                        <button className="btn-ghost" onClick={close}>
                             Keep it
                         </button>
                         <button
@@ -336,13 +397,13 @@ export default function ResourceControls({
                                 run(
                                     'archive it',
                                     () => api.archiveResource(r.id),
-                                    (s) => `Archived ${s.location_name}.`,
+                                    (s) => `Archived ${s.provider_name} at ${s.location_name}.`,
                                 )
                             }
                         >
                             Archive
                         </button>
-                    </div>
+                    </FormActions>
                 </Dialog>
             )}
         </>

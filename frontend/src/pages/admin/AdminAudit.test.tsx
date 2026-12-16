@@ -91,7 +91,7 @@ test('each row says what, about what, by whom and when, newest first', async () 
         'href',
         `/resources/${RESOURCE_ID}`,
     );
-    expect(within(stock).getByText('Stock +5, 9 units now: truck')).toBeTruthy();
+    expect(within(stock).getByText('Stock 4 → 9 units (+5): truck')).toBeTruthy();
     expect(within(rows[3]).getByRole('link', { name: 'Sion Hospital' })).toHaveAttribute(
         'href',
         '/admin/providers',
