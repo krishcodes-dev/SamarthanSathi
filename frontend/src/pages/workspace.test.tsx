@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { QueueItem } from '../api/client';
-import useStore from '../store/useStore';
+import useStore, { JUST_IN_MS } from '../store/useStore';
 import { fakeApi as fakeServer, type Reply, type Sent } from '../test/fakeApi';
 import { fakeStream } from '../test/fakeStream';
 import {
@@ -38,6 +38,9 @@ beforeEach(() => {
         backendStatus: 'checking',
         held: [],
         drafts: {},
+        queueLoadedAt: null,
+        arrivals: 0,
+        arrivedAt: {},
     });
     vi.spyOn(Math, 'random').mockReturnValue(0); // reconnects after exactly LIVE_RETRY_BASE_MS
     setWidth(1440);
@@ -402,7 +405,8 @@ test('the map view is a toggle kept in the URL, and keeps the filters', async ()
     expect(location()).toBe('/dashboard?urgency=U1&view=map');
     expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByRole('region', { name: 'Map of the queue' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Open requests' })).toBeNull();
+    // From 1280 px the list stays, beside the map (9D); below, the map takes its place.
+    expect(screen.getByRole('list', { name: 'Open requests' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(location()).toBe('/dashboard?urgency=U1');
@@ -492,4 +496,92 @@ test('the API state and the live state sit together, once, in the page bar', asy
     const bar = (await screen.findByText('Online')).closest('div')!;
     expect(within(bar).getByRole('status')).toBeInTheDocument(); // LiveStatus beside it
     expect(within(screen.getByRole('banner')).queryByRole('status')).toBeNull();
+});
+
+// ----- Phase 9D: the map beside the list, and "Just in" -----
+
+const onMap = (id: string, location: string, lat: number, lng: number) =>
+    queueItem({ location, latitude: lat, longitude: lng }, { id });
+
+/** The queue answers `current()`, the resources `stores()`; the rest as serve() does. */
+function serveMap(current: () => QueueItem[], stores: () => unknown[] = () => []) {
+    return fakeApi((req: Sent) => {
+        if (req.url.endsWith('/health')) return { status: 200, data: {} };
+        if (req.url.endsWith('/queue')) return { status: 200, data: current() };
+        if (req.url.endsWith('/resources')) return { status: 200, data: stores() };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([], 3) };
+        if (/\/(dispatches|events|messages)$/.test(req.url)) return { status: 200, data: [] };
+        return { status: 200, data: {} };
+    });
+}
+
+test('from 1280 px the map takes the pane: a row shows its card, Open details opens the request', async () => {
+    serveMap(() => [onMap(REQUEST_ID, 'Kurla', 19.07, 72.88)]);
+    renderWorkspace('/dashboard?view=map');
+    const region = await screen.findByRole('region', { name: 'Map of the queue' });
+    await userEvent.click(await row(/Medical/));
+    expect(location()).toBe('/dashboard?view=map'); // only chosen, not opened
+    expect(await row(/Medical/)).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(within(region).getByRole('button', { name: 'Open details' }));
+    expect(location()).toBe(`/dashboard?view=map&request=${REQUEST_ID}`);
+    expect(screen.queryByRole('region', { name: 'Map of the queue' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Back to the map/ }));
+    expect(await screen.findByRole('region', { name: 'Map of the queue' })).toBeInTheDocument();
+});
+
+test('the map view draws with an empty queue', async () => {
+    serveMap(() => []);
+    renderWorkspace('/dashboard?view=map');
+    const region = await screen.findByRole('region', { name: 'Map of the queue' });
+    expect(within(region).getByText('No open requests')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Show resources is kept in the URL', async () => {
+    serveMap(() => rows());
+    renderWorkspace('/dashboard?view=map');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Show resources' }));
+    expect(location()).toBe('/dashboard?view=map&resources=hide');
+    expect(screen.getByRole('checkbox', { name: 'Show resources' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show resources' }));
+    expect(location()).toBe('/dashboard?view=map');
+});
+
+test('a resource_changed event refetches the map’s resources, without remounting it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sent = serveMap(() => rows());
+    const streams = fakeStream();
+    renderWorkspace('/dashboard?view=map');
+    await waitFor(() => expect(streams).toHaveLength(1));
+    const map = await screen.findByTestId('leaflet-map');
+    await pastThrottle();
+    const before = sent.filter((r) => r.url.endsWith('/resources')).length;
+    act(() => streams[0].send(event('resource_changed', 'r-1')));
+    await waitFor(() =>
+        expect(sent.filter((r) => r.url.endsWith('/resources')).length).toBeGreaterThan(before),
+    );
+    expect(screen.getByTestId('leaflet-map')).toBe(map);
+});
+
+test('rows that arrive after the load say "Just in" for a minute, then not', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let queue = rows();
+    serve(() => queue);
+    const streams = fakeStream();
+    renderWorkspace();
+    await waitFor(() => expect(streams).toHaveLength(1));
+    expect(within(await row(/Water/)).queryByText('Just in')).toBeNull(); // the first load: none
+
+    queue = [...arrivals(), ...rows()];
+    await pastThrottle();
+    act(() => streams[0].send(event('request_created', NEW_IDS[0])));
+    const fresh = await row(/Shelter.*Dadar 0/);
+    expect(within(fresh).getByText('Just in')).toHaveClass('just-in');
+    expect(within(await row(/Water/)).queryByText('Just in')).toBeNull();
+    expect(screen.getByTestId('queue-announcer')).toHaveTextContent('2 new requests');
+
+    await act(() => vi.advanceTimersByTimeAsync(JUST_IN_MS - 5_000));
+    expect(within(await row(/Shelter.*Dadar 0/)).getByText('Just in')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(within(await row(/Shelter.*Dadar 0/)).queryByText('Just in')).toBeNull();
 });

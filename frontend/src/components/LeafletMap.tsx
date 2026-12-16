@@ -12,9 +12,62 @@ import {
 } from '../utils/map';
 import usePrefersReducedMotion from '../utils/usePrefersReducedMotion';
 
-// Fitting the pins: room round the edge for a pin, and never closer than street level.
-const FIT_PADDING_PX = 32;
+// Fitting the pins: room round the edge for a whole pin (the largest is 36 px), more on the left
+// for the zoom control (top left, about 44 px from the edge) and at the foot for the attribution;
+// never closer than street level.
+const FIT_PADDING_TOP_LEFT: [number, number] = [64, 32];
+const FIT_PADDING_BOTTOM_RIGHT: [number, number] = [32, 40];
 const FIT_MAX_ZOOM = 15;
+// Requests always sit above resources: in a pane of their own over Leaflet's marker pane (600).
+// A zIndexOffset isn't enough: Leaflet stacks markers by their screen y, which at street zoom
+// runs to tens of thousands of pixels across the service region.
+const REQUEST_PANE = 'requests';
+const REQUEST_PANE_Z = 650;
+// Pin sizes: a request is the larger, a resource the quieter; a ranked resource holds its number.
+const SIZE = { request: 36, resource: 22, ranked: 28 } as const;
+// Tile errors with no tile loaded in between before the map says tiles are unavailable: a blip
+// costs a tile or two; a refused key or no network fails every one. A load clears it.
+export const TILE_ERRORS_BEFORE_NOTICE = 3;
+
+// The resource pin's glyph, a box (lucide's "package", ISC), drawn as SVG elements.
+const BOX_GLYPH: [string, Record<string, string>][] = [
+    [
+        'path',
+        {
+            d: 'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z',
+        },
+    ],
+    ['path', { d: 'M12 22V12' }],
+    ['polyline', { points: '3.29 7 12 12 20.71 7' }],
+    ['path', { d: 'm7.5 4.27 9 5.15' }],
+];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** The box glyph, built with createElementNS and setAttribute: no markup string anywhere. */
+function boxGlyph(): SVGSVGElement {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    for (const [name, value] of Object.entries({
+        viewBox: '0 0 24 24',
+        width: '12',
+        height: '12',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2.5',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+    }))
+        svg.setAttribute(name, value);
+    for (const [tag, attributes] of BOX_GLYPH) {
+        const part = document.createElementNS(SVG_NS, tag);
+        for (const [name, value] of Object.entries(attributes)) part.setAttribute(name, value);
+        svg.appendChild(part);
+    }
+    return svg;
+}
+
+const pinSize = (pin: Pin) =>
+    pin.kind === 'request' ? SIZE.request : pin.label ? SIZE.ranked : SIZE.resource;
 // The service region at this zoom fills a small map; further out shows nothing of use.
 const MIN_ZOOM = 10;
 
@@ -25,9 +78,11 @@ const MIN_ZOOM = 10;
 function pinElement(pin: Pin, selected: boolean): HTMLElement {
     const node = document.createElement('span');
     node.className = `map-pin map-pin-${pin.kind}${pin.tone ? ` map-pin-${pin.tone}` : ''}${
-        selected ? ' map-pin-selected' : ''
-    }`;
-    node.textContent = pin.label;
+        pin.kind === 'resource' && pin.label ? ' map-pin-ranked' : ''
+    }${selected ? ' map-pin-selected' : ''}`;
+    // A resource without a rank shows its glyph; everything else, its label as text.
+    if (pin.kind === 'resource' && !pin.label) node.appendChild(boxGlyph());
+    else node.textContent = pin.label;
     node.setAttribute('role', 'img');
     node.setAttribute('aria-label', pin.name);
     return node;
@@ -37,17 +92,21 @@ const pinKey = (pin: Pin, selected: boolean) =>
 
 /**
  * A Leaflet map (1.9, no React binding): Stadia's dark tiles, pins, and dashed straight lines.
- * Loaded lazily (utils/map's LeafletMap). It fits the pins once, when the first arrive, or shows
- * Mumbai; later refreshes don't move it, and pins are updated in place by id, so a refresh doesn't
- * take the focus from a pin. Panning stops at the service region. Without motion if the visitor
- * asked for less. `small`: one finger scrolls the page, two move the map; the wheel scrolls too.
- * If tiles fail (quota, authentication, offline), the pins stay, on the canvas colour.
+ * Loaded lazily (utils/map's LeafletMap). It fits `fit` (by default every pin) once, when the
+ * first points arrive, or shows Mumbai; later refreshes don't move it, and pins are updated in
+ * place by id, so a refresh doesn't take the focus from a pin or remount the map. A change of
+ * `refit` fits again (the "Fit to pins" button). Requests sit above resources. Panning stops at the
+ * service region. Without motion if the visitor asked for less. `small`: one finger scrolls the
+ * page, two move the map; the wheel scrolls too. If tiles keep failing (quota, authentication,
+ * offline), the pins stay, on the canvas colour, until a tile loads again.
  */
 export default function LeafletMap({
     pins,
     lines = [],
     selectedId = null,
     onSelect,
+    fit,
+    refit = 0,
     small = false,
     className = '',
 }: {
@@ -56,6 +115,10 @@ export default function LeafletMap({
     lines?: [[number, number], [number, number]][];
     selectedId?: string | null;
     onSelect?: (pin: Pin) => void;
+    /** The points to fit, if not every pin */
+    fit?: [number, number][];
+    /** Bump it to fit the points again */
+    refit?: number;
     small?: boolean;
     className?: string;
 }) {
@@ -94,11 +157,21 @@ export default function LeafletMap({
             // strict-origin sends only that, never the path (/requests/…).
             referrerPolicy: 'strict-origin',
         }).addTo(m);
-        // Hidden, not removed: the attribution stays with the layer.
+        // Hidden, not removed: the attribution stays with the layer, and it keeps trying, so the
+        // first tile that loads again brings it back.
+        let errors = 0;
         tiles.on('tileerror', () => {
+            errors += 1;
+            if (errors < TILE_ERRORS_BEFORE_NOTICE) return;
             tiles.setOpacity(0);
             setTilesFailed(true);
         });
+        tiles.on('tileload', () => {
+            errors = 0;
+            tiles.setOpacity(1);
+            setTilesFailed(false);
+        });
+        m.createPane(REQUEST_PANE).style.zIndex = String(REQUEST_PANE_Z);
         lineLayer.current = L.layerGroup().addTo(m);
         map.current = m;
         const placed = markers.current;
@@ -123,12 +196,13 @@ export default function LeafletMap({
         for (const pin of pins) {
             const selected = pin.id === selectedId;
             const key = pinKey(pin, selected);
+            const size = pinSize(pin);
             const icon = () =>
                 L.divIcon({
                     html: pinElement(pin, selected),
                     className: 'map-pin-wrap',
-                    iconSize: [32, 32],
-                    iconAnchor: [16, 16],
+                    iconSize: [size, size],
+                    iconAnchor: [size / 2, size / 2],
                 });
             const known = placed.get(pin.id);
             if (!known) {
@@ -137,6 +211,7 @@ export default function LeafletMap({
                     keyboard: true, // focusable
                     title: pin.name,
                     riseOnHover: true,
+                    pane: pin.kind === 'request' ? REQUEST_PANE : 'markerPane',
                 })
                     .on('click', () => select.current?.(pin))
                     // Leaflet's Enter only opens a bound popup, and we bind none: a pin is a button.
@@ -153,6 +228,7 @@ export default function LeafletMap({
                 if (known.key !== key) {
                     known.marker.setIcon(icon());
                     known.marker.options.title = pin.name;
+                    known.marker.getElement()?.setAttribute('title', pin.name);
                     known.key = key;
                 }
             }
@@ -162,15 +238,32 @@ export default function LeafletMap({
             L.polyline(line, { className: 'map-line', interactive: false }).addTo(
                 lineLayer.current!,
             );
-        if (!fitted.current && pins.length > 0) {
-            fitted.current = true;
-            m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng])), {
-                padding: [FIT_PADDING_PX, FIT_PADDING_PX],
-                maxZoom: FIT_MAX_ZOOM,
-                animate: false, // no fly-to, ever
-            });
-        }
     }, [pins, lines, selectedId]);
+
+    // The points to fit: given, or every pin. Fitted once, when the first arrive; again only when
+    // `refit` changes (a person asked), never on a refresh.
+    const points = fit ?? pins.map((p): [number, number] => [p.lat, p.lng]);
+    const latest = useRef(points);
+    useEffect(() => {
+        latest.current = points;
+    });
+    const fitNow = () => {
+        const m = map.current;
+        if (!m || latest.current.length === 0) return false;
+        m.fitBounds(L.latLngBounds(latest.current), {
+            paddingTopLeft: FIT_PADDING_TOP_LEFT,
+            paddingBottomRight: FIT_PADDING_BOTTOM_RIGHT,
+            maxZoom: FIT_MAX_ZOOM,
+            animate: false, // no fly-to, ever
+        });
+        return true;
+    };
+    useEffect(() => {
+        if (!fitted.current) fitted.current = fitNow();
+    });
+    useEffect(() => {
+        if (refit) fitNow(); // the latest points, through the ref
+    }, [refit]);
 
     return (
         <div

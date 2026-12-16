@@ -17,7 +17,7 @@ import ChannelBadge from './ChannelBadge';
 import DispatchFeedback from './DispatchFeedback';
 import EntityPanel from './EntityPanel';
 import LoadingSpinner from './LoadingSpinner';
-import MatchesMap from './MatchesMap';
+import MatchesMap, { SentFromMap } from './MatchesMap';
 import ReasoningPanel from './ReasoningPanel';
 import RelativeTime from './RelativeTime';
 import ReporterMessages from './ReporterMessages';
@@ -325,6 +325,12 @@ export default function RequestPanel({
             </Section>
 
             <Section title="Dispatches" level={level}>
+                {/* No longer taking dispatches: where its units came from, on a map */}
+                {!matchable && dispatches.length > 0 && (
+                    <div className="mb-3">
+                        <SentFromMap request={r} dispatches={dispatches} />
+                    </div>
+                )}
                 {dispatches.length === 0 ? (
                     <p className="text-sm text-muted">Nothing sent yet.</p>
                 ) : (

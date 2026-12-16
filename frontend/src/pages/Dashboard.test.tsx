@@ -34,6 +34,9 @@ beforeEach(() => {
         backendStatus: 'checking',
         held: [],
         drafts: {},
+        queueLoadedAt: null,
+        arrivals: 0,
+        arrivedAt: {},
     });
 });
 afterEach(() => {

@@ -149,6 +149,22 @@
     transform: none;
 }
 
+/* The queue's "Just in" chip: fully there for most of its minute, then fading out. Its
+   animation-delay (negative, its age) keeps it in step across redraws. Reduced motion stops it,
+   and the chip simply goes after the minute (QueueList). */
+.just-in {
+    animation: just-in-fade 60s linear forwards;
+}
+@keyframes just-in-fade {
+    0%,
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0.2;
+    }
+}
+
 @layer components {
     /* min-h-11: 44 px, the smallest comfortable tap target. */
     .btn {

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { MapPin, MessageSquare } from 'lucide-react';
 import type { QueueItem } from '../api/client';
 import { needLabel } from '../utils/resources';
@@ -6,6 +6,7 @@ import { statusStyle } from '../utils/status';
 import { timeAgo } from '../utils/time';
 import { urgencyStyle } from '../utils/urgency';
 import UrgencyBadge from './UrgencyBadge';
+import { JUST_IN_MS } from '../store/useStore';
 
 /**
  * The queue, one row per request in the API's order (most urgent first). Each row is a button:
@@ -20,6 +21,7 @@ export default function QueueList({
     heldIds,
     onOpen,
     label = 'Open requests',
+    arrivedAt = {},
 }: {
     rows: QueueItem[];
     selectedId: string | null;
@@ -28,8 +30,21 @@ export default function QueueList({
     onOpen: (id: string) => void;
     /** The list's accessible name */
     label?: string;
+    /** When rows that arrived since the queue loaded came in: they say "Just in" for a minute */
+    arrivedAt?: Record<string, number>;
 }) {
     const [focusedId, setFocusedId] = useState<string | null>(null);
+    // Redraw when the next "Just in" chip is due to go.
+    const [now, setNow] = useState(() => Date.now());
+    const due = Object.values(arrivedAt)
+        .map((at) => at + JUST_IN_MS)
+        .filter((end) => end > now);
+    const next = due.length ? Math.min(...due) : null;
+    useEffect(() => {
+        if (next === null) return;
+        const timer = setTimeout(() => setNow(Date.now()), next - Date.now());
+        return () => clearTimeout(timer);
+    }, [next]);
     const ids = rows.map((r) => r.id);
     const tabStop = [focusedId, selectedId, ids[0]].find((id) => id && ids.includes(id));
 
@@ -56,6 +71,9 @@ export default function QueueList({
                 const required = r.requested_quantity;
                 const sent = r.fulfilled_quantity;
                 const place = r.extraction?.location || 'Place not identified';
+                // How long ago it arrived, while that is under a minute
+                const age = r.id in arrivedAt ? now - arrivedAt[r.id] : null;
+                const justIn = age !== null && age < JUST_IN_MS ? Math.max(0, age) : null;
                 return (
                     <li key={r.id}>
                         <button
@@ -77,6 +95,15 @@ export default function QueueList({
                                 <span className="truncate text-sm font-semibold text-fg">
                                     {needLabel(r.need_type)}
                                 </span>
+                                {justIn !== null && (
+                                    // Fades over its minute (not under reduced motion), then goes.
+                                    <span
+                                        className="chip just-in shrink-0 bg-info/10 text-info"
+                                        style={{ animationDelay: `-${justIn}ms` }}
+                                    >
+                                        Just in
+                                    </span>
+                                )}
                                 {selected && (
                                     <span className="chip bg-fg/10 text-fg">Selected</span>
                                 )}

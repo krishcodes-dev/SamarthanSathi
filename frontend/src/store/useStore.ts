@@ -22,6 +22,9 @@ export const HEALTH_RETRY_DELAY_MS = 5_000;
 // 6 tries of up to 25 s: about 2.5 minutes, more than twice a normal wake, before giving up.
 export const HEALTH_MAX_ATTEMPTS = 6;
 
+// How long a row that arrived since the queue loaded wears its "Just in" chip.
+export const JUST_IN_MS = 60_000;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type State = {
@@ -33,6 +36,8 @@ type State = {
     /** How many requests the last queue load brought that weren't there before: one polite
      * announcement per load ("2 new requests"), never one per event. */
     arrivals: number;
+    /** When each of the last minute's arrivals came in (Date.now()), by id: its "Just in" chip. */
+    arrivedAt: ByRequest<number>;
     /** When the queue last loaded (Date.now()), for "Updated 14:05"; null before the first. */
     queueLoadedAt: number | null;
     /** Requests with an open feedback form: a queue refresh keeps them, until it is sent or
@@ -79,6 +84,7 @@ const useStore = create<State>((set, get) => ({
 
     backendStatus: 'checking',
     arrivals: 0,
+    arrivedAt: {},
     queueLoadedAt: null,
     held: [],
     drafts: {},
@@ -109,14 +115,19 @@ const useStore = create<State>((set, get) => ({
             // New since the last load (none on the first): one sound and one announcement for
             // the whole batch.
             const known = new Set(previousRequests.map((r) => r.id));
-            const arrivals =
-                previousRequests.length > 0 ? data.filter((r) => !known.has(r.id)).length : 0;
-            if (arrivals > 0) playAlertSound('default');
+            const fresh = previousRequests.length > 0 ? data.filter((r) => !known.has(r.id)) : [];
+            if (fresh.length > 0) playAlertSound('default');
 
+            const now = Date.now();
             set((state) => ({
                 requests: keepHeld(state.requests, data, state.held),
-                arrivals,
-                queueLoadedAt: Date.now(),
+                arrivals: fresh.length,
+                // This batch's arrivals, and the last minute's earlier ones
+                arrivedAt: Object.fromEntries([
+                    ...Object.entries(state.arrivedAt).filter(([, at]) => now - at < JUST_IN_MS),
+                    ...fresh.map((r) => [r.id, now] as const),
+                ]),
+                queueLoadedAt: now,
             }));
         } catch (err) {
             set((state) => ({

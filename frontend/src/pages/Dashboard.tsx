@@ -25,6 +25,7 @@ import UrgencyBadge from '../components/UrgencyBadge';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
 import { isOpen } from '../utils/lifecycle';
+import { storedPlace } from '../utils/map';
 import { statusStyle } from '../utils/status';
 import { timeAgo } from '../utils/time';
 import throttle from '../utils/throttle';
@@ -54,6 +55,7 @@ export default function Dashboard() {
     const { requests, fetchQueue, connectBackend, loading, error, backendStatus, held } =
         useStore();
     const arrivals = useStore((s) => s.arrivals);
+    const arrivedAt = useStore((s) => s.arrivedAt);
     const loadedAt = useStore((s) => s.queueLoadedAt);
     const online = backendStatus === 'online';
     const { paused } = useLiveHealth();
@@ -65,8 +67,13 @@ export default function Dashboard() {
     const statusFilter = params.get('status') as RequestStatus | null;
     const urgencyFilter = params.get('urgency') as LevelCode | null;
     const mapView = params.get('view') === 'map';
-    // Below the side-by-side width, a pin is chosen first (its card shows), then opened.
+    const showResources = params.get('resources') !== 'hide';
+    // From WIDE_PX the map view puts the list beside the map, in the pane's place.
+    const besideMap = wide && mapView;
+    // On the map, a request is chosen first (its card shows over the map), then opened.
     const [pinned, setPinned] = useState<string | null>(null);
+    // The map's resource pins refetch when this changes (a resource_changed event).
+    const [resourcesVersion, setResourcesVersion] = useState(0);
 
     const [showDemoForm, setShowDemoForm] = useState(false);
     // The open request's panel reloads when this changes: the page's one live stream drives it.
@@ -112,18 +119,26 @@ export default function Dashboard() {
         [],
     );
     useEffect(() => panelReload.cancel, [panelReload]);
+    // The map's resources, the same way: redrawn in place, never by remounting the map.
+    const resourceReload = useMemo(
+        () => throttle(() => setResourcesVersion((n) => n + 1), LIVE_REFETCH_MS),
+        [],
+    );
+    useEffect(() => resourceReload.cancel, [resourceReload]);
     useLiveEvents(
         useCallback(
             (event) => {
                 if (event.kind !== 'resource_changed') liveRefetch();
+                else resourceReload();
                 if (event.kind === 'resource_changed' || event.id === selectedId) panelReload();
             },
-            [liveRefetch, panelReload, selectedId],
+            [liveRefetch, panelReload, resourceReload, selectedId],
         ),
         useCallback(() => {
             liveRefetch();
             panelReload();
-        }, [liveRefetch, panelReload]),
+            resourceReload();
+        }, [liveRefetch, panelReload, resourceReload]),
     );
 
     /** Change some URL parameters, keeping the rest. `push` makes it a step Back can undo. */
@@ -147,6 +162,15 @@ export default function Dashboard() {
         if (!wide) requestAnimationFrame(() => document.getElementById('detail-title')?.focus());
     };
 
+    // Beside the map, a row shows its request on the map (its card), as a pin does; one with no
+    // place on the map opens at once. The pane goes back to the map if a request was open there.
+    const pick = (id: string) => {
+        const row = requests.find((r) => r.id === id);
+        if (!storedPlace(row?.extraction)) return open(id);
+        setPinned(id);
+        if (selectedId) setParam({ request: null }, true);
+    };
+
     // The filters work over the loaded rows only; their counts say so.
     const shown = requests.filter(
         (r) =>
@@ -158,6 +182,7 @@ export default function Dashboard() {
     const code =
         requests.find((r) => r.id === selectedId)?.reference_code ??
         (loadedRequest?.id === selectedId ? loadedRequest?.reference_code : undefined);
+    const queueLoadedOnce = loadedAt !== null;
     const stale = paused || !!error.queue || backendStatus === 'offline';
 
     const status = {
@@ -195,6 +220,40 @@ export default function Dashboard() {
                 ))}
             </select>
         </span>
+    );
+
+    const emptyQueue = (
+        <EmptyState
+            title="No open requests"
+            message="The queue is empty. New reports appear here, most urgent first."
+            action={
+                <button onClick={() => setShowDemoForm(true)} className="btn-primary">
+                    Make a test report
+                </button>
+            }
+        />
+    );
+
+    // The queue map: in the queue's column below WIDE_PX, in the pane's place from it.
+    const map = (
+        <QueueMap
+            rows={shown}
+            selectedId={pinned}
+            heldIds={held}
+            onSelect={setPinned}
+            onOpen={open}
+            showResources={showResources}
+            onShowResources={(on) => setParam({ resources: on ? null : 'hide' })}
+            resourcesVersion={resourcesVersion}
+            beside={wide}
+            empty={
+                requests.length === 0
+                    ? 'No open requests'
+                    : shown.length === 0
+                      ? 'Nothing in this list matches the filters'
+                      : null
+            }
+        />
     );
 
     const queue = (
@@ -283,17 +342,19 @@ export default function Dashboard() {
                     Nothing in this list matches the filters.
                 </p>
             )}
-            {mapView ? (
-                <QueueMap
-                    rows={shown}
-                    selectedId={wide ? selectedId : (pinned ?? selectedId)}
-                    heldIds={held}
-                    onSelect={wide ? open : setPinned}
-                    onOpen={open}
-                />
+            {mapView && !wide ? (
+                map
+            ) : requests.length === 0 ? (
+                emptyQueue
             ) : (
                 <div className="xl:max-h-[calc(100vh-14rem)] xl:overflow-y-auto xl:pr-1">
-                    <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
+                    <QueueList
+                        rows={shown}
+                        selectedId={besideMap ? (selectedId ?? pinned) : selectedId}
+                        heldIds={held}
+                        onOpen={besideMap ? pick : open}
+                        arrivedAt={arrivedAt}
+                    />
                 </div>
             )}
         </section>
@@ -347,9 +408,10 @@ export default function Dashboard() {
             <button
                 type="button"
                 onClick={() => setParam({ request: null }, true)}
-                className="btn-ghost -ml-3 px-3 xl:hidden"
+                className={`btn-ghost -ml-3 px-3 ${besideMap ? '' : 'xl:hidden'}`}
             >
-                <ArrowLeft size={18} aria-hidden="true" /> Back to the queue
+                <ArrowLeft size={18} aria-hidden="true" />{' '}
+                {besideMap ? 'Back to the map' : 'Back to the queue'}
             </button>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="detail-title" tabIndex={-1} className="text-lg font-semibold text-fg">
@@ -479,26 +541,17 @@ export default function Dashboard() {
                     </div>
                 )}
 
-                {!loading.queue && requests.length === 0 && online && !error.queue && (
-                    <EmptyState
-                        title="No open requests"
-                        message="The queue is empty. New reports appear here, most urgent first."
-                        action={
-                            <button onClick={() => setShowDemoForm(true)} className="btn-primary">
-                                Make a test report
-                            </button>
-                        }
-                    />
-                )}
-
-                {(requests.length > 0 || selectedId) && (
+                {/* Loaded, even if empty: the map still draws the resources then */}
+                {(requests.length > 0 ||
+                    selectedId ||
+                    (!loading.queue && online && !error.queue && queueLoadedOnce)) && (
                     <div className="xl:grid xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] xl:items-start xl:gap-6">
                         {/* One view at a time below WIDE_PX: the queue, or the open request */}
                         <div className={selectedId ? 'max-xl:hidden' : undefined}>{queue}</div>
                         <div
                             className={`xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1 ${selectedId ? '' : 'max-xl:hidden'}`}
                         >
-                            {detail}
+                            {besideMap && !selectedId ? map : detail}
                         </div>
                     </div>
                 )}
