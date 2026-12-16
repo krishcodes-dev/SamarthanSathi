@@ -200,23 +200,26 @@ export default function AdminAudit() {
                         ))}
                     </select>
                 </span>
-                {filter(
-                    'audit-actor',
-                    'Actor',
-                    actor,
-                    setActor,
-                    actors.map((a) => [a, `${a} (${all.filter((e) => e.who === a).length})`]),
-                )}
-                {filter(
-                    'audit-action',
-                    'Action',
-                    action,
-                    setAction,
-                    actions.map((a) => [
-                        a,
-                        `${actionLabel(a)} (${all.filter((e) => e.item.action === a).length})`,
-                    ]),
-                )}
+                {/* Filters over nothing would only read "All (0)" */}
+                {all.length > 0 &&
+                    filter(
+                        'audit-actor',
+                        'Actor',
+                        actor,
+                        setActor,
+                        actors.map((a) => [a, `${a} (${all.filter((e) => e.who === a).length})`]),
+                    )}
+                {all.length > 0 &&
+                    filter(
+                        'audit-action',
+                        'Action',
+                        action,
+                        setAction,
+                        actions.map((a) => [
+                            a,
+                            `${actionLabel(a)} (${all.filter((e) => e.item.action === a).length})`,
+                        ]),
+                    )}
             </div>
             {items && (
                 <p className="text-xs text-muted">
@@ -232,7 +235,10 @@ export default function AdminAudit() {
             )}
             {!items && !error && <p className="text-sm text-muted">Loading the audit log…</p>}
             {items?.length === 0 && (
-                <p className="card p-6 text-center text-sm text-muted">Nothing recorded yet.</p>
+                <p className="card p-6 text-center text-sm text-muted">
+                    Nothing recorded yet. Dispatches, status changes, stock changes and edits to
+                    resources and providers appear here, newest first.
+                </p>
             )}
             {items && items.length > 0 && shown.length === 0 && (
                 <p className="card p-6 text-center text-sm text-muted">

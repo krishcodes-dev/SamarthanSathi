@@ -168,3 +168,18 @@ test('actor and action filters work over the loaded entries, labelled so; detail
     expect(details).not.toHaveAttribute('open');
     expect(within(details).getByText('reason').nextElementSibling).toHaveTextContent('truck');
 });
+
+test('an empty log says what it will record, with no filters over nothing', async () => {
+    signInAs('admin');
+    fakeApi(() => ({ status: 200, data: [] }));
+    render(
+        <MemoryRouter>
+            <AdminAudit />
+        </MemoryRouter>,
+    );
+    expect(
+        await screen.findByText(/Nothing recorded yet\. Dispatches, status changes/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Actor, in this list')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Show')).toBeInTheDocument(); // still asks the API for one kind
+});
