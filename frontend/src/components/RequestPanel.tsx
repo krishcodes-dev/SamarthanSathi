@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, MapPin, Phone } from 'lucide-react';
 import api, {
@@ -77,6 +77,11 @@ export default function RequestPanel({
     const [error, setError] = useState<string | null>(null);
     // The dispatch from here that met the need, until the reload says so too.
     const [justMet, setJustMet] = useState(false);
+    // The dispatch that met the need moves focus to the notice (it stays a polite status too)
+    const notice = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (justMet) notice.current?.focus();
+    }, [justMet]);
     const [closing, setClosing] = useState(false);
     const [closeError, setCloseError] = useState<string | null>(null);
     const { fetchMatches, hold, resourceMatches, loading, error: storeError } = useStore();
@@ -249,7 +254,12 @@ export default function RequestPanel({
             </section>
 
             {met && (
-                <div role="status" className="notice notice-success flex-col">
+                <div
+                    ref={notice}
+                    tabIndex={-1}
+                    role="status"
+                    className="notice notice-success flex-col"
+                >
                     <span>
                         Need met: this request is now fulfilled. Close it once it's confirmed.
                     </span>

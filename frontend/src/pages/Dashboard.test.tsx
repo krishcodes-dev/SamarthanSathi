@@ -573,3 +573,32 @@ test('beside the queue, it says the queue starts with sample reports after each 
     const count = await screen.findByText(/^Showing 1 of 1 requests in this list/);
     expect(within(count).getByText(SAMPLE_NOTE)).toBeInTheDocument();
 });
+
+test('after a dispatch that meets the need, focus moves to the "Need met" notice', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue')) return { status: 200, data: [queueItem({ quantity: 3 })] };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (req.url.includes('/dispatch/'))
+            return { status: 201, data: dispatchResult(3, 'fulfilled') };
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    const notice = (await screen.findByText(/Need met/)).closest('[role="status"]');
+    await waitFor(() => expect(document.activeElement).toBe(notice)); // still a polite status
+});
+
+test('after a dispatch that leaves some need, focus moves to its confirmation', async () => {
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue')) return { status: 200, data: [queueItem({ quantity: 10 })] };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(50)], 10) };
+        if (req.url.includes('/dispatch/')) return { status: 201, data: dispatchResult(4) };
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    const done = await screen.findByText(/^Dispatched/);
+    await waitFor(() => expect(document.activeElement).toBe(done));
+});
