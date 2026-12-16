@@ -227,3 +227,18 @@ test('how it works: the visual follows the step whose text is nearest the panelâ
         ),
     );
 });
+
+// Only the web form previews and asks; a chat report is stored at once and answered with a code.
+// And spaCy's trained model helps find places, so the page never says "no machine learning".
+test('only the web form asks the reporter to confirm; the rules are "mostly", not "not machine learning"', () => {
+    const { container } = renderLanding();
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/bot asks you to confirm|reporter confirms|not machine learning/i);
+    for (const confirm of text.match(/[^.]*\bconfirm[^.]*\./gi) ?? [])
+        expect(confirm).toMatch(/web form/i); // any mention of confirming is the web form's
+    expect(
+        screen.getByText(/send one message, get a code back, then each update/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Mostly rules.')).toBeInTheDocument();
+    expect(PIPELINE_STEPS[1].text).toMatch(/A chat report goes straight to the queue\.$/);
+});

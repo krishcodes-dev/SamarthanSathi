@@ -69,12 +69,12 @@ export const PIPELINE_STEPS = [
     {
         short: 'Message',
         title: 'A message comes in',
-        text: "From the web form, Telegram or WhatsApp, in the reporter's own words. Nothing is stored yet.",
+        text: "From the web form, Telegram or WhatsApp, in the reporter's own words.",
     },
     {
         short: 'Fields',
-        title: 'The reporter confirms what was understood',
-        text: 'Keyword rules and spaCy pick out the need, the quantity and the place, resolved against Mumbai landmarks. The reporter sees them first, and can correct the need or the place.',
+        title: 'The need, the quantity and the place are picked out',
+        text: 'Keyword rules do most of the work, spaCy helps find place names, and places resolve against Mumbai landmarks. On the web form, the reporter checks the result before anything is stored. A chat report goes straight to the queue.',
     },
     {
         short: 'Urgency',

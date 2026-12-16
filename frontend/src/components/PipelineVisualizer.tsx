@@ -36,7 +36,8 @@ function StepVisual({ step }: { step: number }) {
                 <div className="space-y-3">
                     <EntityPanel extraction={SAMPLE_EXTRACTION} />
                     <p className="text-sm text-muted">
-                        The reporter answers “Yes, send it”, or corrects the need or the place.
+                        On the web form, the reporter answers “Yes, send it”, or corrects the need
+                        or the place.
                     </p>
                 </div>
             );

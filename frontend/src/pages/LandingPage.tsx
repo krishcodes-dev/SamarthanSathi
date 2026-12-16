@@ -229,8 +229,8 @@ function Channels() {
                         <Send size={20} aria-hidden="true" className="text-brand" />
                         <h3 className="mt-3 font-semibold text-fg">Telegram</h3>
                         <p className="mt-1 text-sm text-muted">
-                            The same pipeline in a chat: the bot asks you to confirm, then replies
-                            with a code and each update.
+                            The same pipeline in a chat: send one message, get a code back, then
+                            each update.
                         </p>
                         <TelegramLink className="mt-3" />
                     </li>
@@ -251,13 +251,10 @@ function Channels() {
 const LIMITS = [
     ['Mumbai only.', 'Places resolve against a table of Mumbai landmarks, then OpenStreetMap.'],
     [
-        'Rules, not machine learning.',
-        'Keyword rules, regular expressions and spaCy, measured once on a sealed test set.',
+        'Mostly rules.',
+        "Keyword rules and regular expressions, plus spaCy's ready-made English model to help find place names. Measured once on a sealed test set.",
     ],
-    [
-        'People decide.',
-        'The reporter confirms each report, and a dispatcher chooses every dispatch.',
-    ],
+    ['People decide.', 'The rules only suggest. A dispatcher chooses every dispatch.'],
     [
         'Reset once a day.',
         'All reports, dispatches and changes are wiped once a day. GitHub sometimes runs the schedule late, so the hour varies.',
@@ -349,8 +346,7 @@ export default function LandingPage() {
                         </p>
                         <p className="mx-auto mt-6 max-w-2xl text-base text-muted sm:text-lg">
                             Messages from the web, Telegram and WhatsApp become a need, a place and
-                            an urgency, which the reporter confirms; then a dispatcher sends the
-                            nearest stock.
+                            an urgency. Then a dispatcher chooses what to send.
                         </p>
                         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
                             <Link to="/report" className="btn-primary rounded-full px-6 text-base">
