@@ -2,9 +2,12 @@ import { create } from 'zustand';
 import api, { type QueueItem, type RequestMatches } from '../api/client';
 import { playAlertSound } from '../utils/SoundManager';
 
-type NotificationType = 'success' | 'error' | 'info';
-type Notification = { id: number; type: NotificationType; message: string };
 type ByRequest<T> = Record<string, T>;
+/** What a dispatcher has put in a feedback form so far: kept in the store, so the form keeps it
+ * through anything that remounts it (a refetch, a resize across a breakpoint, another request
+ * opened and this one opened again). */
+export type FeedbackDraft = { extraction: number; matching: number; comment: string };
+export const EMPTY_DRAFT: FeedbackDraft = { extraction: 0, matching: 0, comment: '' };
 // checking: the first /health call is out. waking: it is slow or failing, so the free server is
 // probably asleep and is being retried. offline: every retry failed.
 export type BackendStatus = 'checking' | 'waking' | 'online' | 'offline';
@@ -26,15 +29,21 @@ type State = {
     resourceMatches: ByRequest<RequestMatches>;
     loading: { queue: boolean; matches: ByRequest<boolean> };
     error: { queue: string | null; matches: ByRequest<string | null> };
-    notifications: Notification[];
     backendStatus: BackendStatus;
-    /** Requests whose card has an open feedback form: a queue refresh keeps them. */
+    /** How many requests the last queue load brought that weren't there before: one polite
+     * announcement per load ("2 new requests"), never one per event. */
+    arrivals: number;
+    /** When the queue last loaded (Date.now()), for "Updated 14:05"; null before the first. */
+    queueLoadedAt: number | null;
+    /** Requests with an open feedback form: a queue refresh keeps them, until it is sent or
+     * dismissed. */
     held: string[];
+    drafts: ByRequest<FeedbackDraft>;
+    /** Open (on) or finish (off) a request's feedback form; finishing drops its draft. */
     hold: (requestId: string, on: boolean) => void;
+    saveDraft: (requestId: string, draft: FeedbackDraft) => void;
     fetchQueue: (limit?: number) => Promise<void>;
     fetchMatches: (requestId: string) => Promise<void>;
-    addNotification: (type: NotificationType, message: string) => void;
-    removeNotification: (id: number) => void;
     connectBackend: () => Promise<boolean>;
 };
 
@@ -68,18 +77,24 @@ const useStore = create<State>((set, get) => ({
         matches: {}, // { requestId: string }
     },
 
-    notifications: [], // { id, type: 'success'|'error'|'info', message }
     backendStatus: 'checking',
+    arrivals: 0,
+    queueLoadedAt: null,
     held: [],
+    drafts: {},
 
     // ===== ACTIONS =====
 
     hold: (requestId, on) =>
-        set((state) => ({
-            held: on
-                ? [...new Set([...state.held, requestId])]
-                : state.held.filter((id) => id !== requestId),
-        })),
+        set((state) => {
+            if (on) return { held: [...new Set([...state.held, requestId])] };
+            const drafts = { ...state.drafts };
+            delete drafts[requestId];
+            return { held: state.held.filter((id) => id !== requestId), drafts };
+        }),
+
+    saveDraft: (requestId, draft) =>
+        set((state) => ({ drafts: { ...state.drafts, [requestId]: draft } })),
 
     fetchQueue: async (limit = 50) => {
         set((state) => ({
@@ -91,35 +106,18 @@ const useStore = create<State>((set, get) => ({
             const previousRequests = get().requests;
             const data = await api.getQueue(limit);
 
-            // Alerting Logic: Check for new requests
-            if (previousRequests.length > 0 && data.length > 0) {
-                const prevIds = new Set(previousRequests.map((r) => r.id));
-                const newRequests = data.filter((r) => !prevIds.has(r.id));
+            // New since the last load (none on the first): one sound and one announcement for
+            // the whole batch.
+            const known = new Set(previousRequests.map((r) => r.id));
+            const arrivals =
+                previousRequests.length > 0 ? data.filter((r) => !known.has(r.id)).length : 0;
+            if (arrivals > 0) playAlertSound('default');
 
-                if (newRequests.length > 0) {
-                    // 1. Play Sound
-                    playAlertSound('default');
-
-                    // 2. Flash Title
-                    document.title = `(${newRequests.length}) New Crisis! | SamarthanSathi`;
-                    setTimeout(() => {
-                        document.title = 'SamarthanSathi - Dispatch';
-                    }, 4000);
-
-                    // 3. Toast
-                    newRequests.forEach((req) => {
-                        // Truncate text for the toast
-                        const text =
-                            req.raw_text.length > 40
-                                ? req.raw_text.slice(0, 40) + '...'
-                                : req.raw_text;
-
-                        get().addNotification('info', `New Report: ${text}`);
-                    });
-                }
-            }
-
-            set((state) => ({ requests: keepHeld(state.requests, data, state.held) }));
+            set((state) => ({
+                requests: keepHeld(state.requests, data, state.held),
+                arrivals,
+                queueLoadedAt: Date.now(),
+            }));
         } catch (err) {
             set((state) => ({
                 error: { ...state.error, queue: errorMessage(err) },
@@ -163,25 +161,6 @@ const useStore = create<State>((set, get) => ({
                 },
             }));
         }
-    },
-
-    addNotification: (type, message) => {
-        const id = Date.now();
-        set((state) => ({
-            notifications: [...state.notifications, { id, type, message }],
-        }));
-
-        setTimeout(() => {
-            set((state) => ({
-                notifications: state.notifications.filter((n) => n.id !== id),
-            }));
-        }, 5000);
-    },
-
-    removeNotification: (id) => {
-        set((state) => ({
-            notifications: state.notifications.filter((n) => n.id !== id),
-        }));
     },
 
     // Retries /health while the server wakes; true once it answers.

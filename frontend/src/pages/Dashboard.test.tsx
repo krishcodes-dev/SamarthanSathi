@@ -7,7 +7,7 @@ import useStore, {
     HEALTH_RETRY_DELAY_MS,
     WAKE_NOTICE_MS,
 } from '../store/useStore';
-import { fakeApi, type Sent } from '../test/fakeApi';
+import { fakeApi as fakeServer, type Reply, type Sent } from '../test/fakeApi';
 import {
     crisisRequest,
     dispatched as dispatchResult,
@@ -19,19 +19,31 @@ import {
     REQUEST_ID,
     RESOURCE_ID,
     signInAs,
+    withRequestPages,
 } from '../test/data';
 import Dashboard from './Dashboard';
 
+// The request panel loads the open request by id: the fake server answers that from its queue.
+const fakeApi = (reply: (sent: Sent) => Reply | Promise<Reply>) =>
+    fakeServer(withRequestPages(reply));
+
 beforeEach(() => {
-    useStore.setState({ requests: [], resourceMatches: {}, backendStatus: 'checking', held: [] });
+    useStore.setState({
+        requests: [],
+        resourceMatches: {},
+        backendStatus: 'checking',
+        held: [],
+        drafts: {},
+    });
 });
 afterEach(() => {
     vi.useRealTimers();
 });
 
-function renderDashboard() {
+// Opened on the request, as from a link: its detail is beside the queue (the workspace, 9C).
+function renderDashboard(path = `/dashboard?request=${REQUEST_ID}`) {
     render(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>
             <Dashboard />
         </MemoryRouter>,
     );
@@ -53,12 +65,12 @@ test('the queue refreshes after a successful dispatch', async () => {
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
 
-    expect(await screen.findByText('In progress')).toBeInTheDocument();
-    expect(screen.getByText('1 of 2 sent')).toBeInTheDocument();
+    const detail = within(screen.getByRole('region', { name: `Request ${REFERENCE_CODE}` }));
+    expect(await detail.findByText('In progress')).toBeInTheDocument();
+    expect(detail.getByText('1 of 2 sent')).toBeInTheDocument();
     const urls = sent.map((s) => `${s.method} ${s.url.replace(/^.*\/api\/v1/, '')}`);
     const dispatchAt = urls.indexOf(`POST /requests/${REQUEST_ID}/dispatch/${RESOURCE_ID}`);
     expect(dispatchAt).toBeGreaterThan(-1);
@@ -90,7 +102,7 @@ test('a slow first /health shows the waking message, then the queue loads', asyn
 
     await act(async () => answer());
     expect(await screen.findByText('Online')).toBeInTheDocument();
-    expect(await screen.findByText(/Open requests \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1 of 1 requests in this list')).toBeInTheDocument();
     expect(screen.queryByText(/Waking the server/)).not.toBeInTheDocument();
 });
 
@@ -105,7 +117,7 @@ test('failed health checks are retried while the server wakes', async () => {
     renderDashboard();
     expect(await screen.findByText(/Waking the server/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2 * HEALTH_RETRY_DELAY_MS));
-    expect(await screen.findByText(/Open requests \(1\)/)).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1 of 1 requests in this list')).toBeInTheDocument();
     expect(sent.filter(isHealth)).toHaveLength(3);
     expect(screen.queryByText('Backend unreachable.')).not.toBeInTheDocument();
 });
@@ -136,7 +148,6 @@ test('the match cards show the new stock after a dispatch', async () => {
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     expect(await screen.findByText('5 units available')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
@@ -162,7 +173,6 @@ test('the feedback form stays when the dispatched resource drops out of the matc
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
 
@@ -184,7 +194,6 @@ test('after a partial dispatch, the next Units field suggests the new remaining 
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click((await screen.findAllByRole('button', { name: /Dispatch Resource/ }))[0]);
     expect(screen.getByRole('spinbutton')).toHaveValue(10);
     await userEvent.clear(screen.getByRole('spinbutton'));
@@ -214,7 +223,6 @@ test('a dispatch that meets the need keeps the card until the feedback is done',
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
 
@@ -240,7 +248,8 @@ test.each([
         data: isHealth(req) ? {} : [queueItem({}, { status })],
     }));
     renderDashboard();
-    expect(await within(await screen.findByRole('article')).findByText(label)).toBeInTheDocument();
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText(label)).toBeInTheDocument();
 });
 
 test('"n of m sent" shows only when the requested quantity is known', async () => {
@@ -254,7 +263,9 @@ test('"n of m sent" shows only when the requested quantity is known', async () =
               ],
     }));
     renderDashboard();
-    const [known, unknown] = await screen.findAllByRole('article');
+    // In the queue's rows.
+    const list = await screen.findByRole('list', { name: /Open requests/ });
+    const [known, unknown] = within(list).getAllByRole('button');
     expect(within(known).getByText('1 of 4 sent')).toBeInTheDocument();
     expect(within(unknown).queryByText(/sent$/)).not.toBeInTheDocument();
 });
@@ -274,7 +285,7 @@ test('a stored non-request shows a plain "not a request" label', async () => {
     expect(label.querySelector('svg')).toBeNull();
 });
 
-test('a queue card leads with urgency as a label, then what, where and how long ago', async () => {
+test('a queue row leads with urgency as a label, then what, where and how long ago', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-12-09T10:05:00Z'));
     fakeApi((req: Sent) => ({
@@ -282,12 +293,14 @@ test('a queue card leads with urgency as a label, then what, where and how long 
         data: isHealth(req) ? {} : [queueItem({ quantity: 2 })],
     }));
     renderDashboard();
-    const card = await screen.findByRole('article');
+    const list = await screen.findByRole('list', { name: /Open requests/ });
+    const row = within(within(list).getByRole('button'));
     // The level is text, not only a colour.
-    expect(within(card).getByText('U1 Critical')).toBeInTheDocument();
-    expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent('Medical · 2 needed');
-    expect(within(card).getByText('Bandra Station')).toBeInTheDocument();
-    expect(within(card).getByText('5 min ago')).toBeInTheDocument();
+    expect(row.getByText('U1 Critical')).toBeInTheDocument();
+    expect(row.getByText('Medical')).toBeInTheDocument();
+    expect(row.getByText('Bandra Station')).toBeInTheDocument();
+    expect(row.getByText('5 min ago')).toBeInTheDocument();
+    expect(row.getByText('0 of 2 sent')).toBeInTheDocument();
 });
 
 test('Escape closes the report form', async () => {
@@ -300,7 +313,7 @@ test('Escape closes the report form', async () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('the "Need met" notice keeps the feedback form and adds Close and View details', async () => {
+test('the "Need met" notice keeps the feedback form and adds Close; the page is a link away', async () => {
     let state: 'open' | 'fulfilled' | 'closed' = 'open';
     const sent = fakeApi((req: Sent) => {
         if (req.url.endsWith('/queue'))
@@ -317,18 +330,17 @@ test('the "Need met" notice keeps the feedback form and adds Close and View deta
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Find Resources/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
     await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
 
     const notice = await screen.findByText(/Need met/);
     const box = notice.closest('[role="status"]') as HTMLElement;
-    expect(within(box).getByRole('link', { name: /View details/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute(
         'href',
         `/requests/${REQUEST_ID}`,
     );
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument(); // feedback stays
-    expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Dispatch Resource/ })).toBeNull();
 
     await userEvent.click(within(box).getByRole('button', { name: 'Close request' }));
     expect(await screen.findByText('No open requests')).toBeInTheDocument();
@@ -338,7 +350,7 @@ test('the "Need met" notice keeps the feedback form and adds Close and View deta
 });
 
 test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
-    'a %s card offers no Find Resources, only its details',
+    'a %s request offers nothing to dispatch, and a link to its page',
     async (status) => {
         fakeApi((req: Sent) =>
             req.url.endsWith('/queue')
@@ -346,9 +358,13 @@ test.each(['fulfilled', 'closed', 'cancelled', 'duplicate'] as const)(
                 : { status: 200, data: {} },
         );
         renderDashboard();
-        const details = await screen.findByRole('link', { name: /View details/ });
-        expect(details).toHaveAttribute('href', `/requests/${REQUEST_ID}`);
-        expect(screen.queryByRole('button', { name: /Find Resources/ })).not.toBeInTheDocument();
+        await screen.findByRole('region', { name: 'Summary' });
+        expect(screen.getByRole('link', { name: 'Open its page' })).toHaveAttribute(
+            'href',
+            `/requests/${REQUEST_ID}`,
+        );
+        expect(screen.queryByRole('region', { name: 'Ranked resources' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Dispatch/ })).toBeNull();
     },
 );
 
@@ -371,7 +387,7 @@ test('the header offers Providers and the Audit log to an admin only', async () 
     expect(screen.getByRole('button', { name: /Sign out/ })).toBeInTheDocument();
 });
 
-test('coming back to the tab refetches the queue but keeps a card whose feedback form is open', async () => {
+test('coming back to the tab refetches the queue but keeps a request whose feedback form is open', async () => {
     const OTHER = '33333333-3333-3333-3333-333333333333';
     let state: 'open' | 'fulfilled' = 'open';
     const sent = fakeApi((req: Sent) => {
@@ -394,11 +410,9 @@ test('coming back to the tab refetches the queue but keeps a card whose feedback
         return { status: 200, data: {} };
     });
     renderDashboard();
-    const ours = (await screen.findByText(/Medical emergency/)).closest('article') as HTMLElement;
-    await userEvent.click(within(ours).getByRole('button', { name: /Find Resources/ }));
-    await userEvent.click(await within(ours).findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(within(ours).getByRole('button', { name: /Dispatch Resource/ }));
-    await within(ours).findByText(/Need met/);
+    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await screen.findByText(/Need met/);
     const queueCalls = () => sent.filter((s) => s.url.endsWith('/queue')).length;
     const before = queueCalls();
 
@@ -408,6 +422,9 @@ test('coming back to the tab refetches the queue but keeps a card whose feedback
     );
     expect(queueCalls()).toBe(before + 1);
     expect(screen.getByText(/Need met/)).toBeInTheDocument(); // held: its feedback form is open
+    // Its row stays in the queue too, marked.
+    const list = screen.getByRole('list', { name: /Open requests/ });
+    expect(within(list).getByText('Feedback open')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
@@ -431,7 +448,7 @@ const MASKED = {
     contact: '+••••••••••10',
 };
 
-test('a card shows the reference code and the numbers as the API masked them', async () => {
+test('the open request shows its reference code and the numbers as the API masked them', async () => {
     fakeApi((req: Sent) => ({
         status: 200,
         data: isHealth(req)
@@ -439,14 +456,16 @@ test('a card shows the reference code and the numbers as the API masked them', a
             : [queueItem({ contact: MASKED.contact }, { raw_text: MASKED.raw_text })],
     }));
     renderDashboard();
-    const card = await screen.findByRole('article');
-    expect(within(card).getByTitle('Reference code')).toHaveTextContent(REFERENCE_CODE);
-    expect(within(card).getByText(MASKED.contact)).toBeInTheDocument();
-    expect(within(card).getByText(`“${MASKED.raw_text}”`)).toBeInTheDocument();
-    expect(card).not.toHaveTextContent(/\d{3}/); // no run of digits from a phone number is left
+    expect(
+        await screen.findByRole('heading', { name: `Request ${REFERENCE_CODE}` }),
+    ).toBeInTheDocument();
+    const summary = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText(MASKED.contact)).toBeInTheDocument();
+    expect(within(summary).getByText(`“${MASKED.raw_text}”`)).toBeInTheDocument();
+    expect(summary).not.toHaveTextContent(/\d{3}/); // no run of digits from a phone number is left
 });
 
-test('each card says which channel the request came in on', async () => {
+test('the open request says which channel it came in on', async () => {
     fakeApi((req: Sent) => ({
         status: 200,
         data: isHealth(req)
@@ -457,11 +476,17 @@ test('each card says which channel the request came in on', async () => {
                   queueItem({}, { id: 'c', reference_code: 'CCCC-CCCC', channel: 'whatsapp' }),
               ],
     }));
-    renderDashboard();
-    const [telegram, web, whatsapp] = await screen.findAllByRole('article');
-    expect(within(telegram).getByTitle('Reported on Telegram')).toHaveTextContent('Telegram');
-    expect(within(web).getByTitle('Reported on Web')).toHaveTextContent('Web');
-    expect(within(whatsapp).getByTitle('Reported on WhatsApp')).toHaveTextContent('WhatsApp');
+    // The open request's detail says it.
+    for (const [id, label] of [
+        ['a', 'Telegram'],
+        ['b', 'Web'],
+        ['c', 'WhatsApp'],
+    ]) {
+        renderDashboard(`/dashboard?request=${id}`);
+        const summary = await screen.findByRole('region', { name: 'Summary' });
+        expect(within(summary).getByTitle(`Reported on ${label}`)).toHaveTextContent(label);
+        cleanup();
+    }
 });
 
 function renderWithRequestPage() {

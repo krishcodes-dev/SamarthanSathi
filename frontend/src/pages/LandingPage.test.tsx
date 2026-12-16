@@ -194,3 +194,9 @@ test('each demo account says in one line what its role can do', () => {
     for (const account of DEMO_ACCOUNTS) expect(screen.getByText(account.can)).toBeInTheDocument();
     expect(DEMO_ACCOUNTS.find((a) => a.role === 'admin')?.can).toMatch(/audit log/);
 });
+
+test('the sample reasons show without the leading emoji the rules put on them', () => {
+    renderLanding();
+    expect(screen.getAllByText('Final urgency score: 90/100').length).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/[🎯⚠📦📍]/u);
+});

@@ -254,6 +254,11 @@ def test_the_dashboard_headers_stay_strict():
     csp = headers["Content-Security-Policy"]
     assert "'unsafe-inline'" not in csp and "'unsafe-eval'" not in csp
     assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
+    # Images: our own, and Stadia's map tiles (ADR 0038); nothing else, and no data: URLs.
+    directives = dict(d.strip().split(" ", 1) for d in csp.split(";") if d.strip())
+    assert directives["img-src"] == "'self' https://tiles.stadiamaps.com"
+    # The pages send no Referer; only the tile layer sends its origin (strict-origin, ADR 0038).
+    assert headers["Referrer-Policy"] == "no-referrer"
     # Exactly these: a feature Chrome doesn't know (interest-cohort, FLoC's) logs an error per page.
     assert headers["Permissions-Policy"] == (
         "camera=(), microphone=(), geolocation=(), payment=(), usb=()"

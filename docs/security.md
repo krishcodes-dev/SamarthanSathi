@@ -70,6 +70,7 @@ of privilege.
 | A 500 never shows its traceback | `main.py → unhandled_error` | `test_hardening.py → test_headers_on_an_unexpected_500`; `test_ops.py` |
 | Security headers on the API; CORS for the dashboard only | `core/security_headers.py`, `main.py` | `test_hardening.py` |
 | The dashboard's CSP stays strict; Permissions-Policy and COOP | `frontend/vercel.json` | `test_security.py → test_the_dashboard_headers_stay_strict` |
+| A reporter's words never reach Leaflet as HTML; map tiles get our origin only (ADR 0038) | `components/LeafletMap.tsx`, `utils/map.ts` | `components/map.test.tsx` (an `<img onerror>` location shows as text; the tile referrer policy) |
 | No markup or code from data in the dashboard | `frontend/eslint.config.js` | ESLint (pre-commit and CI) refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval` and `new Function` |
 | The geocoder can't be pointed elsewhere | `services/geocoding.py` | Nominatim's fixed host through geopy (parameters encoded), a 3 s timeout, one request a second; `test_geocoding.py`, and every test runs with the network blocked (`conftest.py`) |
 | Every raw SQL statement is fixed text | `main.py`, `api/health.py` (`SELECT 1`), `reset_demo.py` (`TRUNCATE` of a constant list) | review; everything else goes through SQLAlchemy's bound parameters |

@@ -11,14 +11,17 @@ export const EMERGENCY_LINE = 'Public demo, not monitored. In an emergency in In
 // Shown on every page: the demo's data is public and wiped nightly (gameplan 5.3).
 export default function DemoBanner() {
     return (
-        <div
-            role="note"
-            className="flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/30 px-4 py-2 text-center text-sm text-fg"
-        >
-            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-                {DEMO_NOTICE} · <strong className="font-semibold">{EMERGENCY_NOTICE}</strong>
-            </span>
-        </div>
+        // A landmark of its own, so no content sits outside one (axe's region rule).
+        <aside aria-label="Demo notice">
+            <div
+                role="note"
+                className="flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/30 px-4 py-2 text-center text-sm text-fg"
+            >
+                <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                    {DEMO_NOTICE} · <strong className="font-semibold">{EMERGENCY_NOTICE}</strong>
+                </span>
+            </div>
+        </aside>
     );
 }

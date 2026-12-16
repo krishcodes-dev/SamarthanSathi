@@ -1,31 +1,79 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import ErrorBoundary from '../components/ErrorBoundary';
-import NotificationToast from '../components/NotificationToast';
-import RequestCard from '../components/RequestCard';
-import LoadingSkeleton from '../components/LoadingSkeleton';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import type { CrisisRequest } from '../api/client';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    Info,
+    List,
+    Map as MapIcon,
+    Plus,
+    RefreshCw,
+} from 'lucide-react';
+import type { QueueItem, RequestStatus } from '../api/client';
+import AppShell from '../components/AppShell';
 import CreateRequestForm from '../components/CreateRequestForm';
-import EmptyState from '../components/EmptyState';
-import FindByCode from '../components/FindByCode';
 import Dialog from '../components/Dialog';
+import EmptyState from '../components/EmptyState';
+import ErrorBoundary from '../components/ErrorBoundary';
+import FindByCode from '../components/FindByCode';
+import LoadingSkeleton from '../components/LoadingSkeleton';
+import QueueList from '../components/QueueList';
+import QueueMap from '../components/QueueMap';
+import RequestPanel from '../components/RequestPanel';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
-import AppShell from '../components/AppShell';
-import { Info, AlertTriangle, Plus, RefreshCw } from 'lucide-react';
+import { statusStyle } from '../utils/status';
+import throttle from '../utils/throttle';
+import { levelCode, urgencyStyle, type LevelCode } from '../utils/urgency';
+import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
+import useLiveHealth from '../utils/useLiveHealth';
+import useMinWidth from '../utils/useMinWidth';
 import usePageTitle from '../utils/usePageTitle';
 import useRefetchOnReturn from '../utils/useRefetchOnReturn';
-import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
-import throttle from '../utils/throttle';
 
+// The workspace's layout breakpoints (ADR 0037's AppShell widths): side by side from WIDE_PX,
+// one view at a time from MEDIUM_PX, and the request on its own page below that.
+const WIDE_PX = 1280;
+const MEDIUM_PX = 768;
+const LEVELS: LevelCode[] = ['U1', 'U2', 'U3', 'U4', 'U5'];
+
+const clock = (ms: number) =>
+    new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * The dispatcher workspace (gameplan 9.7): the queue, and the selected request beside it. The
+ * selection, filters and view live in the URL (?request, ?status, ?urgency), so a refresh or Back
+ * keeps them. Selection is by id: a refetch never changes it, never moves focus and never scrolls
+ * the list (rows are keyed by id; the browser's scroll anchoring keeps the list still).
+ */
 export default function Dashboard() {
-    const { requests, fetchQueue, connectBackend, loading, error, backendStatus } = useStore();
+    const { requests, fetchQueue, connectBackend, loading, error, backendStatus, held } =
+        useStore();
+    const arrivals = useStore((s) => s.arrivals);
+    const loadedAt = useStore((s) => s.queueLoadedAt);
     const online = backendStatus === 'online';
+    const { paused } = useLiveHealth();
+    const wide = useMinWidth(WIDE_PX);
+    const medium = useMinWidth(MEDIUM_PX);
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const selectedId = params.get('request');
+    const statusFilter = params.get('status') as RequestStatus | null;
+    const urgencyFilter = params.get('urgency') as LevelCode | null;
+    const mapView = params.get('view') === 'map';
+    // Below the side-by-side width, a pin is chosen first (its card shows), then opened.
+    const [pinned, setPinned] = useState<string | null>(null);
+
+    const [showDemoForm, setShowDemoForm] = useState(false);
+    // The open request's panel reloads when this changes: the page's one live stream drives it.
+    const [panelRefresh, setPanelRefresh] = useState(0);
+    const [loadedRequest, setLoadedRequest] = useState<CrisisRequest | null>(null);
+    usePageTitle('Dispatcher dashboard');
 
     const connect = async () => {
         if (await connectBackend()) fetchQueue();
     };
-
-    const [showDemoForm, setShowDemoForm] = useState(false);
-    usePageTitle('Dispatcher dashboard');
 
     // Wait for the server (it may be waking up), then load the queue.
     useEffect(() => {
@@ -34,15 +82,16 @@ export default function Dashboard() {
         });
     }, [connectBackend, fetchQueue]); // store actions: stable, so this runs once
 
-    // Back on the tab: show what changed meanwhile. A card with an open feedback form stays
-    // (`held` in the store) even if its request has left the queue.
+    // Back on the tab: show what changed meanwhile. A request with an open feedback form stays
+    // (`held` in the store) even if it has left the queue.
     useRefetchOnReturn(
         useCallback(() => {
             if (useStore.getState().backendStatus === 'online') fetchQueue();
+            setPanelRefresh((n) => n + 1);
         }, [fetchQueue]),
     );
 
-    // Another dispatcher changed something: refetch the same way, so held cards stay. Resource
+    // Another dispatcher changed something: refetch the same way, so held requests stay. Resource
     // events don't change the queue. A stream opening refetches too (through the same throttle):
     // anything sent while no stream was open was missed.
     const liveRefetch = useMemo(
@@ -53,15 +102,60 @@ export default function Dashboard() {
         [fetchQueue],
     );
     useEffect(() => liveRefetch.cancel, [liveRefetch]);
+    // The open request reloads when an event names it, or a resource changes (its matches' stock),
+    // throttled the same way.
+    const panelReload = useMemo(
+        () => throttle(() => setPanelRefresh((n) => n + 1), LIVE_REFETCH_MS),
+        [],
+    );
+    useEffect(() => panelReload.cancel, [panelReload]);
     useLiveEvents(
         useCallback(
             (event) => {
                 if (event.kind !== 'resource_changed') liveRefetch();
+                if (event.kind === 'resource_changed' || event.id === selectedId) panelReload();
             },
-            [liveRefetch],
+            [liveRefetch, panelReload, selectedId],
         ),
-        liveRefetch,
+        useCallback(() => {
+            liveRefetch();
+            panelReload();
+        }, [liveRefetch, panelReload]),
     );
+
+    /** Change some URL parameters, keeping the rest. `push` makes it a step Back can undo. */
+    const setParam = (changes: Record<string, string | null>, push = false) =>
+        setParams(
+            (current) => {
+                const next = new URLSearchParams(current);
+                for (const [key, value] of Object.entries(changes))
+                    if (value) next.set(key, value);
+                    else next.delete(key);
+                return next;
+            },
+            { replace: !push },
+        );
+
+    // Opening a request: beside the queue from WIDE_PX, in place of it from MEDIUM_PX (focus
+    // goes to it there, as the queue is gone), on its own page below.
+    const open = (id: string) => {
+        if (!medium) return navigate(`/requests/${id}`);
+        setParam({ request: id }, true);
+        if (!wide) requestAnimationFrame(() => document.getElementById('detail-title')?.focus());
+    };
+
+    // The filters work over the loaded rows only; their counts say so.
+    const shown = requests.filter(
+        (r) =>
+            (!statusFilter || r.status === statusFilter) &&
+            (!urgencyFilter || levelCode(r.urgency_level) === urgencyFilter),
+    );
+    const statuses = [...new Set([...requests.map((r) => r.status), statusFilter ?? 'new'])];
+    const count = (match: (r: QueueItem) => boolean) => requests.filter(match).length;
+    const code =
+        requests.find((r) => r.id === selectedId)?.reference_code ??
+        (loadedRequest?.id === selectedId ? loadedRequest?.reference_code : undefined);
+    const stale = paused || !!error.queue || backendStatus === 'offline';
 
     const status = {
         checking: ['bg-warning', 'Connecting'],
@@ -70,13 +164,161 @@ export default function Dashboard() {
         offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
+    const queue = (
+        <section aria-labelledby="queue-title" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="queue-title" className="text-lg font-semibold text-fg">
+                    Open requests
+                </h2>
+                <span className="text-xs text-muted">Most urgent first</span>
+            </div>
+            <div role="group" aria-label="Show the queue as" className="flex gap-2">
+                {(
+                    [
+                        ['', 'List', List],
+                        ['map', 'Map', MapIcon],
+                    ] as const
+                ).map(([value, label, Icon]) => (
+                    <button
+                        key={label}
+                        type="button"
+                        aria-pressed={mapView === (value === 'map')}
+                        onClick={() => setParam({ view: value })}
+                        className={mapView === (value === 'map') ? 'btn-primary' : 'btn-secondary'}
+                    >
+                        <Icon size={16} aria-hidden="true" />
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <div className="flex flex-wrap gap-3">
+                <div className="min-w-0 flex-1">
+                    <label htmlFor="filter-status" className="label">
+                        Status, in this list
+                    </label>
+                    <select
+                        id="filter-status"
+                        className="field min-h-11"
+                        value={statusFilter ?? ''}
+                        onChange={(e) => setParam({ status: e.target.value })}
+                    >
+                        <option value="">All ({requests.length})</option>
+                        {statuses.map((s) => (
+                            <option key={s} value={s}>
+                                {statusStyle(s).label} ({count((r) => r.status === s)})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="min-w-0 flex-1">
+                    <label htmlFor="filter-urgency" className="label">
+                        Urgency, in this list
+                    </label>
+                    <select
+                        id="filter-urgency"
+                        className="field min-h-11"
+                        value={urgencyFilter ?? ''}
+                        onChange={(e) => setParam({ urgency: e.target.value })}
+                    >
+                        <option value="">All ({requests.length})</option>
+                        {LEVELS.map((code) => (
+                            <option key={code} value={code}>
+                                {urgencyStyle(code).label} (
+                                {count((r) => levelCode(r.urgency_level) === code)})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <span>
+                    Showing {shown.length} of {requests.length} requests in this list
+                </span>
+                {loadedAt && <span className="tabular-nums">Updated {clock(loadedAt)}</span>}
+            </div>
+            {/* One polite announcement per load, never one per event */}
+            <p
+                role="status"
+                data-testid="queue-announcer"
+                className={arrivals ? 'text-sm font-medium text-fg' : 'sr-only'}
+            >
+                {arrivals ? `${arrivals} new request${arrivals === 1 ? '' : 's'}` : ''}
+            </p>
+            {stale && requests.length > 0 && (
+                <p className="notice notice-warning">
+                    <AlertTriangle
+                        size={16}
+                        aria-hidden="true"
+                        className="mt-0.5 shrink-0 text-warning"
+                    />
+                    {paused
+                        ? 'Live updates are paused: this list may be out of date.'
+                        : 'The last refresh failed: this list may be out of date.'}
+                </p>
+            )}
+            {shown.length === 0 && requests.length > 0 && (
+                <p className="rounded-lg bg-elevated p-4 text-center text-sm text-muted">
+                    Nothing in this list matches the filters.
+                </p>
+            )}
+            {mapView ? (
+                <QueueMap
+                    rows={shown}
+                    selectedId={wide ? selectedId : (pinned ?? selectedId)}
+                    heldIds={held}
+                    onSelect={wide ? open : setPinned}
+                    onOpen={open}
+                />
+            ) : (
+                <div className="xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto xl:pr-1">
+                    <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
+                </div>
+            )}
+        </section>
+    );
+
+    const detail = (
+        <section aria-labelledby="detail-title" className="min-w-0 space-y-3">
+            <button
+                type="button"
+                onClick={() => setParam({ request: null }, true)}
+                className="btn-ghost -ml-3 px-3 xl:hidden"
+            >
+                <ArrowLeft size={18} aria-hidden="true" /> Back to the queue
+            </button>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="detail-title" tabIndex={-1} className="text-lg font-semibold text-fg">
+                    {code ? `Request ${code}` : 'Request'}
+                </h2>
+                {selectedId && (
+                    <Link to={`/requests/${selectedId}`} className="link text-sm">
+                        Open its page
+                    </Link>
+                )}
+            </div>
+            {selectedId ? (
+                <RequestPanel
+                    key={selectedId}
+                    id={selectedId}
+                    nested
+                    refresh={panelRefresh}
+                    onLoaded={setLoadedRequest}
+                    onChanged={() => fetchQueue()}
+                />
+            ) : (
+                <p className="rounded-lg bg-elevated p-4 text-sm text-muted">
+                    Select a request in the queue to see it here.
+                </p>
+            )}
+        </section>
+    );
+
     return (
         <ErrorBoundary>
-            <NotificationToast />
-
             <AppShell
                 title="Dispatcher dashboard"
                 note={false}
+                wide
                 subtitle={
                     // The API's reachability, apart from the live stream (LiveStatus, in the nav).
                     <span className="flex items-center gap-1.5">
@@ -104,9 +346,7 @@ export default function Dashboard() {
                     </>
                 }
             >
-                <div className="mb-6">
-                    <FindByCode />
-                </div>
+                <FindByCode />
 
                 {showDemoForm && (
                     <Dialog title="New report" wide onClose={() => setShowDemoForm(false)}>
@@ -131,13 +371,10 @@ export default function Dashboard() {
                     </div>
                 )}
 
-                {/* Once every retry has failed */}
+                {/* Once every retry has failed: the API itself, not just the live stream */}
                 {backendStatus === 'offline' && (
-                    <div
-                        role="alert"
-                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
-                    >
-                        <AlertTriangle size={18} aria-hidden="true" />
+                    <div role="alert" className="notice notice-danger flex-wrap items-center">
+                        <AlertTriangle size={18} aria-hidden="true" className="text-danger" />
                         <span className="flex-1">
                             <strong>Backend unreachable.</strong> The server did not answer. Try
                             again in a minute.
@@ -149,10 +386,7 @@ export default function Dashboard() {
                 )}
 
                 {error.queue && (
-                    <div
-                        role="alert"
-                        className="notice mb-6 flex-wrap items-center notice-danger text-danger"
-                    >
+                    <div role="alert" className="notice notice-danger flex-wrap items-center">
                         <span className="flex-1">
                             <strong>Couldn't load the queue.</strong> {error.queue}
                         </span>
@@ -183,20 +417,16 @@ export default function Dashboard() {
                     />
                 )}
 
-                {requests.length > 0 && (
-                    <section aria-labelledby="queue-title">
-                        <div className="mb-3 flex items-baseline justify-between">
-                            <h2 id="queue-title" className="text-lg font-semibold text-fg">
-                                Open requests ({requests.length})
-                            </h2>
-                            <span className="text-xs text-muted">Most urgent first</span>
+                {(requests.length > 0 || selectedId) && (
+                    <div className="xl:grid xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:items-start xl:gap-6">
+                        {/* One view at a time below WIDE_PX: the queue, or the open request */}
+                        <div className={selectedId ? 'max-xl:hidden' : undefined}>{queue}</div>
+                        <div
+                            className={`xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1 ${selectedId ? '' : 'max-xl:hidden'}`}
+                        >
+                            {detail}
                         </div>
-                        <div className="space-y-4">
-                            {requests.map((request) => (
-                                <RequestCard key={request.id} request={request} />
-                            ))}
-                        </div>
-                    </section>
+                    </div>
                 )}
             </AppShell>
         </ErrorBoundary>
