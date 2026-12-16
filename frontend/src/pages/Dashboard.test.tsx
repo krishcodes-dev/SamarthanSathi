@@ -503,7 +503,7 @@ function renderWithRequestPage() {
     );
 }
 
-test('find by code opens the request', async () => {
+test('find by code opens the request (in the pane at the default, wide, width)', async () => {
     const sent = fakeApi((req: Sent) => {
         if (isHealth(req)) return { status: 200, data: {} };
         if (req.url.includes('/by-code/')) return { status: 200, data: crisisRequest() };
@@ -511,7 +511,7 @@ test('find by code opens the request', async () => {
     });
     renderWithRequestPage();
     await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2 9qxa{Enter}');
-    expect(await screen.findByText(`Request page ${REQUEST_ID}`)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Request/, level: 2 })).toBeInTheDocument();
     expect(sent.some((s) => s.url.endsWith('/requests/by-code/k7m2%209qxa'))).toBe(true);
 });
 

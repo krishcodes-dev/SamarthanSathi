@@ -4,11 +4,14 @@ import { Loader2, Search } from 'lucide-react';
 import api from '../api/client';
 
 /**
+ * `onFound` decides where the request opens (the workspace: its pane from 1280 px); without it,
+ * its page, with focus on the page's heading.
+ *
  * A dispatcher types a reporter's code (read out on a call, say) and presses Enter to land on that
  * request. Compact, for the page's bar: an icon, the field and its (screen-reader) label. The
  * placeholder is an example, plainly not a value: muted, in the body font, not in capitals.
  */
-export default function FindByCode() {
+export default function FindByCode({ onFound }: { onFound?: (id: string) => void }) {
     const navigate = useNavigate();
     const [code, setCode] = useState('');
     const [finding, setFinding] = useState(false);
@@ -21,7 +24,11 @@ export default function FindByCode() {
         setError(null);
         try {
             const request = await api.findByCode(code.trim());
-            navigate(`/requests/${request.id}`);
+            if (onFound) {
+                onFound(request.id);
+                setFinding(false);
+                setCode('');
+            } else navigate(`/requests/${request.id}`, { state: { focusHeading: true } });
         } catch (err) {
             setError((err as Error).message);
             setFinding(false);

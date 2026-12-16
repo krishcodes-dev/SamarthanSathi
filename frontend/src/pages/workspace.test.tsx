@@ -20,6 +20,8 @@ import {
 import { setWidth } from '../test/media';
 import { LIVE_REFETCH_MS, LIVE_RETRY_BASE_MS } from '../utils/useLiveEvents';
 import Dashboard from './Dashboard';
+import RequestDetail from './RequestDetail';
+import { crisisRequest } from '../test/data';
 
 // The request panel loads the open request by id: the fake server answers that from its queue.
 const fakeApi = (reply: (sent: Sent) => Reply | Promise<Reply>) =>
@@ -584,4 +586,47 @@ test('rows that arrive after the load say "Just in" for a minute, then not', asy
     expect(within(await row(/Shelter.*Dadar 0/)).getByText('Just in')).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(within(await row(/Shelter.*Dadar 0/)).queryByText('Just in')).toBeNull();
+});
+
+// ----- find by code -----
+
+function findByCodeServer() {
+    return fakeApi((req: Sent) => {
+        const path = req.url.replace(/^.*\/api\/v1/, '');
+        if (path.startsWith('/requests/by-code/')) return { status: 200, data: crisisRequest() };
+        if (req.method === 'GET' && path === `/requests/${REQUEST_ID}`)
+            return { status: 200, data: crisisRequest() };
+        return { status: 200, data: [] };
+    });
+}
+function renderWithRealRequestPage() {
+    signInAs('dispatcher');
+    render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+            <Routes>
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/requests/:id" element={<RequestDetail />} />
+            </Routes>
+            <Location />
+        </MemoryRouter>,
+    );
+}
+
+test('find by code at 1280 px and up opens the request in the pane, focus on its heading', async () => {
+    findByCodeServer();
+    renderWithRealRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2-9qxa{Enter}');
+    await waitFor(() => expect(location()).toBe(`/dashboard?request=${REQUEST_ID}`));
+    const heading = await screen.findByRole('heading', { level: 2, name: /^Request/ });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+test('find by code below 1280 px opens the request page, focus on its heading', async () => {
+    setWidth(1024);
+    findByCodeServer();
+    renderWithRealRequestPage();
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2-9qxa{Enter}');
+    await waitFor(() => expect(location()).toBe(`/requests/${REQUEST_ID}`));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Food request' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
 });

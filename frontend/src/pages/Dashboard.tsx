@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { CrisisRequest } from '../api/client';
 import {
@@ -166,6 +166,20 @@ export default function Dashboard() {
         setParam({ request: id }, true);
         if (!wide) requestAnimationFrame(() => document.getElementById('detail-title')?.focus());
     };
+
+    // Found by code: in the pane from WIDE_PX, on its own page below; focus on its heading, once
+    // the pane shows that request.
+    const focusFound = useRef<string | null>(null);
+    const found = (id: string) => {
+        if (!wide) return navigate(`/requests/${id}`, { state: { focusHeading: true } });
+        setParam({ request: id }, true);
+        focusFound.current = id;
+    };
+    useEffect(() => {
+        if (!selectedId || focusFound.current !== selectedId) return;
+        focusFound.current = null;
+        document.getElementById('detail-title')?.focus();
+    }, [selectedId]);
 
     // Beside the map, a row shows its request on the map (its card), as a pin does; one with no
     // place on the map opens at once. The pane goes back to the map if a request was open there.
@@ -459,7 +473,7 @@ export default function Dashboard() {
                 }
                 actions={
                     <>
-                        <FindByCode />
+                        <FindByCode onFound={found} />
                         <span className="flex items-center gap-1">
                             <button
                                 type="button"

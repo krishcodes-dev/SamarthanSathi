@@ -130,7 +130,13 @@ export default function AppShell({
                                 </Link>
                             )}
                             <div className="min-w-0">
-                                <h1 className="truncate text-lg font-bold text-fg">{title}</h1>
+                                <h1
+                                    id="page-title"
+                                    tabIndex={-1}
+                                    className="truncate text-lg font-bold text-fg"
+                                >
+                                    {title}
+                                </h1>
                                 {subtitle && <div className="text-xs text-muted">{subtitle}</div>}
                             </div>
                         </div>

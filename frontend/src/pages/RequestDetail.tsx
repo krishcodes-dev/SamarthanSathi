@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
 import type { CrisisRequest } from '../api/client';
 import AppShell from '../components/AppShell';
 import RequestPanel from '../components/RequestPanel';
@@ -28,6 +28,13 @@ export default function RequestDetail() {
         ),
         reload,
     );
+
+    // Arrived from Find by code: focus starts on the page's heading
+    const { state } = useLocation();
+    const focusHeading = (state as { focusHeading?: boolean } | null)?.focusHeading;
+    useEffect(() => {
+        if (focusHeading) document.getElementById('page-title')?.focus();
+    }, [focusHeading, id]);
 
     const shown = request?.id === id ? request : null;
     const need = shown?.extraction?.need_type;
