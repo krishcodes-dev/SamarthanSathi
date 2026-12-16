@@ -45,6 +45,14 @@ that was already rotated means two parties hold it, so the whole family is revok
 sign in again (reuse detection). Logout revokes the family and clears the cookie. The refresh takes
 a row lock, so two refreshes of the same token are handled one at a time.
 
+**No cookie at all (December 2026).** Every page calls refresh on load, public ones too: it restores
+a session and wakes the sleeping server. A signed-out visitor sends no cookie, and a 401 there made
+the browser log an error on `/`, `/report`, `/status` and `/login`. So with no cookie the answer is
+204 with no body: "not signed in" is an answer, not an error, and there is no cookie to clear. The
+client already treated a reply without a token as signed out. Only that case changed: an unknown,
+expired, revoked or reused token, or a disabled user, is still a 401 that clears the cookie; a wrong
+`Origin` is still a 403 whether or not a cookie came; the rate limit is the same.
+
 **Reuse grace.** Two tabs that load at the same moment send the same cookie. The first rotates it;
 without a grace period the second would look like reuse and end both sessions. So a rotated token
 presented again within `REFRESH_REUSE_GRACE` (30 s) of its rotation gets a new pair in the same

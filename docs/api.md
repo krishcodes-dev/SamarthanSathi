@@ -52,7 +52,7 @@ Handlers are named as `file → function`, relative to `backend/app/`.
 | GET | `/health` | public | `api/health.py → health_check` | — | `{status: "healthy", dependencies: {spacy: "loaded", database: "connected"}}` | 200, 429, 503 | Checks that the spaCy model is loaded and the database answers `SELECT 1`. 503 body: `{"detail": "Unhealthy: spacy, database"}` (only the failing ones; the cause is logged, not returned) |
 | GET | `/health/live` | public | `api/health.py → liveness` | — | `{status: "alive"}` | 200 | Render's health check (ADR 0022 amendment): no database call, so its probe every few seconds doesn't keep Neon awake. Not in the OpenAPI schema, not rate-limited |
 | POST | `/api/v1/auth/login` | public | `api/routes/auth.py → login` | `LoginRequest` | `TokenResponse`; sets the refresh cookie | 200, 401, 403, 422, 429 | 401 "Wrong email or password" for both a wrong password and an unknown email (one argon2 verify either way). 403 for a disabled account (only with the right password) |
-| POST | `/api/v1/auth/refresh` | public (cookie + Origin) | `api/routes/auth.py → refresh` | the refresh cookie | `TokenResponse`; sets a new refresh cookie | 200, 401, 403, 429 | Rotates the token. 401 (and clears the cookie) for no cookie, an unknown, expired or revoked token, a disabled user, or a token that was rotated more than 30 s ago (`REFRESH_REUSE_GRACE`), which also revokes its whole family. Within those 30 s a rotated token gets a new pair in the same family (two tabs sending one cookie). 403 when `Origin` isn't in `CORS_ORIGINS` |
+| POST | `/api/v1/auth/refresh` | public (cookie + Origin) | `api/routes/auth.py → refresh` | the refresh cookie | `TokenResponse`; sets a new refresh cookie | 200, 204, 401, 403, 429 | Rotates the token. 204 with no body when no cookie was sent at all: not signed in (every page asks on load, so a signed-out visitor's browser logs no error). 401 (and clears the cookie) for an unknown, expired or revoked token, a disabled user, or a token that was rotated more than 30 s ago (`REFRESH_REUSE_GRACE`), which also revokes its whole family. Within those 30 s a rotated token gets a new pair in the same family (two tabs sending one cookie). 403 when `Origin` isn't in `CORS_ORIGINS` |
 | POST | `/api/v1/auth/logout` | public (cookie + Origin) | `api/routes/auth.py → logout` | the refresh cookie | — | 204, 403 | Revokes the cookie's family and clears the cookie; 204 even with no cookie. 403 when `Origin` isn't in `CORS_ORIGINS` |
 | GET | `/api/v1/stream` | dispatcher | `api/routes/stream.py → stream` | — | `text/event-stream` | 200, 401, 403, 503 | Live updates; see "Live updates". 503 when `MAX_STREAMS` (100) are open |
 | GET | `/api/v1/auth/me` | dispatcher | `api/routes/auth.py → me` | — | `UserInfo` | 200, 401 | 401 also when the user no longer exists or is disabled |
@@ -215,7 +215,8 @@ The response also sets the refresh cookie:
 (host-only: no `Domain`).
 
 When a call answers 401, `POST /auth/refresh` (with credentials, from an origin in
-`CORS_ORIGINS`) returns a new access token and rotates the cookie. Refresh and logout are the only
+`CORS_ORIGINS`) returns a new access token and rotates the cookie; with no cookie at all it answers
+204 with no body, which the client treats as signed out, like a 401. Refresh and logout are the only
 cookie-authenticated routes, so they're the only ones that check `Origin` (the CSRF guard). The
 nightly demo reset empties the refresh tokens, so every session ends then.
 

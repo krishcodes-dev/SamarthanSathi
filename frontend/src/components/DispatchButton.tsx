@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ambulance, Loader2 } from 'lucide-react';
 import api, { ApiError, type DispatchResult } from '../api/client';
 
@@ -45,6 +45,21 @@ export default function DispatchButton({
     };
     const units = Math.min(quantity, maxQuantity);
 
+    // Focus goes to the sentence when the form opens (not to Units: on a phone a focused number
+    // field opens the keyboard over Dispatch; Tab reaches it next), back to Dispatch on Cancel.
+    const sentence = useRef<HTMLParagraphElement>(null);
+    const opener = useRef<HTMLButtonElement>(null);
+    const cancelled = useRef(false);
+    useEffect(() => {
+        if (showConfirm) sentence.current?.focus();
+        else if (cancelled.current) opener.current?.focus();
+        cancelled.current = false;
+    }, [showConfirm]);
+    const cancel = () => {
+        cancelled.current = true;
+        setShowConfirm(false);
+    };
+
     const handleDispatch = async () => {
         if (!requestId || !resourceId) {
             setDispatchError('Internal Error: Missing IDs');
@@ -73,7 +88,7 @@ export default function DispatchButton({
         const left = maxQuantity - units;
         return (
             <div>
-                <p className="mb-3 text-sm text-fg">
+                <p ref={sentence} tabIndex={-1} className="mb-3 text-sm text-fg">
                     Send <strong className="tabular-nums">{units}</strong> unit
                     {units === 1 ? '' : 's'} from <strong>{resourceName ?? 'this resource'}</strong>{' '}
                     to request <strong>{requestLabel ?? 'this request'}</strong>.{' '}
@@ -109,11 +124,7 @@ export default function DispatchButton({
                         )}
                         {isDispatching ? 'Dispatching…' : 'Dispatch'}
                     </button>
-                    <button
-                        onClick={() => setShowConfirm(false)}
-                        disabled={isDispatching}
-                        className="btn-ghost"
-                    >
+                    <button onClick={cancel} disabled={isDispatching} className="btn-ghost">
                         Cancel
                     </button>
                 </div>
@@ -130,7 +141,7 @@ export default function DispatchButton({
 
     return (
         <div>
-            <button onClick={open} className="btn-secondary w-full">
+            <button ref={opener} onClick={open} className="btn-secondary w-full">
                 <Ambulance size={16} aria-hidden="true" />
                 Dispatch
             </button>

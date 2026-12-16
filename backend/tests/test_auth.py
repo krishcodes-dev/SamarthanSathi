@@ -368,9 +368,19 @@ async def test_another_login_is_another_family(anon_client, db_session):
     assert (await refresh(anon_client, phone)).status_code == 200
 
 
-@pytest.mark.parametrize("token", [None, "made-up-token"], ids=["no-cookie", "unknown"])
-async def test_refresh_without_a_valid_cookie_is_401(anon_client, token):
-    assert (await refresh(anon_client, token)).status_code == 401
+async def test_refresh_without_a_cookie_is_204_with_no_body(anon_client):
+    # Every page asks on load (it also wakes the server): no cookie is plain "not signed in", not
+    # an error the browser logs. Nothing to clear either.
+    response = await refresh(anon_client, None)
+    assert response.status_code == 204
+    assert response.content == b""
+    assert "set-cookie" not in response.headers
+
+
+async def test_refresh_with_an_unknown_token_is_401_and_clears_the_cookie(anon_client):
+    response = await refresh(anon_client, "made-up-token")
+    assert response.status_code == 401
+    assert f'{auth_routes.REFRESH_COOKIE}=""' in response.headers["set-cookie"]
 
 
 async def test_an_expired_refresh_token_is_401(anon_client, db_session):
@@ -413,6 +423,13 @@ async def test_refresh_and_logout_check_the_origin(anon_client, db_session, orig
     logout = await anon_client.post(f"{API}/auth/logout", headers={**origin, **cookie})
     assert logout.status_code == 403
     assert (await refresh(anon_client, token)).status_code == 200  # still valid
+
+
+@pytest.mark.parametrize(
+    "origin", [{}, {"Origin": "https://evil.example"}], ids=["none", "foreign"]
+)
+async def test_refresh_without_a_cookie_still_checks_the_origin(anon_client, origin):
+    assert (await refresh(anon_client, None, origin=origin)).status_code == 403
 
 
 # ----- logout -----

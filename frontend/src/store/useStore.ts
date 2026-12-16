@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import api, { type QueueItem, type RequestMatches } from '../api/client';
+import api, { type CrisisRequest, type QueueItem, type RequestMatches } from '../api/client';
 import { playAlertSound } from '../utils/SoundManager';
 
 type ByRequest<T> = Record<string, T>;
@@ -47,6 +47,9 @@ type State = {
     /** Open (on) or finish (off) a request's feedback form; finishing drops its draft. */
     hold: (requestId: string, on: boolean) => void;
     saveDraft: (requestId: string, draft: FeedbackDraft) => void;
+    /** A request as just loaded in full: its row (a held one, kept after it left the queue,
+     * especially) shows its current status and counts. */
+    syncRow: (request: CrisisRequest) => void;
     fetchQueue: (limit?: number) => Promise<void>;
     fetchMatches: (requestId: string) => Promise<void>;
     connectBackend: () => Promise<boolean>;
@@ -101,6 +104,15 @@ const useStore = create<State>((set, get) => ({
 
     saveDraft: (requestId, draft) =>
         set((state) => ({ drafts: { ...state.drafts, [requestId]: draft } })),
+
+    syncRow: ({ id, status, requested_quantity, fulfilled_quantity, remaining_quantity }) =>
+        set((state) => ({
+            requests: state.requests.map((r) =>
+                r.id === id
+                    ? { ...r, status, requested_quantity, fulfilled_quantity, remaining_quantity }
+                    : r,
+            ),
+        })),
 
     fetchQueue: async (limit = 50) => {
         set((state) => ({

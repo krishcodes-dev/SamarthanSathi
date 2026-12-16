@@ -131,3 +131,16 @@ test('a 409 refetches the numbers and asks again, clamped to the new stock', asy
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
     expect(dispatchPosts(sent).map((s) => s.params)).toEqual([{ quantity: 3 }, { quantity: 2 }]);
 });
+
+// Not the number field: on a phone that opens the keyboard over the Dispatch button.
+test('opening the form focuses its sentence, Tab reaches Units, Cancel returns to Dispatch', async () => {
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    const sentence = screen.getByText(/^Send/);
+    expect(sentence).toHaveFocus();
+    expect(sentence).toHaveAttribute('tabindex', '-1');
+    await userEvent.tab();
+    expect(screen.getByRole('spinbutton', { name: 'Units' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /^Dispatch$/ })).toHaveFocus();
+});

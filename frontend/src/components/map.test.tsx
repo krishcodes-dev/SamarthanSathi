@@ -175,7 +175,8 @@ test('tiles that keep failing say so, keep the pins, and heal on the next load',
     fireEvent.error(tiles[2]);
     expect(screen.queryByText('Map tiles unavailable')).toBeNull();
     for (const tile of tiles.slice(3, 3 + TILE_ERRORS_BEFORE_NOTICE)) fireEvent.error(tile);
-    expect(await screen.findByText('Map tiles unavailable')).toBeInTheDocument();
+    // Below the zoom buttons (top left), not over them
+    expect(await screen.findByText('Map tiles unavailable')).toHaveClass('left-2', 'top-20');
     expect(await pins()).toHaveLength(1);
     // The attribution stays, with Stadia's links.
     const credit = document.querySelector('.leaflet-control-attribution')!;

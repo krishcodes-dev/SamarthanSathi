@@ -122,3 +122,9 @@ test('the answer says when it was checked, and nothing polls in the meantime', a
         vi.useRealTimers();
     }
 });
+
+test('the code field shows its placeholder in the body font, as Find by code does', () => {
+    renderAt('/status');
+    const field = screen.getByLabelText('Reference code');
+    expect(field).toHaveClass('font-mono', 'placeholder:font-sans', 'placeholder:normal-case');
+});

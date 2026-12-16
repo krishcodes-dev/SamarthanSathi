@@ -172,6 +172,8 @@ export default function Dashboard() {
     const focusFound = useRef<string | null>(null);
     const found = (id: string) => {
         if (!wide) return navigate(`/requests/${id}`, { state: { focusHeading: true } });
+        // Already open: the selection doesn't change, so focus its heading now
+        if (id === selectedId) return document.getElementById('detail-title')?.focus();
         setParam({ request: id }, true);
         focusFound.current = id;
     };
@@ -211,27 +213,30 @@ export default function Dashboard() {
         offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
-    // A small control in the queue's one row of controls: a visible short label, with "in this
-    // list" for screen readers too (the counts are of the loaded rows only).
+    // A control in the queue's one row of controls. Its default option names it ("All statuses"),
+    // so the label is for screen readers only, with "in this list" (the counts are of the loaded
+    // rows only; the caption below gives the total). Fixed widths, so the row stays on one line
+    // from WIDE_PX whatever the options (open, they show in full): 148 px beside the pane up to
+    // 1440, 176 px above it and from 768; below 768 the two share a row of their own.
     const filter = (
         id: string,
         label: string,
+        all: string,
         value: string,
         onChange: (value: string) => void,
         options: [string, string][],
     ) => (
-        <span className="flex items-center gap-1.5">
-            <label htmlFor={id} className="text-xs font-medium text-muted">
-                {label}
-                <span className="sr-only">, in this list</span>
+        <span className="min-w-0 flex-1 md:flex-none">
+            <label htmlFor={id} className="sr-only">
+                {label}, in this list
             </label>
             <select
                 id={id}
-                className="field min-h-8 w-auto py-0.5 pl-2 pr-8 md:text-sm"
+                className="field min-h-8 w-full truncate py-0.5 pl-2 pr-7 md:w-44 md:text-sm xl:w-[148px] min-[1440px]:w-44"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
             >
-                <option value="">All ({requests.length})</option>
+                <option value="">{all}</option>
                 {options.map(([v, text]) => (
                     <option key={v} value={v}>
                         {text}
@@ -312,26 +317,30 @@ export default function Dashboard() {
                         );
                     })}
                 </div>
-                {filter(
-                    'filter-status',
-                    'Status',
-                    statusFilter ?? '',
-                    (v) => setParam({ status: v }),
-                    statuses.map((st) => [
-                        st,
-                        `${statusStyle(st).label} (${count((r) => r.status === st)})`,
-                    ]),
-                )}
-                {filter(
-                    'filter-urgency',
-                    'Urgency',
-                    urgencyFilter ?? '',
-                    (v) => setParam({ urgency: v }),
-                    LEVELS.map((lc) => [
-                        lc,
-                        `${urgencyStyle(lc).label} (${count((r) => levelCode(r.urgency_level) === lc)})`,
-                    ]),
-                )}
+                <div className="flex w-full gap-2 md:contents">
+                    {filter(
+                        'filter-status',
+                        'Status',
+                        'All statuses',
+                        statusFilter ?? '',
+                        (v) => setParam({ status: v }),
+                        statuses.map((st) => [
+                            st,
+                            `${statusStyle(st).label} (${count((r) => r.status === st)})`,
+                        ]),
+                    )}
+                    {filter(
+                        'filter-urgency',
+                        'Urgency',
+                        'All urgencies',
+                        urgencyFilter ?? '',
+                        (v) => setParam({ urgency: v }),
+                        LEVELS.map((lc) => [
+                            lc,
+                            `${urgencyStyle(lc).label} (${count((r) => levelCode(r.urgency_level) === lc)})`,
+                        ]),
+                    )}
+                </div>
             </div>
             <p className="text-xs text-muted">
                 Showing {shown.length} of {requests.length} requests in this list

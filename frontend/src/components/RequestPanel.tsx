@@ -84,7 +84,7 @@ export default function RequestPanel({
     }, [justMet]);
     const [closing, setClosing] = useState(false);
     const [closeError, setCloseError] = useState<string | null>(null);
-    const { fetchMatches, hold, resourceMatches, loading, error: storeError } = useStore();
+    const { fetchMatches, hold, syncRow, resourceMatches, loading, error: storeError } = useStore();
     const held = useStore((s) => s.held.includes(id));
 
     const load = useCallback(
@@ -93,6 +93,7 @@ export default function RequestPanel({
                 (loaded) => {
                     setData(loaded);
                     setError(null);
+                    syncRow(loaded.request); // its queue row, held or not, says the same
                     onLoaded?.(loaded.request);
                 },
                 (e: Error) => setError(e.message),

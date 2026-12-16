@@ -417,17 +417,18 @@ test('the map view is a toggle kept in the URL, and keeps the filters', async ()
 
 // ----- Phase 9D: the compact workspace -----
 
-test('the filters are small, with short visible labels and "in this list" in their names', async () => {
+test('the filters name themselves: "All statuses", "All urgencies"; their labels are for screen readers', async () => {
     serve(rows);
     renderWorkspace();
-    for (const [name, visible] of [
-        ['Status, in this list', 'Status'],
-        ['Urgency, in this list', 'Urgency'],
+    for (const [name, all] of [
+        ['Status, in this list', 'All statuses'],
+        ['Urgency, in this list', 'All urgencies'],
     ]) {
         const select = await screen.findByRole('combobox', { name });
-        const label = document.querySelector(`label[for="${select.id}"]`)!;
-        expect(label.firstChild?.textContent).toBe(visible);
-        expect(label.querySelector('.sr-only')).toHaveTextContent(', in this list');
+        expect(document.querySelector(`label[for="${select.id}"]`)).toHaveClass('sr-only');
+        const options = within(select).getAllByRole('option');
+        expect(options[0]).toHaveTextContent(new RegExp(`^${all}$`)); // the caption gives the count
+        expect(options.slice(1).every((o) => /\(\d+\)$/.test(o.textContent ?? ''))).toBe(true);
     }
     expect(screen.getByText('Showing 2 of 2 requests in this list')).toBeInTheDocument();
     // The toggle is the neutral kind: the one teal button belongs to the overview.
