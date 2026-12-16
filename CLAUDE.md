@@ -64,7 +64,7 @@ frontend/
                            request and resource pages,
                            resources list (both roles), admin/ (providers, audit log: admins only)
                            components: AppShell (signed-in screens: rail, top bar or bottom nav by width),
-                           PublicLayout, Dialog (the one modal, native <dialog>), Logo, BrandLoader + WakingNotice
+                           PublicLayout, Dialog (the one modal, native <dialog>) + FormParts (field errors, its action bar), Logo, BrandLoader + WakingNotice
                            workspace: QueueList (rows, roving focus), RequestPanel (one request, in the pane
                            and on its page), DispatchButton, QueueMap + MatchesMap on LeafletMap (lazy chunk;
                            pins built as text, never HTML: ADR 0038)
