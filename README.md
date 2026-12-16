@@ -37,6 +37,7 @@ host name verified ([ADR 0029](docs/decisions/0029-verified-tls-to-the-database.
 
 1. **Intake.** A reporter types a message, on the report page or from the dashboard. The app
    first asks for a preview (nothing is stored) and shows what was understood. The reporter confirms or corrects it, then submits.
+   A Telegram or WhatsApp message is stored at once, with no preview, and the reply gives its reference code.
 2. **NLP.** Keyword rules, regular expressions and spaCy entity recognition pick out the need type,
    quantity, place and phone number, and flag messages that aren't requests (questions, thanks,
    offers of help). Places resolve against a table of Mumbai landmarks, then OpenStreetMap.
