@@ -1,5 +1,6 @@
+import { AlertTriangle } from 'lucide-react';
 import type { UrgencyAnalysis } from '../api/client';
-import { stripEmoji } from '../utils/reasons';
+import { sentence, stripEmoji } from '../utils/reasons';
 
 /** The urgency's reasons as a list (leading emoji dropped), and its flags. `scores` adds the score
  * and the confidence; the request panel shows those under its one "How it was scored" disclosure
@@ -34,9 +35,13 @@ export default function ReasoningPanel({
                 </ul>
             )}
             {flags && flags.length > 0 && (
-                <ul className="mt-3 space-y-1 text-warning">
+                // The same warning chip as the request panel's flags, in sentence case
+                <ul className="mt-3 flex flex-wrap gap-2" aria-label="Flags">
                     {flags.map((flag, idx) => (
-                        <li key={idx}>Flag: {flag}</li>
+                        <li key={idx} className="chip bg-warning/10 text-warning">
+                            <AlertTriangle size={12} aria-hidden="true" />
+                            {sentence(flag)}
+                        </li>
                     ))}
                 </ul>
             )}

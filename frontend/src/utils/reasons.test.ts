@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { stripEmoji } from './reasons';
+import { sentence, stripEmoji } from './reasons';
 
 test.each([
     ['🎯 Final urgency score: 90/100', 'Final urgency score: 90/100'],
@@ -11,4 +11,9 @@ test.each([
     ['Distance 5.0 km 📍', 'Distance 5.0 km 📍'], // only a leading one
 ])('%s → %s', (line, shown) => {
     expect(stripEmoji(line)).toBe(shown);
+});
+
+test('flags read in sentence case', () => {
+    expect(sentence('missing_contact_info')).toBe('Missing contact info');
+    expect(sentence('Missing contact information')).toBe('Missing contact information');
 });
