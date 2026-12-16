@@ -112,7 +112,7 @@ export interface paths {
         put?: never;
         /**
          * Swap the refresh cookie for a new access token
-         * @description Rotates the refresh token. A token rotated more than 30 s ago revokes its whole family (reuse detection); within 30 s it gets a new pair in the family (two tabs). Needs an Origin header from the dashboard.
+         * @description Rotates the refresh token. A token rotated more than 30 s ago revokes its whole family (reuse detection); within 30 s it gets a new pair in the family (two tabs). Needs an Origin header from the dashboard. With no cookie at all, 204 with no body: not signed in. An unknown, expired, revoked or reused token, or a disabled user, is a 401 that clears the cookie.
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;
@@ -1765,6 +1765,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
                 };
+            };
+            /** @description No refresh cookie: not signed in. No body. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

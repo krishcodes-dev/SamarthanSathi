@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { AppRoutes } from './App';
 import { safeNext } from './auth/paths';
 import { DEMO_ACCOUNTS, SESSION_NOTICE } from './auth/demoAccounts';
+import useSession from './store/useSession';
 import { WAKE_NOTICE_MS } from './store/useStore';
 import { fakeApi, type Sent } from './test/fakeApi';
 import { REQUEST_ID, crisisRequest, session } from './test/data';
@@ -147,25 +148,31 @@ test('calls that 401 at the same moment share one refresh, then each retries', a
     expect(retried.sort()).toEqual(['GET /requests/queue', 'GET /resources']);
 });
 
-test('when the refresh fails too, the user goes to /login with the way back', async () => {
-    // Signed in on load, then the cookie is gone by the time the queue 401s.
-    let first = true;
-    fakeApi((s) => {
-        if (path(s) === 'POST /auth/refresh') {
-            const ok = first;
-            first = false;
-            return ok
-                ? { status: 200, data: session('dispatcher') }
-                : { status: 401, data: { detail: 'Your session has ended' } };
-        }
-        if (path(s) === 'GET /requests/queue')
-            return { status: 401, data: { detail: 'Your session has expired' } };
-        return { status: 200, data: { status: 'healthy' } };
-    });
-    renderAt('/dashboard');
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(where()).toBe('/login?next=%2Fdashboard');
-});
+// 401: the cookie was refused. 204: no cookie was sent at all (the server's "not signed in").
+test.each([
+    [401, { detail: 'Your session has ended' }],
+    [204, ''],
+])(
+    'when the refresh fails too (a %s), the user goes to /login with the way back',
+    async (status, data) => {
+        // Signed in on load, then the cookie is gone by the time the queue 401s.
+        let first = true;
+        fakeApi((s) => {
+            if (path(s) === 'POST /auth/refresh') {
+                const ok = first;
+                first = false;
+                return ok ? { status: 200, data: session('dispatcher') } : { status, data };
+            }
+            if (path(s) === 'GET /requests/queue')
+                return { status: 401, data: { detail: 'Your session has expired' } };
+            return { status: 200, data: { status: 'healthy' } };
+        });
+        renderAt('/dashboard');
+        expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+        expect(where()).toBe('/login?next=%2Fdashboard');
+        expect(useSession.getState()).toMatchObject({ status: 'signedOut', user: null });
+    },
+);
 
 // ----- redirects -----
 
@@ -199,6 +206,17 @@ test('a wrong password shows the server message and stays on the login page', as
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password');
     expect(where()).toBe('/login');
+});
+
+test('a 204 from the refresh on load (no cookie) is signed out: the dashboard sends you to /login', async () => {
+    const sent = serve(null, (s) => {
+        if (path(s) === 'POST /auth/refresh') return { status: 204, data: '' };
+    });
+    renderAt('/dashboard');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(where()).toBe('/login?next=%2Fdashboard');
+    expect(sent.filter((s) => path(s) === 'POST /auth/refresh')).toHaveLength(1); // no retry
+    expect(useSession.getState()).toMatchObject({ status: 'signedOut', user: null });
 });
 
 test.each(['/', '/report', '/login'])(

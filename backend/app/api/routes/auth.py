@@ -149,16 +149,23 @@ async def login(
     summary="Swap the refresh cookie for a new access token",
     description="Rotates the refresh token. A token rotated more than 30 s ago revokes its whole "
     "family (reuse detection); within 30 s it gets a new pair in the family (two tabs). Needs an "
-    "Origin header from the dashboard.",
+    "Origin header from the dashboard. With no cookie at all, 204 with no body: not signed in. "
+    "An unknown, expired, revoked or reused token, or a disabled user, is a 401 that clears the "
+    "cookie.",
+    responses={
+        status.HTTP_204_NO_CONTENT: {"description": "No refresh cookie: not signed in. No body."}
+    },
     dependencies=[Depends(public), Depends(same_origin), Depends(refresh_limit)],
 )
 async def refresh(
     response: Response,
     db: AsyncSession = Depends(get_db),
     refresh_token: str | None = Cookie(None),
-) -> TokenResponse | JSONResponse:
+) -> TokenResponse | Response:
+    # Every page asks on load, signed in or not (it also wakes the server): no cookie at all is the
+    # plain answer "not signed in", not an error, and there is nothing to clear (ADR 0027).
     if not refresh_token:
-        return signed_out("Not signed in")
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     # Locked: two refreshes with the same token are taken one at a time, so only one rotates it.
     stored = await db.scalar(
         select(RefreshToken)
