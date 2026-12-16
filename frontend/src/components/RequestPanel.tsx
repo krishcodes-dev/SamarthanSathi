@@ -104,7 +104,10 @@ export default function RequestPanel({
     const current = data?.request.id === id ? data : null;
     const r = current?.request;
     const need = r?.extraction?.need_type;
-    const met = justMet || (held && r?.status === 'fulfilled');
+    // Only while the request as loaded is still open or fulfilled: closed (or cancelled, or marked a
+    // duplicate) from Actions meanwhile, the loaded status wins over the dispatch's answer.
+    const unfinished = !!r && (r.status === 'fulfilled' || isOpen(r.status));
+    const met = unfinished && (justMet || (held && r?.status === 'fulfilled'));
     // Only an open request with a known need takes dispatches (6A question 4).
     const matchable = !!r && isOpen(r.status) && !!need && !met;
 

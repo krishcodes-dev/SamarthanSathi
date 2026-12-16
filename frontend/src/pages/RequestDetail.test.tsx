@@ -6,7 +6,10 @@ import type { CrisisRequest } from '../api/client';
 import { fakeApi, type Sent } from '../test/fakeApi';
 import {
     crisisRequest,
+    dispatched,
     leaveAndReturn,
+    match,
+    matches,
     queueItem,
     REFERENCE_CODE,
     REQUEST_ID,
@@ -338,4 +341,46 @@ test('a WhatsApp request shows its channel on the request page', async () => {
     renderPage();
     await screen.findByRole('region', { name: 'Messages to the reporter' });
     expect(screen.getByTitle('Reported on WhatsApp')).toHaveTextContent('WhatsApp');
+});
+
+test('closed from Actions right after a dispatch met the need, the page says Closed', async () => {
+    // The keyboard walkthrough's path: after the feedback, Tab reaches the Actions section's
+    // Close request, not the notice's. The page kept saying "Fulfilled" with the notice up.
+    let state: 'in_progress' | 'fulfilled' | 'closed' = 'in_progress';
+    const actions = { in_progress: ['cancel'], fulfilled: ['close'], closed: [] };
+    serve(crisisRequest(), (s) => {
+        const p = path(s);
+        if (p === `GET /requests/${REQUEST_ID}`)
+            return {
+                status: 200,
+                data: crisisRequest({
+                    status: state,
+                    requested_quantity: 3,
+                    allowed_actions: actions[state] as CrisisRequest['allowed_actions'],
+                }),
+            };
+        if (p.endsWith('/matches')) return { status: 200, data: matches([match(5)], 3) };
+        if (p.includes('/dispatch/')) {
+            state = 'fulfilled';
+            return { status: 201, data: dispatched(3, 'fulfilled') };
+        }
+        if (p.endsWith('/status')) {
+            state = 'closed';
+            return { status: 200, data: {} };
+        }
+        return undefined;
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    expect(await screen.findByText(/Need met/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    const actionsRegion = await screen.findByRole('region', { name: 'Actions' });
+    await userEvent.click(
+        await within(actionsRegion).findByRole('button', { name: 'Close request' }),
+    );
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(await within(summary).findByText('Closed')).toBeInTheDocument();
+    expect(screen.queryByText(/Need met/)).not.toBeInTheDocument();
 });
