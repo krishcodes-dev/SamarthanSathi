@@ -230,7 +230,7 @@ test('archive asks first; an archived resource offers Restore', async () => {
     );
 });
 
-test('provider names are trimmed, and a clash shows the API message', async () => {
+test('providers: add and rename in the Dialog, names trimmed, a clash shown inline', async () => {
     const sent = fakeApi((s) => {
         if (path(s) === 'GET /providers') return { status: 200, data: [SION] };
         if (path(s) === 'POST /providers')
@@ -244,18 +244,22 @@ test('provider names are trimmed, and a clash shows the API message', async () =
     });
     renderPage('providers');
     await screen.findByRole('button', { name: 'Rename Sion Hospital' });
-    await userEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a provider name.');
+    await userEvent.click(screen.getByRole('button', { name: 'Add a provider' }));
+    const add = within(screen.getByRole('dialog', { name: 'Add a provider' }));
+    await userEvent.click(add.getByRole('button', { name: 'Add provider' }));
+    expect(add.getByLabelText('Name')).toHaveAccessibleDescription('Enter a provider name.');
 
-    await userEvent.type(screen.getByLabelText('Name'), '  sion hospital  ');
-    await userEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('already exists');
+    await userEvent.type(add.getByLabelText('Name'), '  sion hospital  ');
+    await userEvent.click(add.getByRole('button', { name: 'Add provider' }));
+    expect(await add.findByRole('alert')).toHaveTextContent('already exists');
     expect(sent.find((s) => path(s) === 'POST /providers')?.body).toEqual({
         name: 'sion hospital',
     });
+    await userEvent.click(add.getByRole('button', { name: 'Cancel' }));
 
     await userEvent.click(screen.getByRole('button', { name: 'Rename Sion Hospital' }));
-    const field = screen.getByLabelText('New name for Sion Hospital');
+    const field = screen.getByLabelText('New name');
+    expect(screen.getByRole('dialog', { name: 'Rename Sion Hospital' })).toContainElement(field);
     await userEvent.clear(field);
     await userEvent.type(field, ' Sion ER ');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -264,6 +268,34 @@ test('provider names are trimmed, and a clash shows the API message', async () =
             name: 'Sion ER',
         }),
     );
+    expect(await screen.findByText('Renamed Sion Hospital to Sion ER.')).toHaveAttribute(
+        'role',
+        'status',
+    );
+});
+
+test('providers: a table with sortable columns and a name search over this list', async () => {
+    const LATER = { id: 'p-2', name: 'Andheri Depot', created_at: '2026-12-12T10:00:00Z' };
+    const sent = fakeApi((s) =>
+        path(s) === 'GET /providers'
+            ? { status: 200, data: [SION, LATER] }
+            : { status: 200, data: {} },
+    );
+    renderPage('providers');
+    const table = await screen.findByRole('table');
+    const names = () =>
+        within(table)
+            .getAllByRole('row')
+            .slice(1)
+            .map((r) => within(r).getAllByRole('cell')[0].textContent);
+    await userEvent.click(within(table).getByRole('button', { name: /Name/ }));
+    expect(names()).toEqual(['Andheri Depot', 'Sion Hospital']);
+    await userEvent.click(within(table).getByRole('button', { name: /Added/ }));
+    expect(names()).toEqual(['Andheri Depot', 'Sion Hospital']); // newest first
+    await userEvent.type(screen.getByLabelText('Name, in this list'), 'sion');
+    expect(names()).toEqual(['Sion Hospital']);
+    expect(screen.getByText(/^Showing 1 of 2 providers in this list/)).toBeInTheDocument();
+    expect(sent.filter((s) => path(s) === 'GET /providers')).toHaveLength(1);
 });
 
 // ----- by role: the server decides, the screen matches it -----
