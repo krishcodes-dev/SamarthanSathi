@@ -230,8 +230,10 @@ test('a dispatch that meets the need keeps the card until the feedback is done',
     await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     expect(await screen.findByText(/Need met/)).toBeInTheDocument();
-    expect(screen.getByText('Fulfilled')).toBeInTheDocument();
-    expect(screen.getByText('3 of 3 sent')).toBeInTheDocument();
+    // In the pane (and its held row in the queue says the same)
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Fulfilled')).toBeInTheDocument();
+    expect(within(summary).getByText('3 of 3 sent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Dispatch$/ })).not.toBeInTheDocument();
     const calls = () => sent.filter((s) => s.method === 'GET' && !isHealth(s)).length;
     const before = calls(); // no refetch yet: the matches would be a 409, the card would go
@@ -601,4 +603,41 @@ test('after a dispatch that leaves some need, focus moves to its confirmation', 
     await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     const done = await screen.findByText(/^Dispatched/);
     await waitFor(() => expect(document.activeElement).toBe(done));
+});
+
+test('a held row shows the status and sent count the panel loaded, in its place, with its chip', async () => {
+    const OTHER = '33333333-3333-3333-3333-333333333333';
+    let met = false;
+    fakeApi((req: Sent) => {
+        if (req.url.endsWith('/queue'))
+            return {
+                status: 200,
+                data: [
+                    // Fulfilled, ours leaves the queue (GET /requests/queue lists open ones only)
+                    ...(met ? [] : [queueItem({ quantity: 50 })]),
+                    queueItem(
+                        {},
+                        { id: OTHER, raw_text: 'Water needed in Kurla', status: 'in_progress' },
+                    ),
+                ],
+            };
+        if (req.url.endsWith('/matches')) return { status: 200, data: matches([match(80)], 50) };
+        if (req.url.includes('/dispatch/')) {
+            met = true;
+            return { status: 201, data: dispatchResult(50, 'fulfilled') };
+        }
+        return { status: 200, data: {} };
+    });
+    renderDashboard();
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    await screen.findByText(/Need met/);
+    const list = screen.getByRole('list', { name: /Open requests/ });
+    await waitFor(() => expect(within(list).getByText('50 of 50 sent')).toBeInTheDocument());
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Fulfilled')).toBeInTheDocument(); // still first
+    expect(within(rows[0]).queryByText('New')).not.toBeInTheDocument();
+    expect(within(rows[0]).getByText('Feedback open')).toBeInTheDocument();
+    // The status filter counts the same data
+    expect(screen.getByRole('option', { name: /Fulfilled \(1\)/ })).toBeInTheDocument();
 });
