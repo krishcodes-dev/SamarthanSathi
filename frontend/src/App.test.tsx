@@ -1,8 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import { AppRoutes } from './App';
-import { DEMO_NOTICE, EMERGENCY_LINE, EMERGENCY_NOTICE } from './components/DemoBanner';
+import {
+    DEMO_NOTICE,
+    DEMO_NOTICE_SHORT,
+    EMERGENCY_LINE,
+    EMERGENCY_NOTICE,
+} from './components/DemoBanner';
 import { fakeApi } from './test/fakeApi';
 import { session } from './test/data';
 
@@ -75,4 +81,21 @@ test('the report page has the labelled report form', () => {
     renderAt('/report');
     expect(screen.getByRole('heading', { level: 1, name: 'Report a need' })).toBeInTheDocument();
     expect(screen.getByLabelText(/What is happening/)).toBeInTheDocument();
+});
+
+test('below 768 px the banner is one line, with the rest behind More', async () => {
+    renderAt('/');
+    const banner = screen.getAllByRole('note')[0];
+    expect(within(banner).getByText(DEMO_NOTICE_SHORT)).toHaveClass('md:hidden');
+    const more = within(banner).getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('demo-notice-more')).toBeNull();
+    await userEvent.click(more);
+    expect(within(banner).getByRole('button', { name: 'Less' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+    );
+    const rest = document.getElementById('demo-notice-more')!;
+    expect(rest).toHaveTextContent('Data resets once a day');
+    expect(rest).toHaveTextContent(EMERGENCY_NOTICE);
 });

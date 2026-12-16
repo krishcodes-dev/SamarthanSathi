@@ -48,13 +48,14 @@ export default function QueueList({
     };
 
     return (
-        <ul aria-label={label} className="space-y-2" onKeyDown={move}>
+        <ul aria-label={label} className="space-y-1" onKeyDown={move}>
             {rows.map((r) => {
                 const selected = r.id === selectedId;
                 const level = urgencyStyle(r.urgency_level);
                 const status = statusStyle(r.status);
                 const required = r.requested_quantity;
                 const sent = r.fulfilled_quantity;
+                const place = r.extraction?.location || 'Place not identified';
                 return (
                     <li key={r.id}>
                         <button
@@ -64,52 +65,60 @@ export default function QueueList({
                             aria-current={selected ? 'true' : undefined}
                             onFocus={() => setFocusedId(r.id)}
                             onClick={() => onOpen(r.id)}
-                            className={`block w-full rounded-xl border border-l-4 p-3 text-left ${level.bar} ${
+                            className={`block w-full rounded-lg border border-l-4 px-3 py-2 text-left ${level.bar} ${
                                 selected
                                     ? 'border-y-fg border-r-fg bg-elevated'
                                     : 'border-y-line border-r-line bg-surface hover:bg-elevated'
                             }`}
                         >
-                            <span className="flex flex-wrap items-center gap-2">
-                                <UrgencyBadge level={r.urgency_level} />
-                                <span className="font-semibold text-fg">
+                            {/* Line 1: urgency, need, and how much has been sent */}
+                            <span className="flex items-center gap-2">
+                                <UrgencyBadge level={r.urgency_level} small />
+                                <span className="truncate text-sm font-semibold text-fg">
                                     {needLabel(r.need_type)}
                                 </span>
                                 {selected && (
-                                    <span className="chip ml-auto bg-fg/10 text-fg">Selected</span>
+                                    <span className="chip bg-fg/10 text-fg">Selected</span>
+                                )}
+                                {required != null && required > 0 && (
+                                    <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
+                                        {sent} of {required} sent
+                                    </span>
                                 )}
                             </span>
-                            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-                                <span className="flex min-w-0 items-center gap-1">
-                                    <MapPin size={14} aria-hidden="true" className="shrink-0" />
-                                    <span className="truncate">
-                                        {r.extraction?.location || 'Place not identified'}
-                                    </span>
+                            {/* Line 2: place · age · status; a long place ends in an ellipsis
+                                (the row's name and the title keep it whole) */}
+                            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                                <MapPin size={12} aria-hidden="true" className="shrink-0" />
+                                <span className="min-w-0 truncate" title={place}>
+                                    {place}
                                 </span>
-                                <time dateTime={r.created_at}>{timeAgo(r.created_at)}</time>
-                                <span className={`chip ${status.chip}`}>{status.label}</span>
+                                <span aria-hidden="true">·</span>
+                                <time dateTime={r.created_at} className="shrink-0">
+                                    {timeAgo(r.created_at)}
+                                </time>
+                                <span aria-hidden="true">·</span>
+                                <span className={`chip shrink-0 py-0 ${status.chip}`}>
+                                    {status.label}
+                                </span>
                                 {heldIds.includes(r.id) && (
-                                    <span className="chip bg-elevated text-fg">
+                                    <span className="chip shrink-0 bg-elevated py-0 text-fg">
                                         <MessageSquare size={12} aria-hidden="true" /> Feedback open
                                     </span>
                                 )}
                             </span>
-                            {required != null && required > 0 && (
-                                <span className="mt-2 flex items-center gap-2 text-xs text-muted">
+                            {/* The thin bar only once something has been sent */}
+                            {required != null && required > 0 && sent > 0 && (
+                                <span
+                                    className="mt-1.5 block h-1 overflow-hidden rounded-full bg-line"
+                                    aria-hidden="true"
+                                >
                                     <span
-                                        className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
-                                        aria-hidden="true"
-                                    >
-                                        <span
-                                            className="block h-full bg-fg"
-                                            style={{
-                                                width: `${Math.min(100, (sent / required) * 100)}%`,
-                                            }}
-                                        />
-                                    </span>
-                                    <span className="tabular-nums">
-                                        {sent} of {required} sent
-                                    </span>
+                                        className="block h-full bg-fg"
+                                        style={{
+                                            width: `${Math.min(100, (sent / required) * 100)}%`,
+                                        }}
+                                    />
                                 </span>
                             )}
                         </button>

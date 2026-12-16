@@ -65,8 +65,8 @@ test('the queue refreshes after a successful dispatch', async () => {
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     const detail = within(screen.getByRole('region', { name: `Request ${REFERENCE_CODE}` }));
     expect(await detail.findByText('In progress')).toBeInTheDocument();
@@ -149,8 +149,8 @@ test('the match cards show the new stock after a dispatch', async () => {
     });
     renderDashboard();
     expect(await screen.findByText('5 units available')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     expect(await screen.findByText('3 units available')).toBeInTheDocument();
     const matchCalls = sent.filter((s) => s.url.endsWith(`/requests/${REQUEST_ID}/matches`));
@@ -173,8 +173,8 @@ test('the feedback form stays when the dispatched resource drops out of the matc
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     expect(await screen.findByText('No matching resources found nearby.')).toBeInTheDocument();
     expect(screen.getByText('How was this match?')).toBeInTheDocument();
@@ -194,18 +194,18 @@ test('after a partial dispatch, the next Units field suggests the new remaining 
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click((await screen.findAllByRole('button', { name: /Dispatch Resource/ }))[0]);
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Dispatch$/ }))[0]);
     expect(screen.getByRole('spinbutton')).toHaveValue(10);
     await userEvent.clear(screen.getByRole('spinbutton'));
     await userEvent.type(screen.getByRole('spinbutton'), '4');
-    await userEvent.click(screen.getAllByRole('button', { name: /Dispatch Resource/ })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Dispatch$/ })[0]);
     expect(await screen.findByText('Dispatched')).toBeInTheDocument();
 
     // The second card was mounted before the dispatch; it must use the refetched remaining 6.
     await waitFor(() =>
         expect(useStore.getState().resourceMatches[REQUEST_ID]?.remaining_quantity).toBe(6),
     );
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     expect(screen.getByRole('spinbutton')).toHaveValue(6);
 });
 
@@ -223,13 +223,13 @@ test('a dispatch that meets the need keeps the card until the feedback is done',
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     expect(await screen.findByText(/Need met/)).toBeInTheDocument();
     expect(screen.getByText('Fulfilled')).toBeInTheDocument();
     expect(screen.getByText('3 of 3 sent')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Dispatch Resource/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Dispatch$/ })).not.toBeInTheDocument();
     const calls = () => sent.filter((s) => s.method === 'GET' && !isHealth(s)).length;
     const before = calls(); // no refetch yet: the matches would be a 409, the card would go
 
@@ -330,8 +330,8 @@ test('the "Need met" notice keeps the feedback form and adds Close; the page is 
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
 
     const notice = await screen.findByText(/Need met/);
     const box = notice.closest('[role="status"]') as HTMLElement;
@@ -340,7 +340,7 @@ test('the "Need met" notice keeps the feedback form and adds Close; the page is 
         `/requests/${REQUEST_ID}`,
     );
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument(); // feedback stays
-    expect(screen.queryByRole('button', { name: /Dispatch Resource/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Dispatch$/ })).toBeNull();
 
     await userEvent.click(within(box).getByRole('button', { name: 'Close request' }));
     expect(await screen.findByText('No open requests')).toBeInTheDocument();
@@ -410,8 +410,8 @@ test('coming back to the tab refetches the queue but keeps a request whose feedb
         return { status: 200, data: {} };
     });
     renderDashboard();
-    await userEvent.click(await screen.findByRole('button', { name: /Dispatch Resource/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Dispatch Resource/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Dispatch$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Dispatch$/ }));
     await screen.findByText(/Need met/);
     const queueCalls = () => sent.filter((s) => s.url.endsWith('/queue')).length;
     const before = queueCalls();
@@ -507,8 +507,7 @@ test('find by code opens the request', async () => {
         return { status: 200, data: [] };
     });
     renderWithRequestPage();
-    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2 9qxa');
-    await userEvent.click(screen.getByRole('button', { name: 'Find' }));
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'k7m2 9qxa{Enter}');
     expect(await screen.findByText(`Request page ${REQUEST_ID}`)).toBeInTheDocument();
     expect(sent.some((s) => s.url.endsWith('/requests/by-code/k7m2%209qxa'))).toBe(true);
 });
@@ -521,8 +520,7 @@ test('find by code shows the API’s answer for an unknown code', async () => {
         return { status: 200, data: [] };
     });
     renderWithRequestPage();
-    await userEvent.type(await screen.findByLabelText('Find by code'), 'ZZZZ-ZZZZ');
-    await userEvent.click(screen.getByRole('button', { name: 'Find' }));
+    await userEvent.type(await screen.findByLabelText('Find by code'), 'ZZZZ-ZZZZ{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent(
         "No request has the code 'ZZZZ-ZZZZ'",
     );

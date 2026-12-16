@@ -104,7 +104,7 @@ export default function RequestActions({
             <div className="flex flex-wrap gap-2">
                 {actions.includes('close') && (
                     <button
-                        className="btn-primary"
+                        className="btn-secondary"
                         disabled={busy}
                         onClick={() =>
                             run('close the request', () =>
@@ -117,7 +117,7 @@ export default function RequestActions({
                 )}
                 {actions.includes('mark_fulfilled') && (
                     <button
-                        className="btn-primary"
+                        className="btn-secondary"
                         disabled={busy}
                         onClick={() =>
                             run('mark it fulfilled', () =>

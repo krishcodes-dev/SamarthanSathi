@@ -182,18 +182,19 @@ export default function RequestPanel({
                     <UrgencyBadge level={r.urgency_analysis?.level} />
                     <span className={`chip ${status.chip}`}>{status.label}</span>
                     <ChannelBadge channel={r.channel} />
-                    {r.requested_quantity != null ? (
-                        <span className="chip bg-elevated text-muted">
-                            {r.fulfilled_quantity} of {r.requested_quantity} sent
-                        </span>
-                    ) : (
+                    {/* One chip for the quantity: what's still needed until something is sent,
+                        then how much of it has been */}
+                    {r.requested_quantity == null ? (
                         <span className="chip bg-elevated text-muted">
                             {r.fulfilled_quantity} sent · quantity unknown
                         </span>
-                    )}
-                    {r.remaining_quantity != null && r.remaining_quantity > 0 && (
+                    ) : r.fulfilled_quantity > 0 ? (
                         <span className="chip bg-elevated text-fg">
-                            {r.remaining_quantity} still needed
+                            {r.fulfilled_quantity} of {r.requested_quantity} sent
+                        </span>
+                    ) : (
+                        <span className="chip bg-elevated text-fg">
+                            {r.remaining_quantity ?? r.requested_quantity} still needed
                         </span>
                     )}
                     <RelativeTime iso={r.created_at} className="ml-auto text-xs text-muted" />

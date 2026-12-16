@@ -58,3 +58,12 @@ test('landmarks, one h1, a skip link to main, the logo home and the way out', ()
     expect(screen.getByRole('link', { name: 'SamarthanSathi' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
 });
+
+test('the account: the address on one line, cut with its title, and the role on its own', () => {
+    signInAs('admin');
+    renderShell();
+    const banner = screen.getByRole('banner');
+    const email = within(banner).getByTitle(/@/);
+    expect(email).toHaveClass('truncate');
+    expect(email.nextElementSibling).toHaveTextContent('Admin');
+});

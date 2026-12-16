@@ -21,9 +21,12 @@ import LoadingSkeleton from '../components/LoadingSkeleton';
 import QueueList from '../components/QueueList';
 import QueueMap from '../components/QueueMap';
 import RequestPanel from '../components/RequestPanel';
+import UrgencyBadge from '../components/UrgencyBadge';
 import WakingNotice from '../components/WakingNotice';
 import useStore from '../store/useStore';
+import { isOpen } from '../utils/lifecycle';
 import { statusStyle } from '../utils/status';
+import { timeAgo } from '../utils/time';
 import throttle from '../utils/throttle';
 import { levelCode, urgencyStyle, type LevelCode } from '../utils/urgency';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
@@ -164,78 +167,97 @@ export default function Dashboard() {
         offline: ['bg-danger', 'Offline'],
     }[backendStatus];
 
+    // A small control in the queue's one row of controls: a visible short label, with "in this
+    // list" for screen readers too (the counts are of the loaded rows only).
+    const filter = (
+        id: string,
+        label: string,
+        value: string,
+        onChange: (value: string) => void,
+        options: [string, string][],
+    ) => (
+        <span className="flex items-center gap-1.5">
+            <label htmlFor={id} className="text-xs font-medium text-muted">
+                {label}
+                <span className="sr-only">, in this list</span>
+            </label>
+            <select
+                id={id}
+                className="field min-h-8 w-auto py-0.5 pl-2 pr-8 md:text-sm"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+            >
+                <option value="">All ({requests.length})</option>
+                {options.map(([v, text]) => (
+                    <option key={v} value={v}>
+                        {text}
+                    </option>
+                ))}
+            </select>
+        </span>
+    );
+
     const queue = (
-        <section aria-labelledby="queue-title" className="min-w-0 space-y-3">
+        <section aria-labelledby="queue-title" className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="queue-title" className="text-lg font-semibold text-fg">
+                <h2 id="queue-title" className="text-base font-semibold text-fg">
                     Open requests
                 </h2>
                 <span className="text-xs text-muted">Most urgent first</span>
             </div>
-            <div role="group" aria-label="Show the queue as" className="flex gap-2">
-                {(
-                    [
-                        ['', 'List', List],
-                        ['map', 'Map', MapIcon],
-                    ] as const
-                ).map(([value, label, Icon]) => (
-                    <button
-                        key={label}
-                        type="button"
-                        aria-pressed={mapView === (value === 'map')}
-                        onClick={() => setParam({ view: value })}
-                        className={mapView === (value === 'map') ? 'btn-primary' : 'btn-secondary'}
-                    >
-                        <Icon size={16} aria-hidden="true" />
-                        {label}
-                    </button>
-                ))}
-            </div>
-            <div className="flex flex-wrap gap-3">
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="filter-status" className="label">
-                        Status, in this list
-                    </label>
-                    <select
-                        id="filter-status"
-                        className="field min-h-11"
-                        value={statusFilter ?? ''}
-                        onChange={(e) => setParam({ status: e.target.value })}
-                    >
-                        <option value="">All ({requests.length})</option>
-                        {statuses.map((s) => (
-                            <option key={s} value={s}>
-                                {statusStyle(s).label} ({count((r) => r.status === s)})
-                            </option>
-                        ))}
-                    </select>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+                <div
+                    role="group"
+                    aria-label="Show the queue as"
+                    className="inline-flex rounded-lg border border-control p-0.5"
+                >
+                    {(
+                        [
+                            ['', 'List', List],
+                            ['map', 'Map', MapIcon],
+                        ] as const
+                    ).map(([value, label, Icon]) => {
+                        const pressed = mapView === (value === 'map');
+                        return (
+                            <button
+                                key={label}
+                                type="button"
+                                aria-pressed={pressed}
+                                onClick={() => setParam({ view: value })}
+                                className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium ${
+                                    pressed ? 'bg-fg/10 text-fg' : 'text-muted hover:text-fg'
+                                }`}
+                            >
+                                <Icon size={14} aria-hidden="true" />
+                                {label}
+                            </button>
+                        );
+                    })}
                 </div>
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="filter-urgency" className="label">
-                        Urgency, in this list
-                    </label>
-                    <select
-                        id="filter-urgency"
-                        className="field min-h-11"
-                        value={urgencyFilter ?? ''}
-                        onChange={(e) => setParam({ urgency: e.target.value })}
-                    >
-                        <option value="">All ({requests.length})</option>
-                        {LEVELS.map((code) => (
-                            <option key={code} value={code}>
-                                {urgencyStyle(code).label} (
-                                {count((r) => levelCode(r.urgency_level) === code)})
-                            </option>
-                        ))}
-                    </select>
-                </div>
+                {filter(
+                    'filter-status',
+                    'Status',
+                    statusFilter ?? '',
+                    (v) => setParam({ status: v }),
+                    statuses.map((st) => [
+                        st,
+                        `${statusStyle(st).label} (${count((r) => r.status === st)})`,
+                    ]),
+                )}
+                {filter(
+                    'filter-urgency',
+                    'Urgency',
+                    urgencyFilter ?? '',
+                    (v) => setParam({ urgency: v }),
+                    LEVELS.map((lc) => [
+                        lc,
+                        `${urgencyStyle(lc).label} (${count((r) => levelCode(r.urgency_level) === lc)})`,
+                    ]),
+                )}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                <span>
-                    Showing {shown.length} of {requests.length} requests in this list
-                </span>
-                {loadedAt && <span className="tabular-nums">Updated {clock(loadedAt)}</span>}
-            </div>
+            <p className="text-xs text-muted">
+                Showing {shown.length} of {requests.length} requests in this list
+            </p>
             {/* One polite announcement per load, never one per event */}
             <p
                 role="status"
@@ -270,8 +292,51 @@ export default function Dashboard() {
                     onOpen={open}
                 />
             ) : (
-                <div className="xl:max-h-[calc(100vh-16rem)] xl:overflow-y-auto xl:pr-1">
+                <div className="xl:max-h-[calc(100vh-14rem)] xl:overflow-y-auto xl:pr-1">
                     <QueueList rows={shown} selectedId={selectedId} heldIds={held} onOpen={open} />
+                </div>
+            )}
+        </section>
+    );
+
+    // Nothing selected (from WIDE_PX, where the pane shows): a short overview of this list. It
+    // never selects anything by itself; the button does, as a click on the top row would.
+    const oldest = shown
+        .filter((r) => isOpen(r.status))
+        .reduce<string | null>((min, r) => (!min || r.created_at < min ? r.created_at : min), null);
+    const overview = (
+        <section aria-labelledby="overview-title" className="card space-y-4 p-4 sm:p-5">
+            <h3 id="overview-title" className="text-base font-semibold text-fg">
+                In this list
+            </h3>
+            <ul aria-label="Requests by urgency, in this list" className="flex flex-wrap gap-3">
+                {LEVELS.map((lc) => (
+                    <li key={lc} className="flex items-center gap-1.5">
+                        <UrgencyBadge level={lc} small />
+                        <span className="text-sm font-semibold tabular-nums text-fg">
+                            {shown.filter((r) => levelCode(r.urgency_level) === lc).length}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            <p className="text-sm text-muted">
+                {oldest ? (
+                    <>
+                        Oldest open request:{' '}
+                        <time dateTime={oldest} className="font-semibold text-fg">
+                            {timeAgo(oldest)}
+                        </time>
+                    </>
+                ) : (
+                    'No open request in this list.'
+                )}
+            </p>
+            {shown.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" className="btn-primary" onClick={() => open(shown[0].id)}>
+                        Open the most urgent
+                    </button>
+                    <span className="text-xs text-muted">or select a request in the queue.</span>
                 </div>
             )}
         </section>
@@ -306,9 +371,7 @@ export default function Dashboard() {
                     onChanged={() => fetchQueue()}
                 />
             ) : (
-                <p className="rounded-lg bg-elevated p-4 text-sm text-muted">
-                    Select a request in the queue to see it here.
-                </p>
+                overview
             )}
         </section>
     );
@@ -319,8 +382,8 @@ export default function Dashboard() {
                 title="Dispatcher dashboard"
                 note={false}
                 wide
-                subtitle={
-                    // The API's reachability, apart from the live stream (LiveStatus, in the nav).
+                status={
+                    // The API's reachability, beside the live stream's state (AppShell).
                     <span className="flex items-center gap-1.5">
                         <span className={`h-2 w-2 rounded-full ${status[0]}`} aria-hidden="true" />
                         {status[1]}
@@ -328,26 +391,37 @@ export default function Dashboard() {
                 }
                 actions={
                     <>
-                        <button onClick={() => setShowDemoForm(true)} className="btn-secondary">
-                            <Plus size={16} aria-hidden="true" /> New report
-                        </button>
+                        <FindByCode />
+                        <span className="flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={() => fetchQueue()}
+                                disabled={loading.queue || !online}
+                                aria-label="Refresh the queue"
+                                title="Refresh the queue"
+                                className="btn-ghost min-h-10 px-2.5"
+                            >
+                                <RefreshCw
+                                    size={16}
+                                    aria-hidden="true"
+                                    className={loading.queue ? 'animate-spin' : undefined}
+                                />
+                            </button>
+                            {loadedAt && (
+                                <span className="text-xs tabular-nums text-muted">
+                                    Updated {clock(loadedAt)}
+                                </span>
+                            )}
+                        </span>
                         <button
-                            onClick={() => fetchQueue()}
-                            disabled={loading.queue || !online}
-                            className="btn-primary"
+                            onClick={() => setShowDemoForm(true)}
+                            className="btn-secondary min-h-10"
                         >
-                            <RefreshCw
-                                size={16}
-                                aria-hidden="true"
-                                className={loading.queue ? 'animate-spin' : undefined}
-                            />
-                            Refresh
+                            <Plus size={16} aria-hidden="true" /> New report
                         </button>
                     </>
                 }
             >
-                <FindByCode />
-
                 {showDemoForm && (
                     <Dialog title="New report" wide onClose={() => setShowDemoForm(false)}>
                         <p className="notice notice-info mb-4">
@@ -418,7 +492,7 @@ export default function Dashboard() {
                 )}
 
                 {(requests.length > 0 || selectedId) && (
-                    <div className="xl:grid xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)] xl:items-start xl:gap-6">
+                    <div className="xl:grid xl:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] xl:items-start xl:gap-6">
                         {/* One view at a time below WIDE_PX: the queue, or the open request */}
                         <div className={selectedId ? 'max-xl:hidden' : undefined}>{queue}</div>
                         <div
