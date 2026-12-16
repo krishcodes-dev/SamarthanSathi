@@ -642,8 +642,8 @@ test('a held row shows the status and sent count the panel loaded, in its place,
     expect(screen.getByRole('option', { name: /Fulfilled \(1\)/ })).toBeInTheDocument();
 });
 
-// jsdom has no layout: the widths were measured in a browser at 1280 and 1440 (the PR says so).
-test('both filters have one fixed width, whatever their options, so the controls keep one line', async () => {
+// jsdom has no layout: the widths were measured in a browser at 320 to 1440 (the PR says so).
+test('both filters have fixed widths by breakpoint, whatever their options, so the controls keep one line', async () => {
     fakeApi((req: Sent) => ({
         status: 200,
         data: isHealth(req) ? {} : [queueItem({}, { status: 'in_progress' })],
@@ -651,7 +651,8 @@ test('both filters have one fixed width, whatever their options, so the controls
     renderDashboard('/dashboard');
     for (const name of [/^Status/, /^Urgency/]) {
         const select = await screen.findByRole('combobox', { name });
-        expect(select).toHaveClass('w-24', 'truncate');
+        // The row below 768; 176 px; 148 px from 1280 (the pane takes room); 176 px from 1440
+        expect(select).toHaveClass('w-full', 'md:w-44', 'xl:w-[148px]', 'min-[1440px]:w-44');
         expect(select).not.toHaveClass('w-auto');
     }
 });
