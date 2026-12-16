@@ -403,7 +403,7 @@ export default function Resources() {
                                 {isAdmin && (
                                     <th
                                         scope="col"
-                                        className="sticky top-14 z-10 border-b border-line bg-canvas py-2 text-xs font-semibold text-muted xl:top-0"
+                                        className="sticky top-14 z-10 border-b border-line bg-canvas py-2 pl-8 text-xs font-semibold text-muted xl:top-0"
                                     >
                                         Changes
                                     </th>
@@ -417,7 +417,10 @@ export default function Resources() {
                                         {capital(r.resource_type)}
                                     </td>
                                     <td className="border-b border-line py-2 pr-3">
-                                        <Link to={`/resources/${r.id}`} className="link">
+                                        <Link
+                                            to={`/resources/${r.id}`}
+                                            className="rounded font-medium text-fg underline-offset-2 hover:underline focus-visible:underline"
+                                        >
                                             {r.provider_name}
                                         </Link>
                                         <Archived r={r} />
@@ -429,7 +432,7 @@ export default function Resources() {
                                         <Units r={r} />
                                     </td>
                                     {isAdmin && (
-                                        <td className="border-b border-line py-2">
+                                        <td className="border-b border-line py-2 pl-8">
                                             <ResourceControls
                                                 resource={r}
                                                 providers={providers}

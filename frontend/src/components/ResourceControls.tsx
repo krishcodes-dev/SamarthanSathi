@@ -219,9 +219,11 @@ export default function ResourceControls({
 
     return (
         <>
-            <div className={`flex flex-wrap gap-2 ${inList ? '' : 'mt-3'}`}>
+            {/* In a list row every action is quiet and lines up under its column; red is kept for
+                the archive dialog's confirm button */}
+            <div className={`flex flex-wrap gap-2 ${inList ? '-ml-2.5' : 'mt-3'}`}>
                 <button
-                    className={`btn-secondary ${small}`}
+                    className={`${inList ? 'btn-ghost' : 'btn-secondary'} ${small}`}
                     onClick={() => open('stock')}
                     {...named('Change stock')}
                 >
@@ -251,7 +253,7 @@ export default function ResourceControls({
                     </button>
                 ) : (
                     <button
-                        className={`btn-ghost text-danger ${small}`}
+                        className={`btn-ghost ${inList ? 'text-muted hover:text-danger' : 'text-danger'} ${small}`}
                         onClick={() => open('archive')}
                         {...named('Archive')}
                     >
