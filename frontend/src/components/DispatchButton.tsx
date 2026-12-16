@@ -45,12 +45,13 @@ export default function DispatchButton({
     };
     const units = Math.min(quantity, maxQuantity);
 
-    // Focus goes to Units when the form opens, and back to this card's Dispatch on Cancel.
-    const unitsField = useRef<HTMLInputElement>(null);
+    // Focus goes to the sentence when the form opens (not to Units: on a phone a focused number
+    // field opens the keyboard over Dispatch; Tab reaches it next), back to Dispatch on Cancel.
+    const sentence = useRef<HTMLParagraphElement>(null);
     const opener = useRef<HTMLButtonElement>(null);
     const cancelled = useRef(false);
     useEffect(() => {
-        if (showConfirm) unitsField.current?.focus();
+        if (showConfirm) sentence.current?.focus();
         else if (cancelled.current) opener.current?.focus();
         cancelled.current = false;
     }, [showConfirm]);
@@ -87,7 +88,7 @@ export default function DispatchButton({
         const left = maxQuantity - units;
         return (
             <div>
-                <p className="mb-3 text-sm text-fg">
+                <p ref={sentence} tabIndex={-1} className="mb-3 text-sm text-fg">
                     Send <strong className="tabular-nums">{units}</strong> unit
                     {units === 1 ? '' : 's'} from <strong>{resourceName ?? 'this resource'}</strong>{' '}
                     to request <strong>{requestLabel ?? 'this request'}</strong>.{' '}
@@ -101,7 +102,6 @@ export default function DispatchButton({
                             Units
                         </label>
                         <input
-                            ref={unitsField}
                             id={`qty-${resourceId}`}
                             type="number"
                             min="1"
