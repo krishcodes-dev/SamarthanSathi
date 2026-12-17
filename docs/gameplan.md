@@ -3,7 +3,7 @@
 > **Source of truth for the rebuild.** Krish maintains it after each review in chat.
 > **Claude Code: this file is read-only. Never edit it.** If something here conflicts with the code, write it under "Gameplan conflicts" in your phase report.
 >
-> Version 1.26 · 2026-12-12 (Phase 8 complete; Phase 9 replanned)
+> Version 1.27 · 2026-12-17 (Phase 9 complete except the interview drill, 9.4)
 
 ---
 
@@ -523,6 +523,12 @@ flowchart LR
 | 2026-12-12 | The frontend audit and design kit written on 2026-12-12 are the redesign's spec, with corrections: dark only, self-hosted fonts, the map, the held feedback form as a rule rather than a bug, and our own headline | Specific to this repo and checked against its code |
 | 2026-12-12 | unslop (a Claude Code plugin) is used only as a polish pass after a screen is rebuilt, never for generated images. The ui-ux-pro-max and Phoenix security skills aren't used | unslop targets AI-looking UI; the other two duplicate the design kit and Claude Code's own `/security-review` |
 | 2026-12-12 | Better NLP comes later, with a new held-out set; the rules stay frozen until then | ADR 0021 |
+| 2026-12-16 | 9A–9D merged (#24–#27): the security audit, the dark redesign, the workspace with its map, and the polish pass | Reviewed in chat, with fixups, before each merge |
+| 2026-12-16 | WhatsApp is off in the live demo: Meta restricted the test account until a business is verified | It worked end to end on 2026-12-12. The code stays; the site offers the web form and Telegram |
+| 2026-12-17 | Bugs found while recording the video are fixed (#28–#31): place matching, message order, a send that crashed, the map after a deploy, PIN codes masked as phone numbers | Place matching changed under ADR 0021's bug-fix rule; the dev scores are the same and the test set wasn't scored again |
+| 2026-12-17 | The demo video is recorded (8.7) and README v2 is written (#32) | It shows Telegram and the web form, not WhatsApp |
+| 2026-12-17 | No load test (9.3) | Optional; the concurrency test already covers what the README claims |
+| 2026-12-17 | Only the interview drill (9.4) is left. Better NLP waits for about 100 new messages from other people | ADR 0021 |
 
 ---
 

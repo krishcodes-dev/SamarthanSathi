@@ -128,3 +128,13 @@ so a reporter's `status` finds their reports either way.
   migration. Until then, a reporter's `status` doesn't find a report sent before the change.
 - A username-only user is still replied to by BSUID; whether the test number accepts that is
   untested (no such phone on its list).
+
+## Amendment (2026-12-17): not part of the live demo
+
+The channel was built and tested end to end on Meta's test number on 12 December 2026: reports
+arrived with the WhatsApp badge, and the acknowledgement and status messages were sent. Meta has
+since restricted the test account until a business is verified, so WhatsApp isn't part of the
+live demo. The code, the tests and the runbook (docs/deploy.md) stay as they are. The landing
+page, the report receipt and the README name the web form and Telegram as the ways to report, and
+the landing page's WhatsApp card says it was built and tested on Meta's test number and isn't
+open to the public.

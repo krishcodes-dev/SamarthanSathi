@@ -69,7 +69,7 @@ export const PIPELINE_STEPS = [
     {
         short: 'Message',
         title: 'A message comes in',
-        text: "From the web form, Telegram or WhatsApp, in the reporter's own words.",
+        text: "From the web form or Telegram, in the reporter's own words.",
     },
     {
         short: 'Fields',

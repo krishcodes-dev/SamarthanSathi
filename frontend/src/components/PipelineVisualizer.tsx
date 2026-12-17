@@ -24,10 +24,10 @@ function StepVisual({ step }: { step: number }) {
                         “{SAMPLE_MESSAGE}”
                     </blockquote>
                     <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        From any of
+                        From
                         <ChannelBadge channel="web" />
+                        or
                         <ChannelBadge channel="telegram" />
-                        <ChannelBadge channel="whatsapp" />
                     </p>
                 </div>
             );

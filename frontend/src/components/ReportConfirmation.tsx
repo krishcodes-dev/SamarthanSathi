@@ -51,7 +51,7 @@ export default function ReportConfirmation({
             <p className="text-sm text-fg">{NEXT_STEP}</p>
             <p className="text-sm text-muted">
                 Updates show on its status page, here on the web: open it any time with the code.
-                Reports sent on Telegram or WhatsApp get their updates as replies in the chat.
+                Reports sent on Telegram get their updates as replies in the chat.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
                 <Link to={`/status/${code}`} className="btn-primary">

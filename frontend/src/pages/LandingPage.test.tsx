@@ -38,7 +38,7 @@ test('the brand lines, the plain sentence and the 112 line', () => {
     renderLanding();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clarity in crisis.');
     expect(screen.getByText('Connecting help. Coordinating hope.')).toBeInTheDocument();
-    expect(screen.getByText(/Messages from the web, Telegram and WhatsApp/)).toBeInTheDocument();
+    expect(screen.getByText(/Messages from the web and Telegram become/)).toBeInTheDocument();
     expect(
         screen.getByText('Public demo, not monitored. In an emergency in India, call 112.'),
     ).toBeInTheDocument();
@@ -104,9 +104,18 @@ test('Limits says what it is and links to the measured NLP results', () => {
     );
 });
 
-test('WhatsApp is described truthfully: the test number, and no public link', () => {
+test('WhatsApp is described truthfully, and only web and Telegram are offered as ways to report', () => {
     renderLanding();
-    expect(screen.getByText(/Meta's test number, which only answers phones registered/));
+    expect(screen.getByRole('heading', { name: 'Ways to report' })).toBeInTheDocument();
+    expect(
+        screen.getByText(
+            "Built and tested on Meta's test number. It isn't open to the public, so there is no link.",
+        ),
+    ).toBeInTheDocument();
+    // Its own card's heading is the only place the page names WhatsApp.
+    expect(screen.getAllByText(/WhatsApp/)).toEqual([
+        screen.getByRole('heading', { name: 'WhatsApp' }),
+    ]);
     expect(screen.queryByRole('link', { name: /WhatsApp/ })).not.toBeInTheDocument();
     expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
 });

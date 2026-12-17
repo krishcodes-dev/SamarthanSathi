@@ -1,7 +1,7 @@
 # Privacy
 
 What the system stores about the people who report a need, who can see it, and how long it is
-kept. Accurate as of Phase 8A; 8B (Telegram) and 8C (WhatsApp) extend it.
+kept. Accurate as of Phase 9, with the web form, Telegram and WhatsApp.
 
 ## What's stored
 
@@ -42,7 +42,9 @@ numbers on its list (ADR 0034, amendment); Meta's business-scoped user id (a cod
 only when a message has no number. It is stored as `inbound_messages.sender` and
 `outbound_messages.recipient`, to reply and to answer `status`, and deleted by the nightly reset.
 It is never returned in a response (not even masked) and never logged; the profile name Meta sends
-is not kept. Only the 5 phones on the test number's list can reach it.
+is not kept. Only the 5 phones on the test number's list could reach it, and Meta has since
+restricted the test account until a business is verified, so WhatsApp isn't part of the live
+demo (it was tested end to end on 12 December 2026).
 
 ## Map tiles (Stadia Maps)
 
@@ -72,9 +74,9 @@ value. Storage keeps the real number. There is no reveal in the demo: its passwo
 ## Retention
 
 The demo deletes everything once a day: `reset_demo.py`, run by `.github/workflows/demo-reset.yml`,
-scheduled for 02:47 IST (GitHub has started it up to about 16 hours late), empties every table the app writes (requests, inbound and outbound messages,
+scheduled for 02:47 IST (from 10 to 16 December 2026 GitHub started it 11 to 18 hours late; docs/deploy.md §8), empties every table the app writes (requests, inbound and outbound messages,
 corrections, feedback, dispatches, audit events, sessions) and seeds the demo resources and
-accounts again. A report lives at most about a day in the tables. Neon's own restore history (its plan's history
+accounts again, then adds six invented sample reports (ADR 0039). A report lives at most about a day in the tables. Neon's own restore history (its plan's history
 window) is outside the app's control and not covered here.
 
 ## What's never logged

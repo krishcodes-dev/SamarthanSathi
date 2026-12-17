@@ -212,7 +212,7 @@ function Channels() {
         <section aria-labelledby="channels-title" className="border-t border-line py-16">
             <div className="mx-auto max-w-6xl px-4">
                 <h2 id="channels-title" data-reveal className="text-3xl font-bold text-fg">
-                    Three ways to report
+                    Ways to report
                 </h2>
                 <ul className="mt-8 grid gap-4 md:grid-cols-3">
                     <li data-reveal className="card p-5">
@@ -238,8 +238,8 @@ function Channels() {
                         <MessageCircle size={20} aria-hidden="true" className="text-brand" />
                         <h3 className="mt-3 font-semibold text-fg">WhatsApp</h3>
                         <p className="mt-1 text-sm text-muted">
-                            It works the same way, but runs on Meta's test number, which only
-                            answers phones registered as testers. So there is no public link.
+                            Built and tested on Meta's test number. It isn't open to the public, so
+                            there is no link.
                         </p>
                     </li>
                 </ul>
@@ -345,8 +345,8 @@ export default function LandingPage() {
                             Connecting help. Coordinating hope.
                         </p>
                         <p className="mx-auto mt-6 max-w-2xl text-base text-muted sm:text-lg">
-                            Messages from the web, Telegram and WhatsApp become a need, a place and
-                            an urgency. Then a dispatcher chooses what to send.
+                            Messages from the web and Telegram become a need, a place and an
+                            urgency. Then a dispatcher chooses what to send.
                         </p>
                         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
                             <Link to="/report" className="btn-primary rounded-full px-6 text-base">
