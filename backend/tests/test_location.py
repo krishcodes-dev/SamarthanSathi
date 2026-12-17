@@ -61,3 +61,8 @@ def test_typo_still_matches_its_station():
 )
 def test_normalize_removes_whole_words_only(text, expected):
     assert normalize_location(text) == expected
+
+
+def test_govandi_hospital_matches_nothing():
+    # The gazetteer had a "Govindi Hospital" with Andheri Station's coordinates; no such hospital.
+    assert resolve_location("Govandi hospital") is None

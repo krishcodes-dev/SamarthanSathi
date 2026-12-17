@@ -397,12 +397,12 @@ landmark. Neither the dev nor the test set has a message that hits either case.
 ## Known limitations
 
 - **Locations outside the gazetteer are measured by text only.** The eval runs with Nominatim off,
-  so a place outside the 50 landmarks never gets coordinates. Whether production Nominatim would
+  so a place outside the 49 landmarks never gets coordinates. Whether production Nominatim would
   place it correctly isn't measured. The location text match only says the right words were
   picked out of the message.
 - **A gazetteer hit can't tell a near miss inside 1 km** from the exact place, and a wrong
-  landmark within 1 km of the right one counts as a hit (for example Andheri Station and Govindi
-  Hospital share coordinates).
+  landmark within 1 km of the right one counts as a hit (for example Ghatkopar Station and
+  Rajawadi Hospital share coordinates).
 - **`affected_count` and `other_needs` are labelled but not scored yet.**
 - **The labels are one person's judgement**, urgency especially. There is no second labeller to
   measure agreement.

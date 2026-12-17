@@ -48,7 +48,6 @@ MUMBAI_LANDMARKS = {
     "Dharavi": (19.0445, 72.8547, "area"),
     # Hospitals
     "Cooper Hospital": (19.0562, 72.8341, "hospital"),
-    "Govindi Hospital": (19.1197, 72.8464, "hospital"),  # Near Andheri
     "Lilavati Hospital": (19.0539, 72.8307, "hospital"),
     "KEM Hospital": (18.9934, 72.8413, "hospital"),
     "Sion Hospital": (19.0433, 72.8616, "hospital"),
