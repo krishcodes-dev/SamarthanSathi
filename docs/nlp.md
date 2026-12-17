@@ -383,10 +383,19 @@ something other than what it was written to do. The test set was not scored agai
   the two fixes above, "Govandi station" matched Andheri Station. A candidate's distinctive words
   (the name without station, hospital, east, west, temple, lake or beach) must now match the
   input's at the same 0.8 threshold. The whole name still ranks the candidates. "ghatkoper
-  station" still matches Ghatkopar Station, now at 0.94 instead of 0.80.
+  station" still matches Ghatkopar Station, now at 0.94 instead of 0.80. "stn", "hosp" and
+  one-letter misspellings of station and hospital count as those words, so "andheri staion",
+  "kurla staton" and "KEM hosp" still match, as they did before.
 
-Tests: `backend/tests/test_location.py` (all 50 landmarks resolve to themselves above 0.85, 18
-real stations outside the gazetteer match nothing, the typo case).
+**Gazetteer data.** "Govindi Hospital" is gone: it sat on Andheri Station's exact coordinates, and
+no such hospital was found, so "Govandi hospital" resolved to it. No label used it. Cooper Hospital
+moved from Bandra to its real place in Vile Parle West (19.1078, 72.8362), 5.7 km north, where
+`seed_resources.py` already had it. The other 48 entries were checked once against OpenStreetMap
+and left as they are; the PR for this change lists the ones more than 1 km off.
+
+Tests: `backend/tests/test_location.py` (all 49 landmarks resolve to themselves above 0.85, 18
+real stations outside the gazetteer match nothing, also written "stn", typos of the place or of
+the generic word still match, "Govandi hospital" matches nothing).
 
 Dev eval before and after: every metric is identical, and so is every one of the 100 per-row
 predictions. The eval runs with Nominatim off, so the geocoder falls back to the low-confidence
