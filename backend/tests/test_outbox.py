@@ -431,3 +431,13 @@ def test_the_keys_follow_the_gameplan():
 
     rid = "0d6f0f7e-0000-0000-0000-000000000000"
     assert status_key(rid, RequestStatus.IN_PROGRESS) == f"status:{rid}:in_progress"
+
+
+async def test_a_delivery_started_early_cancels_the_rows_old_timer(db_session):
+    run_with(db_session, Scripted())
+    row_id = await one_message(db_session)
+    sender._later(row_id, 60)
+    timer = sender._timers[row_id]
+    sender._spawn(row_id)
+    await sender.settle()
+    assert timer.cancelled()

@@ -17,6 +17,9 @@ change does.
 - Messages to one recipient on one channel go out one at a time, in id order: a row can't be
   claimed while an earlier one to the same address is pending (retries included), and when a row
   is sent or fails for good the next one is woken. Different recipients send in parallel.
+  Nothing strands a recipient's queue: a send that raises counts as a retry, any other failure in
+  a delivery tries the row again after CLAIM_LEASE, and a pending row that can't be claimed checks
+  again then too (or when it is due), so a lost wake-up only delays it.
 """
 
 import asyncio
@@ -319,7 +322,8 @@ class Sender:
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
     def _spawn(self, row_id: int) -> None:
-        self._timers.pop(row_id, None)
+        if old := self._timers.pop(row_id, None):
+            old.cancel()
         task = asyncio.get_running_loop().create_task(self._deliver_logged(row_id))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -338,6 +342,10 @@ class Sender:
         except Exception as error:
             # The type only: a transport's error could carry its URL, and Telegram's has the token.
             logger.error("Outbox: message %s failed to deliver (%s)", row_id, type(error).__name__)
+            # A database failure mid-delivery: try again once the claim's lease is over. If the send
+            # went through but its outcome wasn't saved, the message goes out twice (ADR 0032).
+            if self._sessions is not None:
+                self._later(row_id, CLAIM_LEASE.total_seconds())
 
     async def deliver(self, row_id: int) -> None:
         """Claim the row, send it, record the outcome, and schedule a retry if it needs one."""
@@ -365,14 +373,32 @@ class Sender:
                     execution_options=NO_SESSION_SYNC,
                 )
             ).first()
+            until_due = None
+            if claimed is None:
+                until_due = await db.scalar(
+                    select(func.extract("epoch", OutboundMessage.next_attempt_at - func.now()))
+                    .where(OutboundMessage.id == row_id)
+                    .where(OutboundMessage.state == MessageState.PENDING)
+                )
             await db.commit()
         if claimed is None:
-            # sent, failed, claimed by another sender, not due yet, or waiting for an earlier one
+            # Sent or failed: nothing to do. Still pending (not due, claimed by another sender, or
+            # behind an earlier message): check again when due, or after a lease if it is due now,
+            # so a wake-up that never comes can't strand it.
+            if until_due is not None:
+                wait = float(until_due)
+                self._later(row_id, wait if wait > 0 else CLAIM_LEASE.total_seconds())
             return
         if timer := self._timers.pop(row_id, None):
             timer.cancel()  # this try replaces the one it was waiting for
         channel, recipient, text, attempts = claimed
-        result = await self._transports[channel].send(recipient, text)
+        try:
+            result = await self._transports[channel].send(recipient, text)
+        except Exception as error:
+            # Not an answer the channel gave: retry it like one, so OUTBOX_MAX_ATTEMPTS still ends
+            # it. The type only, as above.
+            logger.error("Outbox: message %s send raised %s", row_id, type(error).__name__)
+            result = Retry(f"The send failed unexpectedly ({type(error).__name__}).")
         values, wait = outcome(result, attempts)
         async with self._sessions() as db:
             request_id = await db.scalar(

@@ -7,14 +7,17 @@ fails for good doesn't hold up the next. Different recipients still send in para
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import Update, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.models.crisis import Channel, MessageKind, OutboundMessage
-from app.services.outbox import Refused, Retry, Sent, enqueue, sender
+from app.models.crisis import Channel, MessageKind, MessageState, OutboundMessage
+from app.services import outbox as outbox_module
+from app.services.outbox import OUTBOX_MAX_ATTEMPTS, Refused, Retry, Sent, enqueue, sender
 from tests.conftest import TEST_DATABASE_URL
 
 pytestmark = pytest.mark.concurrency
@@ -27,7 +30,8 @@ DRAIN_TIMEOUT_SECONDS = 10  # far longer than these sends and short retries take
 
 class Recorder:
     """A transport that logs when each send starts and ends. `script` maps a text to its answers,
-    one per try, each a (seconds to take, answer); a text without one is sent at once."""
+    one per try, each a (seconds to take, answer); a text without one is sent at once. An answer
+    that is an exception is raised instead, before the send ends."""
 
     def __init__(self, script: dict[str, list[tuple[float, object]]] | None = None) -> None:
         self.script = script or {}
@@ -40,6 +44,8 @@ class Recorder:
         if text in self.hooks:
             await asyncio.wait_for(self.hooks[text].wait(), DRAIN_TIMEOUT_SECONDS)
         await asyncio.sleep(seconds)
+        if isinstance(answer, Exception):
+            raise answer
         self.events.append(("end", text))
         return answer
 
@@ -150,3 +156,108 @@ async def test_the_startup_sweep_keeps_the_order(sessionmaker, chats):
     await sender.sweep()
     await drained()
     assert transport.events == IN_ORDER
+
+
+# ----- a delivery that stops being handled doesn't hold up the next -----
+
+SHORT_LEASE = timedelta(seconds=0.3)  # the claim's lease, and the wait after a failed delivery
+SHORT_BACKOFF = (0.05,) * (OUTBOX_MAX_ATTEMPTS - 1)  # retries at once, so the tests are quick
+
+
+@pytest.fixture
+def quick(monkeypatch) -> None:
+    monkeypatch.setattr(outbox_module, "CLAIM_LEASE", SHORT_LEASE)
+    monkeypatch.setattr(outbox_module, "OUTBOX_BACKOFF_SECONDS", SHORT_BACKOFF)
+
+
+class Crash(Exception):
+    """Something no transport answer covers."""
+
+
+def outcome_save_fails_once(sessionmaker):
+    """A session factory whose first saved outcome (the sender's UPDATE through scalar) raises."""
+    failed: list[bool] = []
+
+    @asynccontextmanager
+    async def sessions() -> AsyncIterator[AsyncSession]:
+        async with sessionmaker() as session:
+            real = session.scalar
+
+            async def flaky(statement, *args, **kwargs):
+                if isinstance(statement, Update) and not failed:
+                    failed.append(True)
+                    raise ConnectionError("the database went away")
+                return await real(statement, *args, **kwargs)
+
+            session.scalar = flaky  # type: ignore[method-assign]
+            yield session
+
+    return sessions
+
+
+async def finished_idle() -> None:
+    await drained()
+    assert sender.idle and sender.scheduled() == {}
+
+
+async def test_a_send_that_crashes_once_is_retried_then_the_next_goes(sessionmaker, chats, quick):
+    transport = Recorder({"first": [(0.0, Crash("unexpected"))]})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await finished_idle()
+    assert transport.events == [("start", "first"), *IN_ORDER]
+
+
+async def test_a_database_failure_saving_the_outcome_doesnt_hold_the_next(
+    sessionmaker, chats, quick
+):
+    # The first message is sent again after the lease: accepted (ADR 0032).
+    transport = Recorder()
+    sender.start(outcome_save_fails_once(sessionmaker), {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await finished_idle()
+    assert [text for event, text in transport.events if event == "end"] == [
+        "first",
+        "first",
+        "second",
+    ]
+
+
+async def test_a_database_failure_waking_the_next_doesnt_hold_it(
+    sessionmaker, chats, quick, monkeypatch
+):
+    transport = Recorder()
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    real_wake_next = sender._wake_next
+    failed: list[bool] = []
+
+    async def wake_next(*args) -> None:
+        if not failed:
+            failed.append(True)
+            raise ConnectionError("the database went away")
+        await real_wake_next(*args)
+
+    monkeypatch.setattr(sender, "_wake_next", wake_next)
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"), (chats[0], "third"))
+    await finished_idle()
+    assert [text for event, text in transport.events if event == "end"] == [
+        "first",
+        "second",
+        "third",
+    ]
+
+
+async def test_a_send_that_always_crashes_gives_up_then_the_next_goes(sessionmaker, chats, quick):
+    transport = Recorder({"first": [(0.0, Crash("unexpected"))] * OUTBOX_MAX_ATTEMPTS})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await finished_idle()
+    assert transport.events == [("start", "first")] * OUTBOX_MAX_ATTEMPTS + IN_ORDER[2:]
+    async with sessionmaker() as session:
+        first = await session.scalar(
+            select(OutboundMessage)
+            .where(OutboundMessage.recipient == chats[0])
+            .order_by(OutboundMessage.id)
+            .limit(1)
+        )
+    assert (first.state, first.attempts) == (MessageState.FAILED, OUTBOX_MAX_ATTEMPTS)

@@ -73,6 +73,13 @@ the next. The claim checks this in the database, so it holds for the startup swe
 instances during a deploy. Different recipients still send in parallel. The cost: a message
 retrying for an outage holds the later ones to that reporter until it is sent or gives up.
 
+A delivery that stops being handled must not strand the messages behind it. A send that raises
+something the transport didn't map counts as a retry, so OUTBOX_MAX_ATTEMPTS still ends it. Any
+other failure in a delivery (the database, mid-way) tries the row again after the claim's lease.
+A pending row that can't be claimed checks again when it is due, or after a lease, so a lost
+wake-up only delays it; with nothing pending, no timer runs. Accepted: if the database fails after
+a send but before its outcome is saved, that message is sent again once the lease is over.
+
 ## Alternatives considered
 
 - **Send inline, in the route:** a rollback after a send, or a slow Telegram holding the
