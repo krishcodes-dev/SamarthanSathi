@@ -1,7 +1,8 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Maximize, MapPin, Package, X } from 'lucide-react';
 import api, { type QueueItem, type Resource } from '../api/client';
-import { LeafletMap, storedPlace, type Pin } from '../utils/map';
+import { storedPlace, type Pin } from '../utils/map';
+import MapBox from './MapBox';
 import { needLabel } from '../utils/resources';
 import { levelCode, urgencyStyle } from '../utils/urgency';
 import QueueList from './QueueList';
@@ -158,27 +159,17 @@ export default function QueueMap({
                 </button>
             </div>
             <div role="region" aria-label="Map of the queue" className="relative">
-                <Suspense
-                    fallback={
-                        <p
-                            className={`flex items-center justify-center rounded-lg border border-line text-sm text-muted ${beside ? 'h-[calc(100vh-14rem)] min-h-96' : 'h-[60vh] min-h-80'}`}
-                        >
-                            Loading the map…
-                        </p>
-                    }
-                >
-                    <LeafletMap
-                        pins={pins}
-                        selectedId={chosen?.id ?? null}
-                        fit={fit}
-                        refit={refit}
-                        onSelect={(pin) => {
-                            const id = pinFor.get(pin.id);
-                            if (pin.kind === 'request' && id) onSelect(id);
-                        }}
-                        className={beside ? 'h-[calc(100vh-14rem)] min-h-96' : 'h-[60vh] min-h-80'}
-                    />
-                </Suspense>
+                <MapBox
+                    pins={pins}
+                    selectedId={chosen?.id ?? null}
+                    fit={fit}
+                    refit={refit}
+                    onSelect={(pin) => {
+                        const id = pinFor.get(pin.id);
+                        if (pin.kind === 'request' && id) onSelect(id);
+                    }}
+                    className={beside ? 'h-[calc(100vh-14rem)] min-h-96' : 'h-[60vh] min-h-80'}
+                />
                 {empty && (
                     <p className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-lg border border-line bg-elevated px-3 py-1.5 text-sm font-medium text-fg shadow-lg">
                         {empty}

@@ -42,10 +42,18 @@ def test_two_numbers_in_one_message_each_keep_their_own_last_two():
         "Need 50 blankets for 20 families near Andheri station, 3 days without power",
         "Need 1500 food packets for 300 people at Dharavi, by 7 pm on 12/12/2026",
         "Building 4, flat 1203, 2 elderly people stuck",
+        # PIN codes: phonenumbers' POSSIBLE took six digits as a number
+        "Andheri West, Mumbai 400053",
+        "Vile Parle, 400 069, near the station",
     ],
 )
 def test_quantities_dates_and_addresses_stay(text):
     assert mask_phones(text) == text
+
+
+def test_a_number_beside_a_pin_code_is_still_masked():
+    text = "Andheri West 400053, call 9876543210 or 022 2345 6789"
+    assert mask_phones(text) == "Andheri West 400053, call ••••••••10 or ••• •••• ••89"
 
 
 @pytest.mark.parametrize("empty", [None, ""])

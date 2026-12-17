@@ -16,10 +16,13 @@ MASK = "•"
 VISIBLE_DIGITS = 2
 # The region phonenumbers assumes for numbers without a country code: the service is in Mumbai.
 REGION = "IN"
-# Any other run of 8 or more digits, with single spaces, dashes or dots inside: phone numbers
-# phonenumbers doesn't recognise. 8 is the shortest Indian landline without its STD code. Masking
-# a long number that isn't a phone is acceptable; missing a phone number isn't.
-LONG_DIGIT_RUN = re.compile(r"\d(?:[ .-]?\d){7,}")
+# The fewest digits in a phone number: the shortest Indian landline, without its STD code, has 8.
+# phonenumbers' POSSIBLE takes shorter runs too, and a 6-digit PIN code ("400053") isn't a phone.
+MIN_PHONE_DIGITS = 8
+# Any other run of MIN_PHONE_DIGITS or more digits, with single spaces, dashes or dots inside:
+# phone numbers phonenumbers doesn't recognise. Masking a long number that isn't a phone is
+# acceptable; missing a phone number isn't.
+LONG_DIGIT_RUN = re.compile(rf"\d(?:[ .-]?\d){{{MIN_PHONE_DIGITS - 1},}}")
 
 
 def _number_spans(text: str) -> list[tuple[int, int]]:
@@ -27,6 +30,7 @@ def _number_spans(text: str) -> list[tuple[int, int]]:
     found = [
         (m.start, m.end)
         for m in phonenumbers.PhoneNumberMatcher(text, REGION, leniency=Leniency.POSSIBLE)
+        if sum(c.isdigit() for c in m.raw_string) >= MIN_PHONE_DIGITS
     ]
     return found + [m.span() for m in LONG_DIGIT_RUN.finditer(text)]
 

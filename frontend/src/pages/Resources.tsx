@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ArrowDown,
@@ -13,11 +13,12 @@ import api, { type Provider, type Resource, type ResourceType } from '../api/cli
 import { resourceTypeValues } from '../api/schema';
 import AppShell from '../components/AppShell';
 import Dialog from '../components/Dialog';
+import MapBox from '../components/MapBox';
 import { FieldError, FormActions } from '../components/FormParts';
 import ResourceControls, { PlaceFields } from '../components/ResourceControls';
 import useSession from '../store/useSession';
 import { checkUnits, invalid } from '../utils/forms';
-import { LeafletMap, type Pin } from '../utils/map';
+import { type Pin } from '../utils/map';
 import { capital, placeProblem, type Place, type Problem } from '../utils/resources';
 import throttle from '../utils/throttle';
 import useLiveEvents, { LIVE_REFETCH_MS } from '../utils/useLiveEvents';
@@ -352,19 +353,11 @@ export default function Resources() {
 
             {mapView && resources ? (
                 <div role="region" aria-label="Map of the resources" className="space-y-2">
-                    <Suspense
-                        fallback={
-                            <p className="flex h-[60vh] items-center justify-center rounded-lg border border-line text-sm text-muted">
-                                Loading the map…
-                            </p>
-                        }
-                    >
-                        <LeafletMap
-                            pins={pins}
-                            onSelect={(pin) => navigate(`/resources/${pin.id}`)}
-                            className="h-[60vh] min-h-80"
-                        />
-                    </Suspense>
+                    <MapBox
+                        pins={pins}
+                        onSelect={(pin) => navigate(`/resources/${pin.id}`)}
+                        className="h-[60vh] min-h-80"
+                    />
                     <p className="text-xs text-muted">
                         Select a resource to open it. The same rows are in List view.
                     </p>
