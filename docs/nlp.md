@@ -364,6 +364,36 @@ Where the final pipeline fails on test (ids only; the set is in the repo):
 these test numbers stale, and the test set can no longer measure it honestly. A future change
 needs a new held-out set (see Known limitations).
 
+## Bug fixes after the freeze
+
+These change no rule's intent and were not tuned on any data. Each one fixes code that did
+something other than what it was written to do. The test set was not scored again.
+
+**Landmark matching (`backend/app/services/location.py`).** There were three faults:
+
+- `normalize_location` removed "at", "in", "side" and "area" as substrings, so "andheri station"
+  became "andheri stion" and "Gateway of India" became "gateway of dia". It now removes whole
+  words only.
+- An exact landmark name still went through fuzzy scoring, and the penalty for close neighbours
+  applied to it. 9 of the 50 landmarks resolved to themselves at 0.85 or less (Andheri Station
+  0.79, the six Andheri, Bandra and Dadar East/West entries 0.85, Santacruz Station 0.80), or not
+  at all (Gateway of India). At 0.85 or less, production asks Nominatim instead. An exact name
+  (after normalizing) now returns that landmark at 1.0 before any fuzzy matching.
+- Fuzzy matching scored whole names, so shared words like "station" carried the score: with only
+  the two fixes above, "Govandi station" matched Andheri Station. A candidate's distinctive words
+  (the name without station, hospital, east, west, temple, lake or beach) must now match the
+  input's at the same 0.8 threshold. The whole name still ranks the candidates. "ghatkoper
+  station" still matches Ghatkopar Station, now at 0.94 instead of 0.80.
+
+Tests: `backend/tests/test_location.py` (all 50 landmarks resolve to themselves above 0.85, 18
+real stations outside the gazetteer match nothing, the typo case).
+
+Dev eval before and after: every metric is identical, and so is every one of the 100 per-row
+predictions. The eval runs with Nominatim off, so the geocoder falls back to the low-confidence
+local match, which already had the right name. The fix shows up in production, where those
+landmarks no longer go to Nominatim, and on unlisted places that no longer snap to a wrong
+landmark. Neither the dev nor the test set has a message that hits either case.
+
 ## Known limitations
 
 - **Locations outside the gazetteer are measured by text only.** The eval runs with Nominatim off,
