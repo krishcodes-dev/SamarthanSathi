@@ -103,6 +103,14 @@ train or check it.
   floor: the LLM can only make the queue more cautious.
 - If it isn't: the limits in `docs/nlp.md` ("Known limitations") stand, and the README says so.
 
+## Note (2026-12-17): bug fixes in frozen code
+
+A fix to the frozen NLP code doesn't need a new held-out set when all four hold: the code did
+something other than what it was written to do; the fix wasn't tuned on any labelled data; no dev
+metric drops; and it is recorded in `docs/nlp.md` under "Bug fixes after the freeze". Anything
+else, including a new keyword or a changed threshold chosen to improve a score, is a rule change
+and still needs the new set. The first such fix was landmark matching (PR #30).
+
 ## Alternatives considered
 
 - **Add an LLM tier now, decided by the test numbers:** the test set has been read and is in the

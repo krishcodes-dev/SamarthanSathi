@@ -144,6 +144,7 @@ tune or check a rule.
 
 The NLP rules are frozen. Any change to extraction, urgency, need type, location or quantity needs
 a new held-out set first (ADR 0021), written and sealed the way the Phase 4 test set was.
+Exception (ADR 0021 note): a bug fix, where the code did something other than intended, needs no new set if it wasn't tuned on labelled data, no dev metric drops, and it's recorded in docs/nlp.md under "Bug fixes after the freeze".
 
 ## Workflow rules (gameplan §5)
 
