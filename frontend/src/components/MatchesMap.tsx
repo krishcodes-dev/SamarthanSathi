@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import api, {
     type CrisisRequest,
     type DispatchLogItem,
@@ -6,7 +6,8 @@ import api, {
     type ResourceMatch,
     type ResourceType,
 } from '../api/client';
-import { LeafletMap, storedPlace, type Pin } from '../utils/map';
+import { storedPlace, type Pin } from '../utils/map';
+import MapBox from './MapBox';
 import { levelCode, urgencyStyle } from '../utils/urgency';
 
 // How many matches the small map shows: the top of the ranking, numbered as in the list.
@@ -78,13 +79,7 @@ export default function MatchesMap({
     return (
         <figure className="space-y-1">
             <div role="region" aria-label="Map of this request and its top matches">
-                {resources ? (
-                    <Suspense fallback={loading}>
-                        <LeafletMap pins={pins} lines={lines} small className="h-56" />
-                    </Suspense>
-                ) : (
-                    loading
-                )}
+                {resources ? <MapBox pins={pins} lines={lines} small className="h-56" /> : loading}
             </div>
             <figcaption className="text-xs text-muted">
                 The request and its top {top.length} matches, numbered as in the list. Straight-line
@@ -157,13 +152,7 @@ export function SentFromMap({
     return (
         <figure className="space-y-1">
             <div role="region" aria-label="Map of this request and where it was sent from">
-                {resources ? (
-                    <Suspense fallback={loading}>
-                        <LeafletMap pins={pins} lines={lines} small className="h-56" />
-                    </Suspense>
-                ) : (
-                    loading
-                )}
+                {resources ? <MapBox pins={pins} lines={lines} small className="h-56" /> : loading}
             </div>
             <figcaption className="text-xs text-muted">
                 Sent from: the request and the {sources.length === 1 ? 'resource' : 'resources'} its
