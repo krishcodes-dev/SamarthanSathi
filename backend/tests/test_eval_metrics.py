@@ -77,8 +77,8 @@ def test_critical_miss(gold: str, pred: str, miss: bool) -> None:
 
 def test_location_hit_by_name_or_within_one_km() -> None:
     assert location_hit("Andheri Station", "andheri station", None)  # same name, any case
-    # Govindi Hospital has exactly Andheri Station's coordinates: 0 km.
-    assert location_hit("Andheri Station", "Govindi Hospital", ANDHERI_STATION)
+    # Another name at exactly Andheri Station's coordinates: 0 km.
+    assert location_hit("Andheri Station", "somewhere", ANDHERI_STATION)
     lat, lng = ANDHERI_STATION
     # 0.008 degrees of latitude is 0.008 * 111.19 km = 0.89 km: inside 1 km.
     assert location_hit("Andheri Station", "somewhere", (lat + 0.008, lng))

@@ -107,8 +107,8 @@ Write **where help is needed**. For transport, that's the pickup point, not the 
 - Areas: Andheri East, Andheri West, Bandra East, Bandra West, Colaba, Dadar East, Dadar West,
   Dharavi, Ghatkopar East, Ghatkopar West, Juhu, Kurla East, Kurla West, Malad East, Malad West,
   Powai, Santacruz East, Santacruz West, Versova
-- Hospitals: Cooper Hospital, Govindi Hospital, KEM Hospital, Lilavati Hospital, Nair Hospital,
-  Rajawadi Hospital, Sion Hospital
+- Hospitals: Cooper Hospital, KEM Hospital, Lilavati Hospital, Nair Hospital, Rajawadi Hospital,
+  Sion Hospital
 - Landmarks: Gateway of India, Haji Ali, Juhu Beach, Mahalaxmi Temple, Marine Drive, Powai Lake,
   Siddhivinayak Temple
 

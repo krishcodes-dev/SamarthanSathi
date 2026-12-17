@@ -4,7 +4,9 @@ Location resolution service with fuzzy matching against landmark registry.
 Resolves extracted location strings to geocoordinates without external API calls.
 """
 
-from fuzzywuzzy import fuzz, process
+import re
+
+from fuzzywuzzy import fuzz
 
 # In-memory landmark registry for Mumbai
 # Format: "Landmark Name": (latitude, longitude, "category")
@@ -45,8 +47,7 @@ MUMBAI_LANDMARKS = {
     "Juhu": (19.1075, 72.8263, "area"),
     "Dharavi": (19.0445, 72.8547, "area"),
     # Hospitals
-    "Cooper Hospital": (19.0562, 72.8341, "hospital"),
-    "Govindi Hospital": (19.1197, 72.8464, "hospital"),  # Near Andheri
+    "Cooper Hospital": (19.1078, 72.8362, "hospital"),  # Juhu / Vile Parle West, by OSM
     "Lilavati Hospital": (19.0539, 72.8307, "hospital"),
     "KEM Hospital": (18.9934, 72.8413, "hospital"),
     "Sion Hospital": (19.0433, 72.8616, "hospital"),
@@ -109,6 +110,24 @@ class LocationMatch:
 # matched "Mumbai Central"; one-letter typos ("ghatkoper station") score above 0.9.
 FUZZY_MIN_CONFIDENCE = 0.8
 
+# Filler around a place name, removed as whole words only: as substrings they cut "station" to
+# "stion" and "india" to "dia".
+NOISE_WORDS_RE = re.compile(r"\b(?:near|at|in|area|ke paas|side)\b")
+
+# Words many landmark names share. Fuzzy matching on them alone made "Govandi station" match
+# "Andheri Station", so a candidate's remaining (distinctive) words must match too.
+GENERIC_WORDS = frozenset({"station", "hospital", "east", "west", "temple", "lake", "beach"})
+
+# Short forms and misspellings of these generic words are read as the word itself, so "andheri
+# staion" isn't left with "staion" as a distinctive word that matches nothing.
+GENERIC_ABBREVIATIONS = {"stn": "station", "hosp": "hospital"}
+MISSPELLABLE_GENERIC_WORDS = ("station", "hospital")
+# One dropped or swapped letter in "station" or "hospital" scores 86-93.
+GENERIC_MISSPELLING_MIN_SCORE = 85
+
+# Fuzzy matches returned: the best one plus up to three alternatives.
+FUZZY_CANDIDATE_LIMIT = 4
+
 
 def normalize_location(text: str) -> str:
     """
@@ -124,14 +143,48 @@ def normalize_location(text: str) -> str:
     normalized = text.lower().strip()
 
     # Remove common words that don't help matching
-    noise_words = ["near", "at", "in", "area", "ke paas", "side"]
-    for word in noise_words:
-        normalized = normalized.replace(word, "")
+    normalized = NOISE_WORDS_RE.sub(" ", normalized)
 
     # Clean up extra spaces
     normalized = " ".join(normalized.split())
 
     return normalized
+
+
+def _canonical_word(word: str) -> str:
+    """A short form or close misspelling of "station" or "hospital" as that word; others as is."""
+    if word in GENERIC_ABBREVIATIONS:
+        return GENERIC_ABBREVIATIONS[word]
+    for generic in MISSPELLABLE_GENERIC_WORDS:
+        if fuzz.ratio(word, generic) >= GENERIC_MISSPELLING_MIN_SCORE:
+            return generic
+    return word
+
+
+def _distinctive(text: str) -> str:
+    """The words of a normalized name that aren't shared landmark-type words."""
+    return " ".join(word for word in text.split() if word not in GENERIC_WORDS)
+
+
+# Normalized landmark name -> canonical name, for exact matches.
+_EXACT_LANDMARKS = {normalize_location(name): name for name in MUMBAI_LANDMARKS}
+
+
+def _fuzzy_candidates(normalized_text: str) -> list[tuple[str, int]]:
+    """Landmarks whose distinctive words match the input's, best whole-name score first."""
+    normalized_text = " ".join(_canonical_word(word) for word in normalized_text.split())
+    distinctive_text = _distinctive(normalized_text)
+    if not distinctive_text:
+        return []
+    min_score = FUZZY_MIN_CONFIDENCE * 100
+    scored = []
+    for name in MUMBAI_LANDMARKS:
+        normalized_name = normalize_location(name)
+        if fuzz.token_sort_ratio(distinctive_text, _distinctive(normalized_name)) < min_score:
+            continue
+        scored.append((name, fuzz.token_sort_ratio(normalized_text, normalized_name)))
+    scored.sort(key=lambda match: match[1], reverse=True)
+    return scored[:FUZZY_CANDIDATE_LIMIT]
 
 
 def resolve_location(
@@ -178,11 +231,14 @@ def resolve_location(
                 category=category,
             )
 
-    # Fuzzy match against all landmarks
-    # Get top 4 matches to identify alternatives
-    matches = process.extract(
-        normalized_text, MUMBAI_LANDMARKS.keys(), scorer=fuzz.token_sort_ratio, limit=4
-    )
+    # An exact landmark name is that landmark, whatever its neighbours score
+    if normalized_text in _EXACT_LANDMARKS:
+        name = _EXACT_LANDMARKS[normalized_text]
+        lat, lng, category = MUMBAI_LANDMARKS[name]
+        return LocationMatch(value=name, lat=lat, lng=lng, confidence=1.0, category=category)
+
+    # Fuzzy match against landmarks whose distinctive words match; top 4 for alternatives
+    matches = _fuzzy_candidates(normalized_text)
 
     if not matches:
         return None
