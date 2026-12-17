@@ -47,7 +47,7 @@ MUMBAI_LANDMARKS = {
     "Juhu": (19.1075, 72.8263, "area"),
     "Dharavi": (19.0445, 72.8547, "area"),
     # Hospitals
-    "Cooper Hospital": (19.0562, 72.8341, "hospital"),
+    "Cooper Hospital": (19.1078, 72.8362, "hospital"),  # Juhu / Vile Parle West, by OSM
     "Lilavati Hospital": (19.0539, 72.8307, "hospital"),
     "KEM Hospital": (18.9934, 72.8413, "hospital"),
     "Sion Hospital": (19.0433, 72.8616, "hospital"),

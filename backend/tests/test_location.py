@@ -66,3 +66,8 @@ def test_normalize_removes_whole_words_only(text, expected):
 def test_govandi_hospital_matches_nothing():
     # The gazetteer had a "Govindi Hospital" with Andheri Station's coordinates; no such hospital.
     assert resolve_location("Govandi hospital") is None
+
+
+def test_cooper_hospital_is_in_vile_parle():
+    # It was placed in Bandra, 5.7 km away; seed_resources.py has the right place.
+    assert MUMBAI_LANDMARKS["Cooper Hospital"][:2] == (19.1078, 72.8362)
