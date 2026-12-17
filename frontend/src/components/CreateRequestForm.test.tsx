@@ -191,6 +191,8 @@ test('once sent, the form shows the code, what happens next and a link to its st
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, send it' }));
     expect(await screen.findByTestId('reference-code')).toHaveTextContent(REFERENCE_CODE);
     expect(screen.getByText(/A dispatcher sees it in their queue/)).toBeInTheDocument();
+    expect(screen.getByText(/Reports sent on Telegram get their updates/)).toBeInTheDocument();
+    expect(screen.queryByText(/WhatsApp/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Check its status' })).toHaveAttribute(
         'href',
         `/status/${REFERENCE_CODE}`,
