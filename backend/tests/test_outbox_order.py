@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.models.crisis import Channel, MessageKind, OutboundMessage
-from app.services.outbox import Sent, enqueue, sender
+from app.services.outbox import Refused, Retry, Sent, enqueue, sender
 from tests.conftest import TEST_DATABASE_URL
 
 pytestmark = pytest.mark.concurrency
@@ -95,3 +95,58 @@ async def test_messages_claimed_at_once_are_all_sent(sessionmaker, chats, round_
     assert sorted(text for event, text in transport.events if event == "end") == sorted(
         f"to {chat}" for chat in chats
     )
+
+
+IN_ORDER = [("start", "first"), ("end", "first"), ("start", "second"), ("end", "second")]
+
+
+async def test_a_slow_first_message_still_arrives_first(sessionmaker, chats):
+    transport = Recorder({"first": [(SLOW_SECONDS, Sent())]})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await drained()
+    assert transport.events == IN_ORDER
+
+
+async def test_the_next_message_waits_for_the_first_ones_retry(sessionmaker, chats):
+    transport = Recorder({"first": [(0.0, Retry("Couldn't reach Telegram.", after=0.2))]})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await drained()
+    assert transport.events == [("start", "first"), ("end", "first"), *IN_ORDER]
+
+
+async def test_a_message_that_fails_for_good_lets_the_next_go(sessionmaker, chats):
+    transport = Recorder({"first": [(SLOW_SECONDS, Refused("The reporter blocked the bot."))]})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))
+    await drained()
+    assert transport.events == IN_ORDER
+
+
+async def test_different_recipients_send_in_parallel(sessionmaker, chats):
+    # The first recipient's send can't end until the second's has: one at a time would deadlock.
+    transport = Recorder()
+    transport.hooks["to A"] = second_done = asyncio.Event()
+    real_send = transport.send
+
+    async def send(to: str, text: str):
+        answer = await real_send(to, text)
+        if text == "to B":
+            second_done.set()
+        return answer
+
+    transport.send = send  # type: ignore[method-assign]
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await write(sessionmaker, (chats[0], "to A"), (chats[1], "to B"))
+    await drained()
+    assert transport.events[-1] == ("end", "to A")
+
+
+async def test_the_startup_sweep_keeps_the_order(sessionmaker, chats):
+    await write(sessionmaker, (chats[0], "first"), (chats[0], "second"))  # no sender: left pending
+    transport = Recorder({"first": [(SLOW_SECONDS, Sent())]})
+    sender.start(sessionmaker, {Channel.TELEGRAM: transport})
+    await sender.sweep()
+    await drained()
+    assert transport.events == IN_ORDER

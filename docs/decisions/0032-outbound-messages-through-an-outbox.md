@@ -63,6 +63,16 @@ reset empties the table.
   and the claim lease.
 - WhatsApp (8C) adds a transport and adds its channel to `REPLY_CHANNELS`; nothing else changes.
 
+## Note (2026-12-17): one at a time per recipient
+
+A dispatch that meets the need writes "Help is on the way" and "The help asked for has been sent"
+together, and a task per row could deliver them reversed. Messages to one recipient on one channel
+now go out one at a time, in id order: a row can't be claimed while an earlier one to the same
+address is pending, retries included, and when a row is sent or fails for good the sender wakes
+the next. The claim checks this in the database, so it holds for the startup sweep and for two
+instances during a deploy. Different recipients still send in parallel. The cost: a message
+retrying for an outage holds the later ones to that reporter until it is sent or gives up.
+
 ## Alternatives considered
 
 - **Send inline, in the route:** a rollback after a send, or a slow Telegram holding the

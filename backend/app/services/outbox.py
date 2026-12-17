@@ -14,6 +14,9 @@ change does.
   timers for those rows only: nothing polls the table, so when nothing is pending nothing runs
   (a poll would keep Neon awake, gameplan section 4). At startup `sweep` sends what was left
   pending and expires rows older than OUTBOX_MAX_AGE.
+- Messages to one recipient on one channel go out one at a time, in id order: a row can't be
+  claimed while an earlier one to the same address is pending (retries included), and when a row
+  is sent or fails for good the next one is woken. Different recipients send in parallel.
 """
 
 import asyncio
@@ -24,10 +27,10 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import event, func, literal, select, update
+from sqlalchemy import event, exists, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy.orm import Session, SessionTransaction, aliased
 from sqlalchemy.orm.util import identity_key
 
 from app.models.audit import AuditEvent
@@ -217,6 +220,17 @@ def _drop_after_rollback(session: Session, previous_transaction: SessionTransact
 # ----- sending -----
 
 
+def _earlier_pending() -> Any:  # a SQLAlchemy EXISTS clause
+    """An earlier message to the same recipient on the same channel is still pending."""
+    earlier = aliased(OutboundMessage)
+    return exists().where(
+        earlier.channel == OutboundMessage.channel,
+        earlier.recipient == OutboundMessage.recipient,
+        earlier.id < OutboundMessage.id,
+        earlier.state == MessageState.PENDING,
+    )
+
+
 def outcome(result: SendResult, attempts: int) -> tuple[dict[str, Any], float | None]:
     """The row's new values after a try, and the seconds until the next one (None: no next)."""
     match result:
@@ -337,6 +351,7 @@ class Sender:
                     .where(OutboundMessage.state == MessageState.PENDING)
                     .where(OutboundMessage.next_attempt_at <= func.now())
                     .where(OutboundMessage.channel.in_(list(self._transports)))
+                    .where(~_earlier_pending())
                     .values(
                         attempts=OutboundMessage.attempts + 1,
                         next_attempt_at=func.now() + CLAIM_LEASE,
@@ -352,7 +367,8 @@ class Sender:
             ).first()
             await db.commit()
         if claimed is None:
-            return  # sent, failed, claimed by another sender, or not due yet
+            # sent, failed, claimed by another sender, not due yet, or waiting for an earlier one
+            return
         if timer := self._timers.pop(row_id, None):
             timer.cancel()  # this try replaces the one it was waiting for
         channel, recipient, text, attempts = claimed
@@ -372,12 +388,42 @@ class Sender:
             await db.commit()
         if wait is not None:
             self._later(row_id, wait)
+        else:
+            await self._wake_next(channel, recipient, row_id)
         logger.info(
             "Outbox: message %s %s",
             row_id,
             type(result).__name__.lower() if wait is None else f"retries in {wait:.0f} s",
             extra={"fields": {"outbox_id": row_id, "attempts": attempts}},
         )
+
+    async def _wake_next(self, channel: Channel, recipient: str, after_id: int) -> None:
+        """This row is done: wake the next pending one to the same address, or schedule it."""
+        if self._sessions is None:
+            return
+        async with self._sessions() as db:
+            following = (
+                await db.execute(
+                    select(
+                        OutboundMessage.id,
+                        func.extract("epoch", OutboundMessage.next_attempt_at - func.now()),
+                    )
+                    .where(OutboundMessage.channel == channel)
+                    .where(OutboundMessage.recipient == recipient)
+                    .where(OutboundMessage.state == MessageState.PENDING)
+                    .where(OutboundMessage.id > after_id)
+                    .order_by(OutboundMessage.id)
+                    .limit(1)
+                )
+            ).first()
+            await db.commit()
+        if following is None:
+            return
+        next_id, wait = following
+        if wait is not None and float(wait) > 0:
+            self._later(next_id, float(wait))
+        else:
+            self.wake([next_id])
 
     async def sweep(self) -> None:
         """At startup: expire what is too old, then send (or schedule) what is still pending."""
