@@ -71,3 +71,24 @@ def test_govandi_hospital_matches_nothing():
 def test_cooper_hospital_is_in_vile_parle():
     # It was placed in Bandra, 5.7 km away; seed_resources.py has the right place.
     assert MUMBAI_LANDMARKS["Cooper Hospital"][:2] == (19.1078, 72.8362)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("andheri staion", "Andheri Station"),
+        ("kurla staton", "Kurla Station"),
+        ("KEM hosp", "KEM Hospital"),
+        ("dadar stn", "Dadar Station"),
+        ("sion hospitl", "Sion Hospital"),
+    ],
+)
+def test_misspelt_generic_word_still_matches(text, expected):
+    match = resolve_location(text)
+    assert match is not None
+    assert match.value == expected
+
+
+@pytest.mark.parametrize("text", [s.replace("station", "stn") for s in UNLISTED_STATIONS])
+def test_unlisted_station_abbreviated_matches_nothing(text):
+    assert resolve_location(text) is None

@@ -118,6 +118,13 @@ NOISE_WORDS_RE = re.compile(r"\b(?:near|at|in|area|ke paas|side)\b")
 # "Andheri Station", so a candidate's remaining (distinctive) words must match too.
 GENERIC_WORDS = frozenset({"station", "hospital", "east", "west", "temple", "lake", "beach"})
 
+# Short forms and misspellings of these generic words are read as the word itself, so "andheri
+# staion" isn't left with "staion" as a distinctive word that matches nothing.
+GENERIC_ABBREVIATIONS = {"stn": "station", "hosp": "hospital"}
+MISSPELLABLE_GENERIC_WORDS = ("station", "hospital")
+# One dropped or swapped letter in "station" or "hospital" scores 86-93.
+GENERIC_MISSPELLING_MIN_SCORE = 85
+
 # Fuzzy matches returned: the best one plus up to three alternatives.
 FUZZY_CANDIDATE_LIMIT = 4
 
@@ -144,6 +151,16 @@ def normalize_location(text: str) -> str:
     return normalized
 
 
+def _canonical_word(word: str) -> str:
+    """A short form or close misspelling of "station" or "hospital" as that word; others as is."""
+    if word in GENERIC_ABBREVIATIONS:
+        return GENERIC_ABBREVIATIONS[word]
+    for generic in MISSPELLABLE_GENERIC_WORDS:
+        if fuzz.ratio(word, generic) >= GENERIC_MISSPELLING_MIN_SCORE:
+            return generic
+    return word
+
+
 def _distinctive(text: str) -> str:
     """The words of a normalized name that aren't shared landmark-type words."""
     return " ".join(word for word in text.split() if word not in GENERIC_WORDS)
@@ -155,6 +172,7 @@ _EXACT_LANDMARKS = {normalize_location(name): name for name in MUMBAI_LANDMARKS}
 
 def _fuzzy_candidates(normalized_text: str) -> list[tuple[str, int]]:
     """Landmarks whose distinctive words match the input's, best whole-name score first."""
+    normalized_text = " ".join(_canonical_word(word) for word in normalized_text.split())
     distinctive_text = _distinctive(normalized_text)
     if not distinctive_text:
         return []
