@@ -38,8 +38,8 @@ below. Never into a file, a commit, a chat or a screenshot.
    me the connection strings** instead, and take `DATABASE_URL` (the direct one), not
    `DATABASE_URL_POOLED`.
 2. On the project dashboard, click **Connect**. Turn **Connection pooling off**, so the host name
-   has no `-pooler` in it. (The API keeps its own few connections, and the live queue planned for
-   Phase 7 needs a direct connection.)
+   has no `-pooler` in it. (The API keeps its own few connections, and `LISTEN/NOTIFY`, the way
+   live updates would reach more than one instance (ADR 0028), needs a direct connection.)
 3. Copy the connection string. It looks like
    `postgresql://neondb_owner:…@ep-something.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`.
    Paste it exactly as it is in steps 2 and 3; the app converts it for its drivers itself, and
@@ -161,6 +161,10 @@ both values and deploying turns the bot off (the webhook stays registered at Tel
 WhatsApp runs on Meta's free test number, in its own Meta app and business portfolio. Only the 5
 phones on the test number's list can message it, so there is no public link. Until all four
 values below are set, both WhatsApp webhook routes answer 404 and nothing is sent.
+
+**Not part of the live demo.** These steps were followed on 12 December 2026 and the channel
+worked end to end. Meta has since restricted the test account until a business is verified, so
+the steps can't be repeated until that is done.
 
 **The access token and the app secret are passwords.** Paste them only into Render, never into a
 file, a commit, a chat or a screenshot. Use a system user's token (Business settings → Users →

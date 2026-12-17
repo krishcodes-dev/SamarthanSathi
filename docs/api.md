@@ -140,7 +140,7 @@ most 5 times.
 
 **Intake** (ADR 0030). `services/intake.py → intake` takes one message (channel, external id,
 sender, text, and for the web the reporter's corrections) and returns the request and whether
-this call created it. Channels: `web`, `telegram`, `whatsapp`; only `web` (submit) exists in 8A.
+this call created it. Channels: `web` (submit), `telegram` and `whatsapp` (their webhooks).
 One request per (channel, external id): a redelivery, or several at once, gets the first one's
 request; the same id with another text is a conflict. The request and its `inbound_messages` row
 are written in one transaction, so a delivery that fails partway leaves nothing and its retry
@@ -177,7 +177,9 @@ and their edits, are ignored. An update whose `edit_date` (or `date`, when there
 than 7 days old is ignored: nothing stored, no reply (ADR 0036). Over 10 messages a minute from one chat (edits included), nothing is stored and one "too many" reply goes out per
 window.
 
-**WhatsApp** (ADR 0034). Every message in a signed POST is handled before the 200: a text goes to
+**WhatsApp** (ADR 0034). Built and tested end to end on Meta's test number on 12 December 2026;
+Meta has since restricted the test account until a business is verified, so it isn't part of the
+live demo. Every message in a signed POST is handled before the 200: a text goes to
 intake with the WhatsApp message id as external id and the phone number (`from`; Meta's
 business-scoped user id `from_user_id` when there is none) as sender, and gets the
 acknowledgement. A redelivery sends nothing; a refused text gets one reply. Whole messages are
@@ -200,7 +202,8 @@ never for a web request.
 
 **The outbox.** Every message is a row of `outbound_messages`, written in the change's
 transaction and sent after the commit; unique keys (`ack:<request>`,
-`status:<request>:<status>`, `reply:telegram:<chat>:<message>`) make each one exist once.
+`status:<request>:<status>`, `reply:telegram:<chat>:<message>`, `edit:telegram:<chat>:<message>`,
+`reply:whatsapp:<message>`, `edit:whatsapp:<message>`) make each one exist once.
 Timeouts and 5xx retry (10 s, 1 min, 5 min, 30 min; failed after 5 attempts), a 429 waits
 `retry_after`, a 403 or another 400 fails at once. Pending rows older than 24 hours fail at
 startup.
