@@ -64,6 +64,11 @@ REPLY_CHANNELS = frozenset({Channel.TELEGRAM, Channel.WHATSAPP})
 
 _PENDING = "outbox_rows"  # the session.info key for rows waiting on the commit
 
+# The sender's UPDATE … RETURNING statements skip the ORM's session sync: there are no loaded rows
+# to sync, and with it, claims run at once sometimes came back with the primary key in front and
+# the last column dropped (seen on SQLAlchemy 2.0.25), so the message was never sent.
+NO_SESSION_SYNC = {"synchronize_session": False}
+
 
 # ----- what a transport answers -----
 
@@ -341,7 +346,8 @@ class Sender:
                         OutboundMessage.recipient,
                         OutboundMessage.text,
                         OutboundMessage.attempts,
-                    )
+                    ),
+                    execution_options=NO_SESSION_SYNC,
                 )
             ).first()
             await db.commit()
@@ -357,7 +363,8 @@ class Sender:
                 update(OutboundMessage)
                 .where(OutboundMessage.id == row_id)
                 .values(**values)
-                .returning(OutboundMessage.request_id)
+                .returning(OutboundMessage.request_id),
+                execution_options=NO_SESSION_SYNC,
             )
             if request_id is not None:
                 # The request page lists its messages: let it show this one's new state.
