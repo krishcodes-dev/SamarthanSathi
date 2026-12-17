@@ -171,6 +171,16 @@ async def test_no_phone_number_in_any_field_of_a_request(client, db_session):
     assert extraction["location"] == "Room ••••••••10"
 
 
+async def test_a_pin_code_in_a_request_is_not_masked_but_its_phone_is(client, db_session):
+    request = await create_request(
+        db_session,
+        extraction={"need_type": "rescue", "location": "Andheri West 400053", "contact": PHONE},
+    )
+    extraction = (await client.get(f"{API}/requests/{request.id}")).json()["extraction"]
+    assert extraction["location"] == "Andheri West 400053"
+    assert extraction["contact"] == "••••••••10"
+
+
 def test_a_request_label_masks_a_phone_number_in_its_place():
     """The audit log's and a resource's dispatch history's name for a request."""
     assert request_label("medical", f"Room {PHONE}") == "Medical · Room ••••••••10"

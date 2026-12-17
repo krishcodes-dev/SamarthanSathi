@@ -33,7 +33,9 @@ returned as typed.
 POSSIBLE (not the default VALID, so a made-up or unassigned prefix is still caught), plus any
 other run of 8 or more digits, with single spaces, dashes or dots allowed inside. Masking a long
 number that isn't a phone (a reference, an account number) is acceptable; missing a phone number
-isn't. Quantities, dates and flat numbers are shorter and stay.
+isn't. Quantities, dates and flat numbers are shorter and stay. A match with fewer than 8 digits
+is ignored (2026-12-17): POSSIBLE took a 6-digit PIN code ("400053", "400 069") for a number, and 8
+is the shortest Indian landline without its STD code.
 
 **Preview isn't masked.** It stores nothing and echoes the caller's own text, so a reporter can
 check that their number was read correctly before sending.
