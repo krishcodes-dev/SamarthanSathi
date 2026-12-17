@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from app.api.routes.requests import MAX_QUEUE_LIMIT, MAX_TOP_N
 from app.models.crisis import CrisisRequest, DispatchLog, RequestStatus, Resource, ResourceType
 from app.models.feedback import DispatcherFeedback, UserFeedback
-from app.services import location, pipeline
+from app.services import geocoding, pipeline
 from tests.factories import BANDRA, create_request, create_resource
 
 API = "/api/v1"
@@ -214,15 +214,15 @@ async def test_pipeline_runs_off_the_event_loop(client, monkeypatch):
 
 @pytest.mark.parametrize("path", ["preview", "submit"])
 async def test_location_is_resolved_once_per_request(client, monkeypatch, path):
-    # Every landmark lookup goes through fuzzywuzzy's process.extract; count them.
+    # Every landmark lookup goes through the geocoder's local resolver; count them.
     calls = []
-    real = location.process.extract
+    real = geocoding.fuzzy_resolve_location
 
     def spy(*args, **kwargs):
         calls.append(args)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(location.process, "extract", spy)
+    monkeypatch.setattr(geocoding, "fuzzy_resolve_location", spy)
     await client.post(f"{API}/requests/{path}", json={"raw_text": MEDICAL_TEXT})
     assert len(calls) == 1
 

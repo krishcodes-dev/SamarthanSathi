@@ -1,0 +1,63 @@
+"""Landmark matching: exact names, whole-word noise removal, fuzzy matching on distinctive words."""
+
+import pytest
+
+from app.services.location import MUMBAI_LANDMARKS, normalize_location, resolve_location
+
+# Above this the geocoder trusts the local match and skips Nominatim (geocoding.py).
+LOCAL_FAST_PATH_CONFIDENCE = 0.85
+
+# Real Mumbai stations that aren't in the gazetteer: each must go to Nominatim, not to a listed one.
+UNLISTED_STATIONS = [
+    "Govandi station",
+    "Wadala station",
+    "Chembur station",
+    "Byculla station",
+    "Mankhurd station",
+    "Matunga station",
+    "Mahim station",
+    "Khar station",
+    "Parel station",
+    "Bhandup station",
+    "Kandivali station",
+    "Dahisar station",
+    "Kanjurmarg station",
+    "Vidyavihar station",
+    "Sewri station",
+    "Mumbra station",
+    "Vasai station",
+    "Virar station",
+]
+
+
+@pytest.mark.parametrize("name", list(MUMBAI_LANDMARKS))
+def test_every_landmark_resolves_to_itself(name):
+    match = resolve_location(name)
+    assert match is not None
+    assert match.value == name
+    assert match.confidence > LOCAL_FAST_PATH_CONFIDENCE
+
+
+@pytest.mark.parametrize("text", UNLISTED_STATIONS)
+def test_unlisted_station_matches_nothing(text):
+    assert resolve_location(text) is None
+
+
+def test_typo_still_matches_its_station():
+    match = resolve_location("ghatkoper station")
+    assert match is not None
+    assert match.value == "Ghatkopar Station"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("andheri station", "andheri station"),
+        ("Gateway of India", "gateway of india"),
+        ("near powai lake area", "powai lake"),
+        ("juhu beach side", "juhu beach"),
+        ("dadar station ke paas", "dadar station"),
+    ],
+)
+def test_normalize_removes_whole_words_only(text, expected):
+    assert normalize_location(text) == expected
