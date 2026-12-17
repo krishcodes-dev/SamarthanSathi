@@ -37,7 +37,7 @@ MUMBAI_LANDMARKS = {
     "Santacruz West": (19.0813, 72.8322, "area"),
     "Mumbai Central": (18.9689, 72.8195, "station"),
     "Borivali Station": (19.2304, 72.8577, "station"),
-    "Goregaon Station": (19.1547, 72.8497, "station"),
+    "Goregaon Station": (19.1650, 72.8511, "station"),
     "Jogeshwari Station": (19.1357, 72.8490, "station"),
     "Vile Parle Station": (19.1005, 72.8444, "station"),
     "Vikhroli Station": (19.1117, 72.9252, "station"),
@@ -50,9 +50,9 @@ MUMBAI_LANDMARKS = {
     "Cooper Hospital": (19.1078, 72.8362, "hospital"),  # Juhu / Vile Parle West, by OSM
     "Lilavati Hospital": (19.0539, 72.8307, "hospital"),
     "KEM Hospital": (18.9934, 72.8413, "hospital"),
-    "Sion Hospital": (19.0433, 72.8616, "hospital"),
-    "Nair Hospital": (18.9888, 72.8310, "hospital"),
-    "Rajawadi Hospital": (19.0866, 72.9081, "hospital"),  # Ghatkopar
+    "Sion Hospital": (19.0348, 72.8582, "hospital"),
+    "Nair Hospital": (18.9730, 72.8219, "hospital"),
+    "Rajawadi Hospital": (19.0788, 72.9014, "hospital"),  # Ghatkopar East
     # Landmarks & Places
     "Powai Lake": (19.1284, 72.9057, "landmark"),
     "Juhu Beach": (19.0969, 72.8266, "landmark"),

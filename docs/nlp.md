@@ -391,7 +391,13 @@ something other than what it was written to do. The test set was not scored agai
 no such hospital was found, so "Govandi hospital" resolved to it. No label used it. Cooper Hospital
 moved from Bandra to its real place in Vile Parle West (19.1078, 72.8362), 5.7 km north, where
 `seed_resources.py` already had it. The other 48 entries were checked once against OpenStreetMap
-and left as they are; the PR for this change lists the ones more than 1 km off.
+(PR #30 lists the ones more than 1 km off). Four single places among them have moved to OSM's
+point: Nair Hospital (18.9730, 72.8219; was 2.0 km off), Goregaon Station (19.1650, 72.8511; 1.2
+km), Rajawadi Hospital (19.0788, 72.9014; 1.1 km, and it no longer shares Ghatkopar Station's
+coordinates) and Sion Hospital (19.0348, 72.8582; 1.0 km). Andheri East, Andheri West, Santacruz
+East, Colaba and Versova were also more than 1 km off but stay: they are areas, not single points.
+Dev eval before and after the four moves: every metric is identical; 5 rows' predicted coordinates
+moved with their landmark, and each still names the same place.
 
 Tests: `backend/tests/test_location.py` (all 49 landmarks resolve to themselves above 0.85, 18
 real stations outside the gazetteer match nothing, also written "stn", typos of the place or of
@@ -410,8 +416,8 @@ landmark. Neither the dev nor the test set has a message that hits either case.
   place it correctly isn't measured. The location text match only says the right words were
   picked out of the message.
 - **A gazetteer hit can't tell a near miss inside 1 km** from the exact place, and a wrong
-  landmark within 1 km of the right one counts as a hit (for example Ghatkopar Station and
-  Rajawadi Hospital share coordinates).
+  landmark within 1 km of the right one counts as a hit (for example Mumbai Central and Nair
+  Hospital are 0.5 km apart).
 - **`affected_count` and `other_needs` are labelled but not scored yet.**
 - **The labels are one person's judgement**, urgency especially. There is no second labeller to
   measure agreement.

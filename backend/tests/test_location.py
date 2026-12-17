@@ -92,3 +92,17 @@ def test_misspelt_generic_word_still_matches(text, expected):
 @pytest.mark.parametrize("text", [s.replace("station", "stn") for s in UNLISTED_STATIONS])
 def test_unlisted_station_abbreviated_matches_nothing(text):
     assert resolve_location(text) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "point"),
+    [
+        # From the OpenStreetMap audit in PR #30: each was 1.0-2.0 km off.
+        ("Nair Hospital", (18.9730, 72.8219)),
+        ("Goregaon Station", (19.1650, 72.8511)),
+        ("Rajawadi Hospital", (19.0788, 72.9014)),
+        ("Sion Hospital", (19.0348, 72.8582)),
+    ],
+)
+def test_audited_points(name, point):
+    assert MUMBAI_LANDMARKS[name][:2] == point
